@@ -1,0 +1,31 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { rateLimit } from "@/lib/ratelimit";
+
+const req = (ip: string) => new Request("http://localhost/api/x", { headers: { "x-forwarded-for": `${ip}, 10.0.0.1` } });
+
+afterEach(() => vi.useRealTimers());
+
+describe("rateLimit", () => {
+  it("allows `limit` calls per window, then answers 429 with Retry-After", async () => {
+    for (let i = 0; i < 3; i++) expect(rateLimit(req("1.1.1.1"), "t1", 3, 60_000)).toBeNull();
+    const res = rateLimit(req("1.1.1.1"), "t1", 3, 60_000)!;
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect((await res.json()).error).toMatch(/Too many requests/);
+  });
+
+  it("counts each client IP and each route separately", () => {
+    expect(rateLimit(req("2.2.2.2"), "t2", 1, 60_000)).toBeNull();
+    expect(rateLimit(req("3.3.3.3"), "t2", 1, 60_000)).toBeNull();
+    expect(rateLimit(req("2.2.2.2"), "t2-other", 1, 60_000)).toBeNull();
+    expect(rateLimit(req("2.2.2.2"), "t2", 1, 60_000)?.status).toBe(429);
+  });
+
+  it("resets after the window", () => {
+    vi.useFakeTimers();
+    expect(rateLimit(req("4.4.4.4"), "t3", 1, 1_000)).toBeNull();
+    expect(rateLimit(req("4.4.4.4"), "t3", 1, 1_000)?.status).toBe(429);
+    vi.advanceTimersByTime(1_001);
+    expect(rateLimit(req("4.4.4.4"), "t3", 1, 1_000)).toBeNull();
+  });
+});

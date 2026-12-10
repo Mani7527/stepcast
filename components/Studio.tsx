@@ -340,7 +340,7 @@ export default function Studio() {
         <div className="mx-auto max-w-2xl">
           {draft && (
             <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
-              <span className="min-w-0 flex-1">
+              <span className="min-w-56 flex-1">
                 You have an unsaved guide: <strong>{draft.guide.title || "Untitled"}</strong> (
                 {draft.guide.steps.length} steps)
               </span>

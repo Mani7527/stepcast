@@ -1,46 +1,68 @@
 import { demoGuide, GeminiError, generateGuide, hasGeminiKey } from "@/lib/gemini";
+import { rateLimit } from "@/lib/ratelimit";
+import { text } from "@/lib/validate";
 
 export const maxDuration = 60;
 
-interface Body {
-  frames: { t: number; dataUrl: string }[];
-  audio?: { mime: string; data: string } | null;
-  transcript?: string;
-  hint?: string;
-  language?: string;
-}
+const FRAME_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
+const AUDIO_MIMES = ["audio/ogg", "audio/mp4", "audio/webm", "audio/mpeg", "audio/wav"];
+/** The client sends at most 24 shrunk JPEG frames; allow a little headroom. */
+const MAX_FRAMES = 24;
+const MAX_FRAME_CHARS = 800_000;
+const MAX_AUDIO_CHARS = 1_700_000;
 
 export async function POST(req: Request) {
-  let body: Body;
-  try {
-    body = await req.json();
-  } catch {
-    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+  // One budget for the whole request (including the no-audio retry), under maxDuration.
+  const deadline = Date.now() + 52_000;
+  const limited = rateLimit(req, "generate", 12, 10 * 60_000);
+  if (limited) return limited;
+
+  const body = await req.json().catch(() => null);
+  if (!body || !Array.isArray(body.frames)) {
+    return Response.json({ error: "Invalid request" }, { status: 400 });
   }
-  if (!Array.isArray(body.frames) || body.frames.length === 0) {
+  const frames = (body.frames as unknown[])
+    .slice(0, MAX_FRAMES)
+    .map((raw) => {
+      const f = (raw ?? {}) as Record<string, unknown>;
+      const dataUrl = typeof f.dataUrl === "string" ? f.dataUrl : "";
+      return {
+        t: typeof f.t === "number" && Number.isFinite(f.t) ? f.t : 0,
+        dataUrl,
+        ok: dataUrl.length <= MAX_FRAME_CHARS && FRAME_RE.test(dataUrl),
+      };
+    })
+    .filter((f) => f.ok)
+    .map(({ t, dataUrl }) => ({ t, dataUrl }));
+  if (frames.length === 0) {
     return Response.json({ error: "No screenshots were captured." }, { status: 400 });
   }
-  if (body.frames.length > 40) body.frames = body.frames.slice(0, 40);
+
+  const a = body.audio as { mime?: unknown; data?: unknown } | null | undefined;
+  const audio =
+    a && typeof a.mime === "string" && AUDIO_MIMES.includes(a.mime) && typeof a.data === "string" && a.data.length <= MAX_AUDIO_CHARS
+      ? { mime: a.mime, data: a.data }
+      : null;
 
   if (!hasGeminiKey()) {
-    return Response.json({ guide: demoGuide(body.frames.length), demo: true });
+    return Response.json({ guide: demoGuide(frames.length), demo: true });
   }
   const input = {
-    frames: body.frames,
-    audio: body.audio ?? null,
-    transcript: body.transcript?.slice(0, 20000),
-    hint: body.hint?.slice(0, 300),
-    language: body.language?.slice(0, 40),
+    frames,
+    audio,
+    transcript: text(body.transcript, 20000),
+    hint: text(body.hint, 300),
+    language: text(body.language, 40),
   };
   try {
     try {
-      return Response.json({ guide: await generateGuide(input) });
+      return Response.json({ guide: await generateGuide(input, deadline) });
     } catch (e) {
-      // Gemini may reject some browser audio formats (e.g. webm) with a 400: retry from screenshots alone.
-      // Don't retry on timeouts/overload, or the second attempt would run past maxDuration.
+      // Gemini may reject some browser audio formats (e.g. webm) with a 400: retry from screenshots alone,
+      // within the same deadline.
       if (!input.audio || !(e instanceof GeminiError) || e.status !== 400) throw e;
       console.warn("Retrying without audio:", (e as Error).message);
-      return Response.json({ guide: await generateGuide({ ...input, audio: null }) });
+      return Response.json({ guide: await generateGuide({ ...input, audio: null }, deadline) });
     }
   } catch (e) {
     console.error(e);

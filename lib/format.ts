@@ -1,6 +1,7 @@
 // Formatting + export helpers shared by the editor, the share page and downloads.
 
 import type { Guide } from "./types";
+import { cleanHighlight } from "./validate";
 
 export function escapeHtml(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -34,6 +35,11 @@ export function toMarkdown(g: Guide, withImages: boolean) {
   return lines.join("\n");
 }
 
+function highlightHtml(at: unknown) {
+  const h = cleanHighlight(at);
+  return h ? `<span class="hl" style="left:${h.x}%;top:${h.y}%"></span>` : "";
+}
+
 /** A single self-contained HTML file (images inlined) that looks like the share page. */
 export function toHtml(g: Guide) {
   const steps = g.steps
@@ -45,11 +51,7 @@ export function toHtml(g: Guide) {
     ${s.tip ? `<p class="tip">💡 ${inlineMd(s.tip)}</p>` : ""}
     ${
       s.image
-        ? `<div class="shot"><img src="${s.image}" alt="Step ${i + 1}">${
-            s.highlight
-              ? `<span class="hl" style="left:${s.highlight.x}%;top:${s.highlight.y}%"></span>`
-              : ""
-          }</div>`
+        ? `<div class="shot"><img src="${escapeHtml(s.image)}" alt="Step ${i + 1}">${highlightHtml(s.highlight)}</div>`
         : ""
     }
   </section>`,

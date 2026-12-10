@@ -37,7 +37,14 @@ export interface AiGuide {
   title: string;
   summary: string;
   transcript: string;
-  steps: { frameIndex: number; title: string; description: string; tip?: string }[];
+  steps: {
+    frameIndex: number;
+    title: string;
+    description: string;
+    tip?: string;
+    /** Element the step acts on, in its screenshot: [ymin, xmin, ymax, xmax], each 0-1000. */
+    box_2d?: number[] | null;
+  }[];
 }
 
 export type RewriteMode = "simplify" | "concise" | "detailed" | "hindi" | "fix";

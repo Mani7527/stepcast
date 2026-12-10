@@ -1,25 +1,45 @@
+import { rateLimit } from "@/lib/ratelimit";
 import { saveGuide } from "@/lib/store";
 import type { Guide } from "@/lib/types";
+import { cleanHighlight, cleanImage, text } from "@/lib/validate";
+
+/** Matches the client's shrink threshold, with headroom; Vercel rejects bodies over ~4.5 MB anyway. */
+const MAX_BODY_CHARS = 4_200_000;
 
 export async function POST(req: Request) {
-  const g = (await req.json().catch(() => null)) as Guide | null;
+  const limited = rateLimit(req, "publish", 20, 10 * 60_000);
+  if (limited) return limited;
+
+  const raw = await req.text();
+  if (raw.length > MAX_BODY_CHARS) {
+    return Response.json({ error: "This guide is too large to publish. Remove some screenshots and try again." }, { status: 413 });
+  }
+  let g: Partial<Guide> | null = null;
+  try {
+    g = JSON.parse(raw);
+  } catch {}
   if (!g || typeof g.title !== "string" || !Array.isArray(g.steps) || g.steps.length === 0) {
     return Response.json({ error: "Guide is empty" }, { status: 400 });
   }
+
   const guide: Guide = {
-    title: g.title.slice(0, 200),
-    summary: String(g.summary ?? "").slice(0, 1000),
-    transcript: String(g.transcript ?? "").slice(0, 20000),
+    title: text(g.title, 200),
+    summary: text(g.summary, 1000),
+    transcript: text(g.transcript, 20000),
     createdAt: new Date().toISOString(),
-    steps: g.steps.slice(0, 60).map((s, i) => ({
-      id: String(s.id ?? i),
-      title: String(s.title ?? "").slice(0, 300),
-      description: String(s.description ?? "").slice(0, 3000),
-      tip: s.tip ? String(s.tip).slice(0, 1000) : undefined,
-      image: typeof s.image === "string" && s.image.startsWith("data:image/") ? s.image : null,
-      highlight: s.highlight && typeof s.highlight.x === "number" ? { x: s.highlight.x, y: s.highlight.y } : null,
-    })),
+    steps: g.steps.slice(0, 60).map((s, i) => {
+      const tip = text(s?.tip, 1000);
+      return {
+        id: text(s?.id ?? i, 40),
+        title: text(s?.title, 300),
+        description: text(s?.description, 3000),
+        ...(tip ? { tip } : {}),
+        image: cleanImage(s?.image),
+        highlight: cleanHighlight(s?.highlight),
+      };
+    }),
   };
+
   try {
     const id = await saveGuide(guide);
     return Response.json({ id });

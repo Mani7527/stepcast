@@ -2,8 +2,11 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { blobToBase64, FrameSampler, pickFrames, sampleVideoFile, shrinkFrame } from "@/lib/capture";
+import { clearDraft, type Draft, loadDraft, saveDraft } from "@/lib/drafts";
 import type { AiGuide, Frame, Guide } from "@/lib/types";
+import { boxToHighlight } from "@/lib/validate";
 import Editor from "./Editor";
+import PublishedList from "./PublishedList";
 
 type Phase =
   | { kind: "idle" }
@@ -12,7 +15,7 @@ type Phase =
   | { kind: "editing" };
 
 const MAX_SECONDS = 5 * 60;
-const SAMPLE_MS = 700;
+const SAMPLE_MS = 500;
 const MAX_AI_FRAMES = 24;
 const MAX_REQUEST_BYTES = 3_500_000; // stay under Vercel's 4.5 MB function body limit
 
@@ -57,6 +60,7 @@ export default function Studio() {
   const [frames, setFrames] = useState<Frame[]>([]);
   const [guide, setGuide] = useState<Guide | null>(null);
   const [demo, setDemo] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const speechSupported = useSyncExternalStore(
     noopSubscribe,
     () => Boolean(getSpeechRecognition()),
@@ -87,9 +91,27 @@ export default function Studio() {
     };
   }, []);
 
-  // Warn before leaving with unsaved work.
+  // Offer to resume a guide that was being edited when the tab was closed.
   useEffect(() => {
-    if (phase.kind !== "editing" && phase.kind !== "recording") return;
+    let alive = true;
+    loadDraft().then((d) => {
+      if (alive && d) setDraft(d);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Autosave the guide being edited (debounced) so a reload or crash doesn't lose work.
+  useEffect(() => {
+    if (phase.kind !== "editing" || !guide) return;
+    const t = setTimeout(() => saveDraft(guide, frames), 600);
+    return () => clearTimeout(t);
+  }, [phase.kind, guide, frames]);
+
+  // Warn before leaving mid-recording or mid-generation (editing is autosaved).
+  useEffect(() => {
+    if (phase.kind !== "recording" && phase.kind !== "working") return;
     const h = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", h);
     return () => window.removeEventListener("beforeunload", h);
@@ -128,12 +150,13 @@ export default function Studio() {
     setElapsed(0);
     setFrameCount(0);
     setCaption("");
+    setDraft(null);
     setPhase({ kind: "recording" });
 
     r.timer = setInterval(() => {
       const t = (performance.now() - r.start) / 1000;
       setElapsed(t);
-      if (r.sampler!.sample(video, t, r.sampler!.frames.length === 0)) setFrameCount(r.sampler!.frames.length);
+      if (r.sampler!.sample(video, t)) setFrameCount(r.sampler!.frames.length);
       if (t >= MAX_SECONDS) stopRecording();
     }, SAMPLE_MS);
 
@@ -190,7 +213,7 @@ export default function Studio() {
     clearInterval(r.timer);
     const video = videoRef.current!;
     const t = (performance.now() - r.start) / 1000;
-    r.sampler?.sample(video, t, true); // always keep the final screen
+    r.sampler?.sample(video, t, false, true); // keep the final screen if it's new
     r.speech?.stop();
 
     let audio: Blob | null = null;
@@ -212,6 +235,7 @@ export default function Studio() {
 
   async function onUpload(file: File) {
     setError(null);
+    setDraft(null);
     setPhase({ kind: "working", label: "Reading your video…", progress: 0 });
     try {
       const fr = await sampleVideoFile(file, (p) =>
@@ -265,10 +289,12 @@ export default function Studio() {
           description: s.description,
           tip: s.tip || undefined,
           image: picked[s.frameIndex]?.dataUrl ?? null,
-          highlight: null,
+          // AI auto-highlight: ring the element Gemini located in this screenshot.
+          highlight: picked[s.frameIndex] ? boxToHighlight(s.box_2d) : null,
         })),
       });
       setFrames(pickFrames(all, 60));
+      setError(null);
       setPhase({ kind: "editing" });
     } catch (e) {
       setError((e as Error).message);
@@ -277,10 +303,27 @@ export default function Studio() {
   }
 
   function reset() {
-    if (!confirm("Discard this guide and start a new recording?")) return;
+    if (!confirm("Discard this guide and start a new recording? Publish or export it first if you want to keep it."))
+      return;
+    clearDraft();
     setGuide(null);
     setFrames([]);
+    setDemo(false);
     setPhase({ kind: "idle" });
+  }
+
+  function resumeDraft() {
+    if (!draft) return;
+    setGuide(draft.guide);
+    setFrames(draft.frames ?? []);
+    setDraft(null);
+    setError(null);
+    setPhase({ kind: "editing" });
+  }
+
+  function discardDraft() {
+    clearDraft();
+    setDraft(null);
   }
 
   return (
@@ -288,11 +331,30 @@ export default function Studio() {
       <video ref={videoRef} muted playsInline className="hidden" />
 
       {error && (
-        <div className="mb-6 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
+        <div className="mb-6 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 print:hidden">
+          {error}
+        </div>
       )}
 
       {phase.kind === "idle" && (
         <div className="mx-auto max-w-2xl">
+          {draft && (
+            <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
+              <span className="min-w-0 flex-1">
+                You have an unsaved guide: <strong>{draft.guide.title || "Untitled"}</strong> (
+                {draft.guide.steps.length} steps)
+              </span>
+              <button
+                onClick={resumeDraft}
+                className="rounded-lg bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500"
+              >
+                Resume editing
+              </button>
+              <button onClick={discardDraft} className="rounded-lg px-3 py-1.5 font-medium hover:bg-indigo-100">
+                Discard
+              </button>
+            </div>
+          )}
           <h1 className="text-3xl font-bold tracking-tight">New guide</h1>
           <p className="mt-2 text-zinc-600">
             Share a tab or window, do the task once while explaining it out loud, then hit stop. StepCast picks the key
@@ -365,6 +427,7 @@ export default function Studio() {
             </div>
             <p className="text-xs text-zinc-500">Up to 5 minutes. Recording happens in your browser; only key screenshots are sent to the AI.</p>
           </div>
+          <PublishedList />
         </div>
       )}
 
@@ -407,7 +470,7 @@ export default function Studio() {
       {phase.kind === "editing" && guide && (
         <>
           {demo && (
-            <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 print:hidden">
               Demo mode: no <code>GEMINI_API_KEY</code> is set on the server, so these steps are placeholders.
             </div>
           )}

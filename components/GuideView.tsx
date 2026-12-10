@@ -1,5 +1,6 @@
 import { inlineMd } from "@/lib/format";
 import type { Guide } from "@/lib/types";
+import { cleanHighlight } from "@/lib/validate";
 
 /** Read-only rendering of a guide (share page + preview). */
 export default function GuideView({ guide }: { guide: Guide }) {
@@ -37,7 +38,7 @@ export default function GuideView({ guide }: { guide: Guide }) {
               <div className="relative mt-4 overflow-hidden rounded-xl border border-zinc-200 shadow-sm">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={s.image} alt={`Step ${i + 1}`} className="block w-full" />
-                {s.highlight && <Highlight x={s.highlight.x} y={s.highlight.y} />}
+                <Highlight at={s.highlight} />
               </div>
             )}
           </li>
@@ -47,11 +48,14 @@ export default function GuideView({ guide }: { guide: Guide }) {
   );
 }
 
-export function Highlight({ x, y }: { x: number; y: number }) {
+/** Red ring over a screenshot. Coordinates are re-validated here so stored data can never inject CSS. */
+export function Highlight({ at }: { at: unknown }) {
+  const h = cleanHighlight(at);
+  if (!h) return null;
   return (
     <span
       className="pointer-events-none absolute h-14 w-14 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-rose-500 shadow-[0_0_0_6px_rgba(244,63,94,0.25)]"
-      style={{ left: `${x}%`, top: `${y}%` }}
+      style={{ left: `${h.x}%`, top: `${h.y}%` }}
     />
   );
 }

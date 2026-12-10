@@ -2,6 +2,7 @@
 // Docs: https://ai.google.dev/api/generate-content
 
 import type { AiGuide, RewriteMode, Step } from "./types";
+import { cleanBox } from "./validate";
 
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
 
@@ -21,8 +22,8 @@ const models = () =>
     "gemini-flash-lite-latest",
   ].filter((m, i, a) => a.indexOf(m) === i);
 
-/** Total time budget, kept under the routes' 60 s maxDuration. */
-const BUDGET_MS = 55_000;
+/** Default time budget when the caller gives no deadline; kept under the routes' 60 s maxDuration. */
+const BUDGET_MS = 50_000;
 /** Longest we wait for one model before moving on, so a slow model can't use up the whole budget. */
 const ATTEMPT_MS = 25_000;
 
@@ -52,7 +53,11 @@ async function post(model: string, key: string, body: unknown, timeoutMs: number
   }
 }
 
-async function callGemini(parts: Part[], schema: object): Promise<unknown> {
+/**
+ * Call Gemini with model fallback. `deadline` (ms since epoch) bounds all attempts, so a route can
+ * share one budget across several calls and never run past its maxDuration.
+ */
+async function callGemini(parts: Part[], schema: object, deadline = Date.now() + BUDGET_MS): Promise<unknown> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("GEMINI_API_KEY is not set");
 
@@ -67,7 +72,6 @@ async function callGemini(parts: Part[], schema: object): Promise<unknown> {
     },
   });
 
-  const deadline = Date.now() + BUDGET_MS;
   const errors: string[] = [];
   const list = models();
 
@@ -143,6 +147,11 @@ const GUIDE_SCHEMA = {
           title: { type: "STRING" },
           description: { type: "STRING" },
           tip: { type: "STRING" },
+          box_2d: {
+            type: "ARRAY",
+            items: { type: "INTEGER" },
+            description: "[ymin, xmin, ymax, xmax] of the element the step acts on, normalised to 0-1000",
+          },
         },
         required: ["frameIndex", "title", "description"],
       },
@@ -158,7 +167,7 @@ export async function generateGuide(input: {
   transcript?: string;
   hint?: string;
   language?: string;
-}): Promise<AiGuide> {
+}, deadline?: number): Promise<AiGuide> {
   const narrated = Boolean(input.audio || input.transcript);
   const language = input.language || "English";
   const parts: Part[] = [
@@ -182,7 +191,11 @@ Rules:
 - One step per meaningful user action (click, type, select, navigate). Skip idle or duplicate screenshots.
 - Usually 3-12 steps. Step titles are short imperative sentences ("Click **Settings**").
 - Descriptions are 1-3 sentences, mention exact button/menu labels visible on screen in **bold**.
-- frameIndex = index of the screenshot that best shows that step.
+- frameIndex = index of the screenshot that best shows that step. For a click or typing step, prefer the
+  screenshot taken just before the action, where the button/field is still visible.
+- box_2d = bounding box of the one UI element the reader acts on (the button, link, menu item or field), located
+  in the screenshot you chose as frameIndex, as [ymin, xmin, ymax, xmax] normalised to 0-1000. Leave box_2d out
+  when that element is not visible in that screenshot or the step has no single target.
 - "tip" is optional: only add one if there is a genuinely useful hint or warning.
 - "transcript" = a clean, punctuated transcript of the narration (empty string if there is none).
 - "title" = a short title for the whole guide; "summary" = one sentence on what the reader will achieve.`,
@@ -196,11 +209,12 @@ Rules:
   });
   if (input.audio) parts.push({ inline_data: { mime_type: input.audio.mime, data: input.audio.data } });
 
-  const out = (await callGemini(parts, GUIDE_SCHEMA)) as AiGuide;
+  const out = (await callGemini(parts, GUIDE_SCHEMA, deadline)) as AiGuide;
   const max = input.frames.length - 1;
   out.steps = (out.steps || []).map((s) => ({
     ...s,
     frameIndex: Math.min(Math.max(0, Math.round(s.frameIndex ?? 0)), Math.max(0, max)),
+    box_2d: cleanBox(s.box_2d),
   }));
   return out;
 }
@@ -237,6 +251,7 @@ const REWRITE_SCHEMA = {
 export async function rewriteGuide(
   guide: { title: string; summary: string; steps: Pick<Step, "title" | "description" | "tip">[] },
   mode: RewriteMode,
+  deadline?: number,
 ) {
   const parts: Part[] = [
     {
@@ -250,7 +265,7 @@ Guide JSON:
 ${JSON.stringify(guide)}`,
     },
   ];
-  return (await callGemini(parts, REWRITE_SCHEMA)) as {
+  return (await callGemini(parts, REWRITE_SCHEMA, deadline)) as {
     title: string;
     summary: string;
     steps: { title: string; description: string; tip?: string }[];

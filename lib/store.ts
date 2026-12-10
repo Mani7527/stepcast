@@ -19,6 +19,24 @@ function supabaseConfig(): { url: string; key: string } | null {
   return { url, key };
 }
 
+/** Catch the common mistake of pasting the public (publishable / anon) key instead of the secret one. */
+function keyProblem(key: string): string | null {
+  if (key.startsWith("sb_publishable_")) {
+    return "SUPABASE_SECRET_KEY contains the publishable key. Copy the secret key (sb_secret_…) from Supabase → Project Settings → API Keys.";
+  }
+  if (key.startsWith("eyJ")) {
+    try {
+      const role = JSON.parse(Buffer.from(key.split(".")[1], "base64url").toString("utf8")).role;
+      if (role !== "service_role") {
+        return `SUPABASE_SECRET_KEY is the "${role}" key. Use the service_role key (or a new sb_secret_… key) instead.`;
+      }
+    } catch {
+      return "SUPABASE_SECRET_KEY doesn't look like a valid Supabase key.";
+    }
+  }
+  return null;
+}
+
 export function newId() {
   const abc = "abcdefghijkmnpqrstuvwxyz23456789"; // 32 chars, so b % 32 stays uniform
   const bytes = crypto.getRandomValues(new Uint8Array(10));
@@ -41,7 +59,9 @@ function sbHeaders(key: string): Record<string, string> {
 async function supabaseError(res: Response): Promise<Error> {
   const body = await res.text();
   if (body.includes('"42501"')) {
-    return new Error("Supabase: permission denied on table 'guides'. Run the GRANT line from supabase.sql in the Supabase SQL Editor.");
+    return new Error(
+      "Supabase: permission denied on table 'guides'. Run supabase.sql (it includes the GRANT) in the Supabase SQL Editor, and check that SUPABASE_SECRET_KEY is the secret key, not the publishable one.",
+    );
   }
   if (body.includes("PGRST205") || body.includes('"42P01"')) {
     return new Error("Supabase: table 'guides' not found. Run supabase.sql in the Supabase SQL Editor.");
@@ -56,6 +76,8 @@ export async function saveGuide(guide: Guide): Promise<string> {
   const id = newId();
   const sb = supabaseConfig();
   if (sb) {
+    const problem = keyProblem(sb.key);
+    if (problem) throw new Error(problem);
     const res = await fetch(`${sb.url}/rest/v1/guides`, {
       method: "POST",
       headers: { ...sbHeaders(sb.key), Prefer: "return=minimal" },
@@ -82,6 +104,8 @@ export async function getGuide(id: string): Promise<Guide | null> {
   if (!/^[a-z0-9]{6,32}$/.test(id)) return null;
   const sb = supabaseConfig();
   if (sb) {
+    const problem = keyProblem(sb.key);
+    if (problem) throw new Error(problem);
     const res = await fetch(`${sb.url}/rest/v1/guides?id=eq.${id}&select=data`, {
       headers: sbHeaders(sb.key),
     });

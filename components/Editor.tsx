@@ -4,6 +4,7 @@ import { useState } from "react";
 import { shrinkFrame } from "@/lib/capture";
 import { download, slugify, toHtml, toMarkdown } from "@/lib/format";
 import type { Frame, Guide, RewriteMode, Step } from "@/lib/types";
+import { rememberPublished } from "@/lib/history";
 import GuideView, { Highlight } from "./GuideView";
 
 const REWRITES: { mode: RewriteMode; label: string }[] = [
@@ -16,6 +17,30 @@ const REWRITES: { mode: RewriteMode; label: string }[] = [
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
+/**
+ * Public base URL for share links. Prefer an explicit site URL, then Vercel's production domain
+ * (so links made on preview deployments still open for everyone), then the current origin.
+ */
+function shareBase() {
+  const site = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "");
+  if (site) return site;
+  const prod = process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL;
+  return prod ? `https://${prod}` : location.origin;
+}
+
+async function copyText(value: string): Promise<boolean> {
+  try {
+    if (!navigator.clipboard) return false;
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Publishing stores screenshots at most this big (keeps the database and share page light). */
+const PUBLISH_SHRINK_ABOVE = 1_500_000;
+
 interface Props {
   guide: Guide;
   setGuide: (g: Guide) => void;
@@ -27,7 +52,7 @@ export default function Editor({ guide, setGuide, frames, onReset }: Props) {
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [published, setPublished] = useState<{ url: string; guide: Guide; copied: boolean } | null>(null);
   const [picker, setPicker] = useState<string | null>(null);
   const [undo, setUndo] = useState<Guide | null>(null);
 
@@ -87,8 +112,8 @@ export default function Editor({ guide, setGuide, frames, onReset }: Props) {
     setMsg(null);
     try {
       let body = JSON.stringify(guide);
-      if (body.length > 3_800_000) {
-        // Shrink screenshots so the request fits serverless limits.
+      if (body.length > PUBLISH_SHRINK_ABOVE) {
+        // Shrink screenshots: keeps the request under serverless limits and the share page fast.
         const steps = await Promise.all(
           guide.steps.map(async (s) =>
             s.image ? { ...s, image: (await shrinkFrame({ t: 0, dataUrl: s.image }, 1024, 0.6)).dataUrl } : s,
@@ -99,9 +124,10 @@ export default function Editor({ guide, setGuide, frames, onReset }: Props) {
       const res = await fetch("/api/guides", { method: "POST", headers: { "Content-Type": "application/json" }, body });
       const json = await res.json().catch(() => ({ error: `Server error (${res.status})` }));
       if (!res.ok) throw new Error(json.error || "Publish failed");
-      const url = `${location.origin}/g/${json.id}`;
-      setShareUrl(url);
-      navigator.clipboard?.writeText(url).catch(() => {});
+      const url = `${shareBase()}/g/${json.id}`;
+      const copied = await copyText(url);
+      setPublished({ url, guide, copied });
+      rememberPublished({ id: json.id, title: guide.title, url, at: new Date().toISOString() });
     } catch (e) {
       setMsg((e as Error).message);
     } finally {
@@ -176,17 +202,34 @@ export default function Editor({ guide, setGuide, frames, onReset }: Props) {
         </div>
       </div>
 
-      {(busy || msg || shareUrl) && (
+      {(busy || msg || published) && (
         <div className="mb-6 space-y-2 print:hidden">
           {busy && <p className="text-sm text-indigo-700">{busy}</p>}
           {msg && <p className="text-sm text-zinc-700">{msg}</p>}
-          {shareUrl && (
-            <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-              Published (link copied):{" "}
-              <a href={shareUrl} target="_blank" className="font-medium underline">
-                {shareUrl}
-              </a>
-            </p>
+          {published && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+              <div className="flex flex-wrap items-center gap-2">
+                <span>{published.copied ? "Published — link copied:" : "Published:"}</span>
+                <a href={published.url} target="_blank" rel="noreferrer" className="font-medium break-all underline">
+                  {published.url}
+                </a>
+                <button
+                  className={btn}
+                  onClick={async () => {
+                    const copied = await copyText(published.url);
+                    setPublished({ ...published, copied });
+                    if (!copied) setMsg("Couldn't copy automatically — select the link and copy it.");
+                  }}
+                >
+                  Copy link
+                </button>
+              </div>
+              {published.guide !== guide && (
+                <p className="mt-2 text-emerald-800">
+                  You&apos;ve edited the guide since publishing. Publish again to share the latest version.
+                </p>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -265,7 +308,7 @@ export default function Editor({ guide, setGuide, frames, onReset }: Props) {
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={s.image} alt={`Step ${i + 1}`} className="block w-full" />
-                    {s.highlight && <Highlight x={s.highlight.x} y={s.highlight.y} />}
+                    <Highlight at={s.highlight} />
                   </div>
                 ) : null}
 

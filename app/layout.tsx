@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
+import { siteUrl } from "@/lib/site";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl() ?? "http://localhost:3000"),
   title: "StepCast — turn screen recordings into step-by-step guides",
   description:
     "Record your screen once while you explain. StepCast's AI picks the key screenshots and writes an editable, shareable how-to guide.",

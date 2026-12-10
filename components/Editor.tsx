@@ -5,6 +5,7 @@ import { shrinkFrame } from "@/lib/capture";
 import { download, slugify, toHtml, toMarkdown } from "@/lib/format";
 import type { Frame, Guide, RewriteMode, Step } from "@/lib/types";
 import { rememberPublished } from "@/lib/history";
+import { siteUrl } from "@/lib/site";
 import GuideView, { Highlight } from "./GuideView";
 
 const REWRITES: { mode: RewriteMode; label: string }[] = [
@@ -17,16 +18,8 @@ const REWRITES: { mode: RewriteMode; label: string }[] = [
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
-/**
- * Public base URL for share links. Prefer an explicit site URL, then Vercel's production domain
- * (so links made on preview deployments still open for everyone), then the current origin.
- */
-function shareBase() {
-  const site = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "");
-  if (site) return site;
-  const prod = process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL;
-  return prod ? `https://${prod}` : location.origin;
-}
+/** Base URL for share links: the public site (see lib/site.ts), else wherever we're running. */
+const shareBase = () => siteUrl() ?? location.origin;
 
 async function copyText(value: string): Promise<boolean> {
   try {
@@ -127,7 +120,13 @@ export default function Editor({ guide, setGuide, frames, onReset }: Props) {
       const url = `${shareBase()}/g/${json.id}`;
       const copied = await copyText(url);
       setPublished({ url, guide, copied });
-      rememberPublished({ id: json.id, title: guide.title, url, at: new Date().toISOString() });
+      rememberPublished({
+        id: json.id,
+        title: guide.title,
+        url,
+        at: new Date().toISOString(),
+        deleteToken: typeof json.deleteToken === "string" ? json.deleteToken : null,
+      });
     } catch (e) {
       setMsg((e as Error).message);
     } finally {
@@ -224,6 +223,10 @@ export default function Editor({ guide, setGuide, frames, onReset }: Props) {
                   Copy link
                 </button>
               </div>
+              <p className="mt-2 text-emerald-800">
+                Anyone with the link can view it. You can delete it any time under &ldquo;Your published guides&rdquo; on the
+                New guide page.
+              </p>
               {published.guide !== guide && (
                 <p className="mt-2 text-emerald-800">
                   You&apos;ve edited the guide since publishing. Publish again to share the latest version.

@@ -41,8 +41,9 @@ export async function POST(req: Request) {
   };
 
   try {
-    const id = await saveGuide(guide);
-    return Response.json({ id });
+    // The delete token is shown to the publisher once (kept in their browser); only its hash is stored.
+    const { id, deleteToken } = await saveGuide(guide);
+    return Response.json({ id, deleteToken });
   } catch (e) {
     console.error(e);
     return Response.json({ error: (e as Error).message }, { status: 500 });

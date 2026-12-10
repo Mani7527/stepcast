@@ -6,6 +6,8 @@ export interface PublishedEntry {
   title: string;
   url: string;
   at: string;
+  /** Secret that lets this browser delete the guide (null if the server couldn't issue one). */
+  deleteToken?: string | null;
 }
 
 const KEY = "stepcast:published";

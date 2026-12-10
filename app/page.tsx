@@ -10,20 +10,20 @@ const FEATURES = [
     body: "Instead of uploading a heavy video, StepCast watches for visual changes in your browser and keeps only the screenshots that matter.",
   },
   {
-    title: "AI writes the steps",
-    body: "Gemini reads the screenshots plus your narration and writes clear, numbered steps with the exact button labels in bold.",
+    title: "AI writes the steps — and circles the button",
+    body: "Gemini reads the screenshots plus your narration, writes clear numbered steps with the exact button labels in bold, and rings the element to click on each screenshot.",
   },
   {
     title: "Edit, highlight, rewrite",
-    body: "Edit any text, reorder steps, swap screenshots, click to circle the button — or let AI simplify, shorten or translate to Hindi.",
+    body: "Edit any text, reorder steps, swap screenshots, move a highlight with one click — or let AI simplify, shorten or translate to Hindi. Drafts autosave.",
   },
   {
     title: "Share anywhere",
-    body: "Publish a public link, save as PDF, or export Markdown / HTML for your docs site, Notion or helpdesk.",
+    body: "Publish a link with a rich preview card, save as PDF, or export Markdown / HTML for your docs site, Notion or helpdesk.",
   },
   {
-    title: "Private by default",
-    body: "Recording happens in your browser. Nothing is stored on a server until you choose to publish.",
+    title: "You stay in control",
+    body: "Recording stays in your browser; only key screenshots and your narration go to Google's Gemini API to write the guide, so skip passwords and private data. Nothing is public until you publish, and you can delete a link any time.",
   },
 ];
 

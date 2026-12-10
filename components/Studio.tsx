@@ -425,7 +425,10 @@ export default function Studio() {
                 />
               </label>
             </div>
-            <p className="text-xs text-zinc-500">Up to 5 minutes. Recording happens in your browser; only key screenshots are sent to the AI.</p>
+            <p className="text-xs text-zinc-500">
+              Up to 5 minutes. The recording stays in your browser; key screenshots and your narration are sent to Google
+              Gemini to write the guide, so don&apos;t record passwords or private data.
+            </p>
           </div>
           <PublishedList />
         </div>

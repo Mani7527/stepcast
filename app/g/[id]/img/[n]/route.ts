@@ -1,0 +1,31 @@
+import { getGuide } from "@/lib/store";
+
+// Serves one step's screenshot as a real image file, so the share page stays a few KB and
+// screenshots are cached: by browsers for a year (published guides never change) and by the CDN
+// for a day (so a deleted guide's images disappear from the CDN within a day).
+
+const DATA_URL = /^data:(image\/(?:jpeg|png|webp));base64,/;
+
+export async function GET(_req: Request, ctx: RouteContext<"/g/[id]/img/[n]">) {
+  const { id, n } = await ctx.params;
+  if (!/^\d{1,2}$/.test(n)) return new Response("Not found", { status: 404 });
+
+  let image: string | null | undefined;
+  try {
+    image = (await getGuide(id))?.steps[Number(n)]?.image;
+  } catch (e) {
+    console.error(e);
+    return new Response("Guide storage is unavailable", { status: 503, headers: { "Retry-After": "60" } });
+  }
+  // Only raster formats from an allowlist: never echo another stored type (e.g. SVG, which can carry script).
+  const m = image ? DATA_URL.exec(image) : null;
+  if (!image || !m) return new Response("Not found", { status: 404 });
+
+  return new Response(Buffer.from(image.slice(m[0].length), "base64"), {
+    headers: {
+      "Content-Type": m[1],
+      "Cache-Control": "public, max-age=31536000, s-maxage=86400, immutable",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}

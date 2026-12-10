@@ -10,12 +10,27 @@ export const instant = false;
 
 export async function generateMetadata({ params }: PageProps<"/g/[id]">): Promise<Metadata> {
   const guide = await getGuide((await params).id);
-  return guide ? { title: `${guide.title} · StepCast`, description: guide.summary } : { title: "Guide not found" };
+  if (!guide) return { title: "Guide not found" };
+  const title = `${guide.title} · StepCast`;
+  // The preview image itself comes from ./opengraph-image.tsx.
+  return {
+    title,
+    description: guide.summary,
+    openGraph: { title, description: guide.summary, type: "article" },
+    twitter: { card: "summary_large_image", title, description: guide.summary },
+  };
 }
 
 export default async function SharedGuide({ params }: PageProps<"/g/[id]">) {
-  const guide = await getGuide((await params).id);
-  if (!guide) notFound();
+  const { id } = await params;
+  const stored = await getGuide(id);
+  if (!stored) notFound();
+  // Point screenshots at the cached image route instead of inlining base64 (which would also be
+  // duplicated in the RSC payload): the page drops from megabytes to a few KB.
+  const guide = {
+    ...stored,
+    steps: stored.steps.map((s, i) => ({ ...s, image: s.image ? `/g/${id}/img/${i}` : null })),
+  };
 
   return (
     <div className="px-4 py-10">

@@ -1,69 +1,92 @@
-import Image from "next/image";
+import Link from "next/link";
+
+const FEATURES = [
+  {
+    title: "Record once, narrate naturally",
+    body: "Share any tab or window and talk through the task in English or Hindi. Live captions show what StepCast hears.",
+  },
+  {
+    title: "Smart key-frame detection",
+    body: "Instead of uploading a heavy video, StepCast watches for visual changes in your browser and keeps only the screenshots that matter.",
+  },
+  {
+    title: "AI writes the steps",
+    body: "Gemini reads the screenshots plus your narration and writes clear, numbered steps with the exact button labels in bold.",
+  },
+  {
+    title: "Edit, highlight, rewrite",
+    body: "Edit any text, reorder steps, swap screenshots, click to circle the button — or let AI simplify, shorten or translate to Hindi.",
+  },
+  {
+    title: "Share anywhere",
+    body: "Publish a public link, save as PDF, or export Markdown / HTML for your docs site, Notion or helpdesk.",
+  },
+  {
+    title: "Private by default",
+    body: "Recording happens in your browser. Nothing is stored on a server until you choose to publish.",
+  },
+];
 
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
+    <div>
+      <section className="mx-auto max-w-5xl px-4 pt-20 pb-16 text-center">
+        <p className="mx-auto inline-block rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700">
+          AI documentation from screen recordings
+        </p>
+        <h1 className="mx-auto mt-6 max-w-3xl text-4xl font-bold tracking-tight text-zinc-900 sm:text-6xl">
+          Show it once. <span className="text-indigo-600">Get the guide.</span>
+        </h1>
+        <p className="mx-auto mt-6 max-w-2xl text-lg text-zinc-600">
+          Writing how-to docs by hand means dozens of screenshots, cropping and typing. With StepCast you just record your
+          screen while you explain, and AI turns it into a polished step-by-step guide in under a minute.
+        </p>
+        <div className="mt-10 flex flex-wrap justify-center gap-3">
+          <Link href="/studio" className="rounded-lg bg-indigo-600 px-6 py-3 font-medium text-white shadow-sm hover:bg-indigo-500">
+            Record your first guide — free
+          </Link>
+          <a href="#how" className="rounded-lg border border-zinc-300 bg-white px-6 py-3 font-medium hover:bg-zinc-50">
+            How it works
           </a>
         </div>
-      </main>
+      </section>
+
+      <section id="how" className="border-y border-zinc-200 bg-white">
+        <div className="mx-auto grid max-w-5xl gap-8 px-4 py-16 sm:grid-cols-3">
+          {[
+            ["1", "Record", "Pick a tab or window and do the task while you talk."],
+            ["2", "Generate", "StepCast picks key screenshots; AI writes the steps."],
+            ["3", "Polish & share", "Edit, highlight, translate, then publish or export."],
+          ].map(([n, t, b]) => (
+            <div key={n}>
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-indigo-600 font-semibold text-white">
+                {n}
+              </span>
+              <h3 className="mt-3 text-lg font-semibold">{t}</h3>
+              <p className="mt-1 text-zinc-600">{b}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-5xl px-4 py-16">
+        <h2 className="text-center text-3xl font-bold tracking-tight">Built for people who explain software</h2>
+        <p className="mx-auto mt-3 max-w-2xl text-center text-zinc-600">
+          Support teams, product managers, trainers, teachers and anyone who keeps answering &ldquo;how do I…?&rdquo;
+        </p>
+        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {FEATURES.map((f) => (
+            <div key={f.title} className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+              <h3 className="font-semibold">{f.title}</h3>
+              <p className="mt-2 text-sm text-zinc-600">{f.body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <footer className="border-t border-zinc-200 py-8 text-center text-sm text-zinc-500">
+        StepCast — a student project inspired by the screen-recording-to-docs category. Built with Next.js and Gemini.
+      </footer>
     </div>
   );
 }

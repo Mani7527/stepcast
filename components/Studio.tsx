@@ -1,0 +1,419 @@
+"use client";
+
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { blobToBase64, FrameSampler, pickFrames, sampleVideoFile, shrinkFrame } from "@/lib/capture";
+import type { AiGuide, Frame, Guide } from "@/lib/types";
+import Editor from "./Editor";
+
+type Phase =
+  | { kind: "idle" }
+  | { kind: "recording" }
+  | { kind: "working"; label: string; progress?: number }
+  | { kind: "editing" };
+
+const MAX_SECONDS = 5 * 60;
+const SAMPLE_MS = 700;
+const MAX_AI_FRAMES = 24;
+const MAX_REQUEST_BYTES = 3_500_000; // stay under Vercel's 4.5 MB function body limit
+
+const SPEECH_LANGS = [
+  { code: "en-IN", label: "English (India)" },
+  { code: "hi-IN", label: "Hindi" },
+  { code: "en-US", label: "English (US)" },
+];
+const GUIDE_LANGS = ["English", "Hindi", "Hinglish (Hindi in Latin script)"];
+
+// Minimal typing for the (still prefixed in Chrome) Web Speech API.
+interface SpeechRec {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+  onend: (() => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  start(): void;
+  stop(): void;
+}
+function getSpeechRecognition(): (new () => SpeechRec) | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as Record<string, unknown>;
+  return (w.SpeechRecognition || w.webkitSpeechRecognition || null) as (new () => SpeechRec) | null;
+}
+
+const noopSubscribe = () => () => {};
+const uid = () => Math.random().toString(36).slice(2, 10);
+const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+export default function Studio() {
+  const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  const [error, setError] = useState<string | null>(null);
+  const [hint, setHint] = useState("");
+  const [speechLang, setSpeechLang] = useState("en-IN");
+  const [guideLang, setGuideLang] = useState("English");
+  const [useMic, setUseMic] = useState(true);
+  const [elapsed, setElapsed] = useState(0);
+  const [frameCount, setFrameCount] = useState(0);
+  const [caption, setCaption] = useState("");
+  const [frames, setFrames] = useState<Frame[]>([]);
+  const [guide, setGuide] = useState<Guide | null>(null);
+  const [demo, setDemo] = useState(false);
+  const speechSupported = useSyncExternalStore(
+    noopSubscribe,
+    () => Boolean(getSpeechRecognition()),
+    () => true,
+  );
+
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const rec = useRef<{
+    display?: MediaStream;
+    mic?: MediaStream | null;
+    sampler?: FrameSampler;
+    timer?: ReturnType<typeof setInterval>;
+    recorder?: MediaRecorder;
+    chunks: Blob[];
+    speech?: SpeechRec | null;
+    segments: { t: number; text: string }[];
+    start: number;
+    active: boolean;
+  }>({ chunks: [], segments: [], start: 0, active: false });
+
+  useEffect(() => {
+    const r = rec.current;
+    return () => {
+      r.active = false;
+      clearInterval(r.timer);
+      r.display?.getTracks().forEach((t) => t.stop());
+      r.mic?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  // Warn before leaving with unsaved work.
+  useEffect(() => {
+    if (phase.kind !== "editing" && phase.kind !== "recording") return;
+    const h = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [phase.kind]);
+
+  async function startRecording() {
+    setError(null);
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      setError("Screen recording isn't supported in this browser. Use desktop Chrome, Edge or Firefox — or upload a video instead.");
+      return;
+    }
+    const r = rec.current;
+    try {
+      r.display = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 10 }, audio: false });
+    } catch {
+      return; // user cancelled the picker
+    }
+    r.mic = null;
+    if (useMic) {
+      try {
+        r.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      } catch {
+        setError("Microphone blocked — recording without narration.");
+      }
+    }
+
+    const video = videoRef.current!;
+    video.srcObject = r.display;
+    await video.play();
+
+    r.sampler = new FrameSampler();
+    r.chunks = [];
+    r.segments = [];
+    r.start = performance.now();
+    r.active = true;
+    setElapsed(0);
+    setFrameCount(0);
+    setCaption("");
+    setPhase({ kind: "recording" });
+
+    r.timer = setInterval(() => {
+      const t = (performance.now() - r.start) / 1000;
+      setElapsed(t);
+      if (r.sampler!.sample(video, t, r.sampler!.frames.length === 0)) setFrameCount(r.sampler!.frames.length);
+      if (t >= MAX_SECONDS) stopRecording();
+    }, SAMPLE_MS);
+
+    r.display.getVideoTracks()[0].addEventListener("ended", () => stopRecording());
+
+    if (r.mic) {
+      const mime = ["audio/ogg;codecs=opus", "audio/mp4", "audio/webm;codecs=opus", "audio/webm"].find((m) =>
+        MediaRecorder.isTypeSupported(m),
+      );
+      r.recorder = new MediaRecorder(r.mic, { mimeType: mime, audioBitsPerSecond: 24000 });
+      r.recorder.ondataavailable = (e) => e.data.size && r.chunks.push(e.data);
+      r.recorder.start(1000);
+
+      const SR = getSpeechRecognition();
+      if (SR) {
+        const s = new SR();
+        s.lang = speechLang;
+        s.continuous = true;
+        s.interimResults = true;
+        s.onresult = (e) => {
+          let interim = "";
+          for (let i = e.resultIndex; i < e.results.length; i++) {
+            const res = e.results[i];
+            if (res.isFinal) {
+              const t = (performance.now() - r.start) / 1000;
+              r.segments.push({ t, text: res[0].transcript.trim() });
+            } else interim += res[0].transcript;
+          }
+          setCaption(interim || r.segments.at(-1)?.text || "");
+        };
+        // Chrome ends recognition after silence; restart while we're still recording.
+        s.onend = () => {
+          if (r.active) {
+            try {
+              s.start();
+            } catch {}
+          }
+        };
+        s.onerror = () => {};
+        try {
+          s.start();
+          r.speech = s;
+        } catch {
+          r.speech = null;
+        }
+      }
+    }
+  }
+
+  async function stopRecording() {
+    const r = rec.current;
+    if (!r.active) return;
+    r.active = false;
+    clearInterval(r.timer);
+    const video = videoRef.current!;
+    const t = (performance.now() - r.start) / 1000;
+    r.sampler?.sample(video, t, true); // always keep the final screen
+    r.speech?.stop();
+
+    let audio: Blob | null = null;
+    if (r.recorder && r.recorder.state !== "inactive") {
+      audio = await new Promise<Blob>((resolve) => {
+        r.recorder!.onstop = () => resolve(new Blob(r.chunks, { type: r.recorder!.mimeType }));
+        r.recorder!.stop();
+      });
+    }
+    r.display?.getTracks().forEach((tr) => tr.stop());
+    r.mic?.getTracks().forEach((tr) => tr.stop());
+    video.srcObject = null;
+
+    // Give the speech engine a moment to flush its last final result.
+    await new Promise((res) => setTimeout(res, 600));
+    const transcript = r.segments.map((s) => `[${s.t.toFixed(1)}s] ${s.text}`).join("\n");
+    await processCapture(r.sampler?.frames ?? [], audio, transcript);
+  }
+
+  async function onUpload(file: File) {
+    setError(null);
+    setPhase({ kind: "working", label: "Reading your video…", progress: 0 });
+    try {
+      const fr = await sampleVideoFile(file, (p) =>
+        setPhase({ kind: "working", label: "Finding the key moments in your video…", progress: p }),
+      );
+      await processCapture(fr, null, "");
+    } catch (e) {
+      setError((e as Error).message);
+      setPhase({ kind: "idle" });
+    }
+  }
+
+  async function processCapture(all: Frame[], audio: Blob | null, transcript: string) {
+    if (all.length === 0) {
+      setError("No screenshots were captured. Try recording for a few seconds longer.");
+      setPhase({ kind: "idle" });
+      return;
+    }
+    setPhase({ kind: "working", label: `Preparing ${Math.min(all.length, MAX_AI_FRAMES)} key screenshots…` });
+
+    const picked = pickFrames(all, MAX_AI_FRAMES);
+    let small = await Promise.all(picked.map((f) => shrinkFrame(f, 960, 0.6)));
+    const bytes = (fs: Frame[]) => fs.reduce((n, f) => n + f.dataUrl.length, 0);
+    if (bytes(small) > MAX_REQUEST_BYTES - 500_000) small = await Promise.all(picked.map((f) => shrinkFrame(f, 640, 0.5)));
+
+    // Only ship raw audio when browser speech-to-text produced nothing.
+    let audioPart: { mime: string; data: string } | null = null;
+    if (!transcript && audio && audio.size > 2000 && audio.size < 1_200_000) {
+      audioPart = { mime: audio.type.split(";")[0], data: await blobToBase64(audio) };
+    }
+
+    setPhase({ kind: "working", label: "Gemini is writing your guide…" });
+    try {
+      const res = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ frames: small, audio: audioPart, transcript, hint, language: guideLang }),
+      });
+      const json = await res.json().catch(() => ({ error: `Server error (${res.status})` }));
+      if (!res.ok) throw new Error(json.error || "Generation failed");
+      const ai = json.guide as AiGuide;
+      setDemo(Boolean(json.demo));
+      setGuide({
+        title: ai.title,
+        summary: ai.summary,
+        transcript: ai.transcript || transcript.replace(/^\[[\d.]+s\] /gm, ""),
+        createdAt: new Date().toISOString(),
+        steps: ai.steps.map((s) => ({
+          id: uid(),
+          title: s.title,
+          description: s.description,
+          tip: s.tip || undefined,
+          image: picked[s.frameIndex]?.dataUrl ?? null,
+          highlight: null,
+        })),
+      });
+      setFrames(pickFrames(all, 60));
+      setPhase({ kind: "editing" });
+    } catch (e) {
+      setError((e as Error).message);
+      setPhase({ kind: "idle" });
+    }
+  }
+
+  function reset() {
+    if (!confirm("Discard this guide and start a new recording?")) return;
+    setGuide(null);
+    setFrames([]);
+    setPhase({ kind: "idle" });
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-5xl px-4 py-8">
+      <video ref={videoRef} muted playsInline className="hidden" />
+
+      {error && (
+        <div className="mb-6 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
+      )}
+
+      {phase.kind === "idle" && (
+        <div className="mx-auto max-w-2xl">
+          <h1 className="text-3xl font-bold tracking-tight">New guide</h1>
+          <p className="mt-2 text-zinc-600">
+            Share a tab or window, do the task once while explaining it out loud, then hit stop. StepCast picks the key
+            screenshots and writes the guide.
+          </p>
+
+          <div className="mt-8 space-y-5 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+            <label className="block">
+              <span className="text-sm font-medium">What are you showing? (optional)</span>
+              <input
+                value={hint}
+                onChange={(e) => setHint(e.target.value)}
+                placeholder="e.g. How to create a GitHub repository"
+                className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 outline-none focus:border-indigo-500"
+              />
+            </label>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block">
+                <span className="text-sm font-medium">I&apos;ll narrate in</span>
+                <select
+                  value={speechLang}
+                  onChange={(e) => setSpeechLang(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2"
+                >
+                  {SPEECH_LANGS.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium">Write the guide in</span>
+                <select
+                  value={guideLang}
+                  onChange={(e) => setGuideLang(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2"
+                >
+                  {GUIDE_LANGS.map((l) => (
+                    <option key={l}>{l}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={useMic} onChange={(e) => setUseMic(e.target.checked)} />
+              Record my voice narration
+              {!speechSupported && useMic && (
+                <span className="text-amber-700">(live captions need Chrome or Edge)</span>
+              )}
+            </label>
+
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <button
+                onClick={startRecording}
+                className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 font-medium text-white hover:bg-indigo-500"
+              >
+                <span className="h-2.5 w-2.5 rounded-full bg-rose-400" /> Start recording
+              </button>
+              <span className="text-sm text-zinc-500">or</span>
+              <label className="cursor-pointer rounded-lg border border-zinc-300 px-4 py-2.5 text-sm font-medium hover:bg-zinc-50">
+                Upload a video
+                <input
+                  type="file"
+                  accept="video/*"
+                  className="hidden"
+                  onChange={(e) => e.target.files?.[0] && onUpload(e.target.files[0])}
+                />
+              </label>
+            </div>
+            <p className="text-xs text-zinc-500">Up to 5 minutes. Recording happens in your browser; only key screenshots are sent to the AI.</p>
+          </div>
+        </div>
+      )}
+
+      {phase.kind === "recording" && (
+        <div className="mx-auto max-w-xl rounded-2xl border border-zinc-200 bg-white p-8 text-center shadow-sm">
+          <div className="flex items-center justify-center gap-2 text-rose-600">
+            <span className="h-3 w-3 animate-pulse rounded-full bg-rose-600" />
+            <span className="font-semibold">Recording</span>
+            <span className="font-mono text-zinc-700">{fmt(elapsed)}</span>
+          </div>
+          <p className="mt-4 text-4xl font-bold">{frameCount}</p>
+          <p className="text-sm text-zinc-500">key screenshots captured</p>
+          {useMic && (
+            <p className="mt-6 min-h-12 rounded-lg bg-zinc-50 px-4 py-3 text-sm italic text-zinc-600">
+              {caption || (speechSupported ? "Start talking — your words appear here…" : "Recording audio…")}
+            </p>
+          )}
+          <button
+            onClick={stopRecording}
+            className="mt-6 rounded-lg bg-zinc-900 px-6 py-2.5 font-medium text-white hover:bg-zinc-700"
+          >
+            ■ Stop &amp; generate guide
+          </button>
+          <p className="mt-3 text-xs text-zinc-500">Tip: switch to the shared tab and do your task. Come back here to stop.</p>
+        </div>
+      )}
+
+      {phase.kind === "working" && (
+        <div className="mx-auto max-w-md py-20 text-center">
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-indigo-200 border-t-indigo-600" />
+          <p className="mt-5 font-medium">{phase.label}</p>
+          {phase.progress !== undefined && (
+            <div className="mx-auto mt-4 h-2 w-full overflow-hidden rounded bg-zinc-200">
+              <div className="h-full bg-indigo-600 transition-all" style={{ width: `${phase.progress * 100}%` }} />
+            </div>
+          )}
+        </div>
+      )}
+
+      {phase.kind === "editing" && guide && (
+        <>
+          {demo && (
+            <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              Demo mode: no <code>GEMINI_API_KEY</code> is set on the server, so these steps are placeholders.
+            </div>
+          )}
+          <Editor guide={guide} setGuide={setGuide} frames={frames} onReset={reset} />
+        </>
+      )}
+    </div>
+  );
+}

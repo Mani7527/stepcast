@@ -1,0 +1,274 @@
+// Thin wrapper over the Gemini REST API (no SDK, so nothing to break on upgrades).
+// Docs: https://ai.google.dev/api/generate-content
+
+import type { AiGuide, RewriteMode, Step } from "./types";
+
+const API = "https://generativelanguage.googleapis.com/v1beta/models";
+
+export const hasGeminiKey = () => Boolean(process.env.GEMINI_API_KEY);
+/**
+ * Models to try in order. Google retires model names and returns 503 or answers very
+ * slowly under load, so we fall through to the next one instead of failing the request.
+ * gemini-3.5-flash goes first: in a Dec 2026 test it answered in 2-12 s while
+ * gemini-flash-latest (then gemini-3.8-flash) took 50-60 s even for a tiny prompt.
+ */
+const models = () =>
+  [
+    ...(process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : []),
+    "gemini-3.5-flash",
+    "gemini-flash-latest",
+    "gemini-3.5-flash-lite",
+    "gemini-flash-lite-latest",
+  ].filter((m, i, a) => a.indexOf(m) === i);
+
+/** Total time budget, kept under the routes' 60 s maxDuration. */
+const BUDGET_MS = 55_000;
+/** Longest we wait for one model before moving on, so a slow model can't use up the whole budget. */
+const ATTEMPT_MS = 25_000;
+
+/** Error from the Gemini API that the caller may want to inspect (e.g. 400 = bad input). */
+export class GeminiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+type Part = { text: string } | { inline_data: { mime_type: string; data: string } };
+
+/** One HTTP attempt. Returns the response, or a short string describing a network failure / timeout. */
+async function post(model: string, key: string, body: unknown, timeoutMs: number): Promise<Response | string> {
+  try {
+    return await fetch(`${API}/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      signal: AbortSignal.timeout(timeoutMs),
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    return (e as Error).name === "TimeoutError" ? "timed out" : (e as Error).message;
+  }
+}
+
+async function callGemini(parts: Part[], schema: object): Promise<unknown> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new Error("GEMINI_API_KEY is not set");
+
+  // Temperature is left at the default: Google advises against lowering it for Gemini 3 models.
+  // "low" thinking keeps latency down; this task is mostly reading screenshots.
+  const request = (thinking: boolean) => ({
+    contents: [{ role: "user", parts }],
+    generationConfig: {
+      responseMimeType: "application/json",
+      responseSchema: schema,
+      ...(thinking ? { thinkingConfig: { thinkingLevel: "low" } } : {}),
+    },
+  });
+
+  const deadline = Date.now() + BUDGET_MS;
+  const errors: string[] = [];
+  const list = models();
+
+  for (const [i, model] of list.entries()) {
+    const remaining = deadline - Date.now();
+    if (remaining < 3000) break;
+    const timeoutMs = i === list.length - 1 ? remaining : Math.min(remaining, ATTEMPT_MS);
+    const attemptEnd = Date.now() + timeoutMs;
+
+    let res = await post(model, key, request(true), timeoutMs);
+    if (typeof res !== "string" && res.status === 400) {
+      const body = await res.text();
+      if (!/thinking/i.test(body)) throw new GeminiError(`Gemini 400: ${body.slice(0, 300)}`, 400);
+      // This model doesn't accept our thinking setting: retry once with its default.
+      res = await post(model, key, request(false), Math.max(1000, attemptEnd - Date.now()));
+    }
+    if (typeof res === "string") {
+      errors.push(`${model}: ${res}`);
+      console.warn(`Gemini ${model} ${res}, trying next model`);
+      continue;
+    }
+
+    if (!res.ok) {
+      const body = (await res.text()).slice(0, 300);
+      errors.push(`${model}: ${res.status}`);
+      // Retryable: model gone (404), rate limited (429), overloaded (5xx). Anything else is a request problem.
+      if (res.status === 404 || res.status === 429 || res.status >= 500) {
+        console.warn(`Gemini ${model} ${res.status}, trying next model`);
+        continue;
+      }
+      throw new GeminiError(`Gemini ${res.status}: ${body}`, res.status);
+    }
+
+    const json = await res.json();
+    const text: string | undefined = json?.candidates?.[0]?.content?.parts
+      ?.filter((p: { thought?: boolean }) => !p.thought)
+      .map((p: { text?: string }) => p.text ?? "")
+      .join("");
+    if (!text) throw new GeminiError("Gemini returned no content (it may have been blocked).", 200);
+    try {
+      return JSON.parse(text);
+    } catch {
+      errors.push(`${model}: invalid JSON`);
+      continue;
+    }
+  }
+
+  throw new GeminiError(
+    `The AI service is busy right now — please try again in a minute. (${errors.join("; ") || "no time left"})`,
+    503,
+  );
+}
+
+/** Split "data:image/jpeg;base64,AAAA" into mime + base64. */
+export function splitDataUrl(dataUrl: string) {
+  const m = /^data:([^;]+);base64,([\s\S]*)$/.exec(dataUrl);
+  if (!m) throw new Error("Bad data URL");
+  return { mime: m[1], data: m[2] };
+}
+
+const GUIDE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    title: { type: "STRING" },
+    summary: { type: "STRING" },
+    transcript: { type: "STRING" },
+    steps: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          frameIndex: { type: "INTEGER" },
+          title: { type: "STRING" },
+          description: { type: "STRING" },
+          tip: { type: "STRING" },
+        },
+        required: ["frameIndex", "title", "description"],
+      },
+    },
+  },
+  required: ["title", "summary", "transcript", "steps"],
+};
+
+export async function generateGuide(input: {
+  frames: { t: number; dataUrl: string }[];
+  audio?: { mime: string; data: string } | null;
+  /** Live speech-to-text captured in the browser, lines like "[12.3s] text". */
+  transcript?: string;
+  hint?: string;
+  language?: string;
+}): Promise<AiGuide> {
+  const narrated = Boolean(input.audio || input.transcript);
+  const language = input.language || "English";
+  const parts: Part[] = [
+    {
+      text: `You are a technical writer. A user recorded their screen while doing a task in some software${
+        narrated ? " and narrated what they were doing" : ""
+      }.
+Below are ${input.frames.length} screenshots in chronological order, each labelled with its index and timestamp.
+${
+  input.transcript
+    ? `The user's narration (speech-to-text, timestamps in seconds, may contain recognition errors):\n${input.transcript}`
+    : input.audio
+      ? "The attached audio is the user's narration."
+      : "There is no narration; infer the task from the screenshots."
+}
+Use the timestamps to match narration to screenshots.
+${input.hint ? `The user describes the task as: "${input.hint}".` : ""}
+
+Write a clear step-by-step how-to guide in ${language} that someone else could follow.
+Rules:
+- One step per meaningful user action (click, type, select, navigate). Skip idle or duplicate screenshots.
+- Usually 3-12 steps. Step titles are short imperative sentences ("Click **Settings**").
+- Descriptions are 1-3 sentences, mention exact button/menu labels visible on screen in **bold**.
+- frameIndex = index of the screenshot that best shows that step.
+- "tip" is optional: only add one if there is a genuinely useful hint or warning.
+- "transcript" = a clean, punctuated transcript of the narration (empty string if there is none).
+- "title" = a short title for the whole guide; "summary" = one sentence on what the reader will achieve.`,
+    },
+  ];
+
+  input.frames.forEach((f, i) => {
+    const { mime, data } = splitDataUrl(f.dataUrl);
+    parts.push({ text: `Screenshot ${i} (t=${f.t.toFixed(1)}s):` });
+    parts.push({ inline_data: { mime_type: mime, data } });
+  });
+  if (input.audio) parts.push({ inline_data: { mime_type: input.audio.mime, data: input.audio.data } });
+
+  const out = (await callGemini(parts, GUIDE_SCHEMA)) as AiGuide;
+  const max = input.frames.length - 1;
+  out.steps = (out.steps || []).map((s) => ({
+    ...s,
+    frameIndex: Math.min(Math.max(0, Math.round(s.frameIndex ?? 0)), Math.max(0, max)),
+  }));
+  return out;
+}
+
+const REWRITE_INSTRUCTIONS: Record<RewriteMode, string> = {
+  simplify: "Rewrite for a complete beginner: plain words, no jargon, short sentences.",
+  concise: "Make every step as short as possible while keeping exact UI labels.",
+  detailed: "Explain each step more fully (why it is done, what to check before moving on), max 3 sentences each.",
+  hindi: "Translate everything into simple, natural Hindi (Devanagari). Keep UI button labels in their original language, in **bold**.",
+  fix: "Fix grammar, spelling and consistency. Keep meaning and length the same.",
+};
+
+const REWRITE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    title: { type: "STRING" },
+    summary: { type: "STRING" },
+    steps: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          title: { type: "STRING" },
+          description: { type: "STRING" },
+          tip: { type: "STRING" },
+        },
+        required: ["title", "description"],
+      },
+    },
+  },
+  required: ["title", "summary", "steps"],
+};
+
+export async function rewriteGuide(
+  guide: { title: string; summary: string; steps: Pick<Step, "title" | "description" | "tip">[] },
+  mode: RewriteMode,
+) {
+  const parts: Part[] = [
+    {
+      text: `${REWRITE_INSTRUCTIONS[mode]}
+Rules:
+- You cannot see the screen. Never invent details that are not in the guide (button colours, positions, extra menus or fields).
+- Keep every UI label wrapped in **double asterisks** exactly as in the original.
+- Return exactly ${guide.steps.length} steps in the same order. Leave "tip" empty if the original has none.
+
+Guide JSON:
+${JSON.stringify(guide)}`,
+    },
+  ];
+  return (await callGemini(parts, REWRITE_SCHEMA)) as {
+    title: string;
+    summary: string;
+    steps: { title: string; description: string; tip?: string }[];
+  };
+}
+
+/** Used when no API key is configured, so the UI can still be demoed end-to-end. */
+export function demoGuide(frameCount: number): AiGuide {
+  const n = Math.max(1, Math.min(frameCount, 4));
+  return {
+    title: "Demo guide (add GEMINI_API_KEY for real AI)",
+    summary: "This placeholder shows how a generated guide looks. Set GEMINI_API_KEY to generate real steps.",
+    transcript: "",
+    steps: Array.from({ length: n }, (_, i) => ({
+      frameIndex: Math.round((i * (frameCount - 1)) / Math.max(1, n - 1)),
+      title: `Step ${i + 1}: describe the action`,
+      description: "Gemini will describe exactly what was clicked here, using the **labels** visible on screen.",
+      tip: i === 0 ? "You can edit every step, swap screenshots and click an image to add a highlight." : undefined,
+    })),
+  };
+}

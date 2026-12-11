@@ -62,7 +62,7 @@ export function toHtml(g: Guide) {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(g.title)}</title>
 <style>
-body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:820px;margin:40px auto;padding:0 20px;color:#18181b;line-height:1.6}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:820px;margin:40px auto;padding:0 20px;color:#18181b;line-height:1.6;overflow-wrap:anywhere}
 h1{font-size:2rem;margin-bottom:.25rem}.summary{color:#52525b;margin-top:0}
 .step{margin:36px 0;page-break-inside:avoid}h2{font-size:1.15rem;display:flex;gap:10px;align-items:center}
 .n{background:#4f46e5;color:#fff;border-radius:999px;min-width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;font-size:.9rem}

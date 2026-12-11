@@ -46,6 +46,12 @@ describe("POST /api/guides", () => {
     expect(b.highlight).toEqual({ x: 100, y: 0 });
   });
 
+  it("never stores the narration transcript", async () => {
+    await post({ title: "T", transcript: "enter the OTP 482913 for Priya's account", steps: [{ title: "a" }] });
+    expect(saved().transcript).toBe("");
+    expect(JSON.stringify(saved())).not.toContain("482913");
+  });
+
   it("caps lengths and step count, and omits empty tips", async () => {
     await post({
       title: "x".repeat(500),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   forgetPublished,
   parsePublished,
@@ -15,10 +15,13 @@ export default function PublishedList() {
   const list = useMemo(() => parsePublished(raw), [raw]);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   if (list.length === 0 && !msg) return null;
 
+  const name = (e: PublishedEntry) => `"${e.title || "Untitled guide"}"`;
+
   async function remove(e: PublishedEntry) {
-    if (!confirm(`Delete "${e.title || "Untitled guide"}"? The public link will stop working for everyone.`)) return;
+    if (!confirm(`Delete ${name(e)}? The public link will stop working for everyone.`)) return;
     setBusy(e.id);
     setMsg(null);
     try {
@@ -30,18 +33,36 @@ export default function PublishedList() {
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || `Delete failed (${res.status})`);
       forgetPublished(e.id);
-      setMsg(`Deleted "${e.title || "Untitled guide"}". Its link no longer works.`);
+      setMsg(`Deleted ${name(e)}. Its link no longer works (cached copies of its screenshots can take up to 5 minutes to expire).`);
     } catch (err) {
       setMsg((err as Error).message);
     } finally {
       setBusy(null);
+      // The clicked row may be gone: keep keyboard focus somewhere sensible.
+      heading.current?.focus();
     }
+  }
+
+  function hide(e: PublishedEntry) {
+    if (
+      e.deleteToken &&
+      !confirm(
+        `Remove ${name(e)} from this list? The link keeps working, but this browser forgets its delete key, so you won't be able to delete it later.`,
+      )
+    )
+      return;
+    forgetPublished(e.id);
+    heading.current?.focus();
   }
 
   return (
     <section className="mt-10">
-      <h2 className="text-sm font-semibold tracking-wide text-zinc-500 uppercase">Your published guides</h2>
-      {msg && <p className="mt-2 text-sm text-zinc-700">{msg}</p>}
+      <h2 ref={heading} tabIndex={-1} className="text-sm font-semibold tracking-wide text-zinc-500 uppercase outline-none">
+        Your published guides
+      </h2>
+      <p role="status" className="mt-2 text-sm text-zinc-700 empty:mt-0">
+        {msg}
+      </p>
       {list.length > 0 && (
         <ul className="mt-3 divide-y divide-zinc-200 rounded-2xl border border-zinc-200 bg-white">
           {list.map((e) => (
@@ -62,9 +83,9 @@ export default function PublishedList() {
                 </button>
               )}
               <button
-                onClick={() => forgetPublished(e.id)}
+                onClick={() => hide(e)}
                 title="Remove from this list (the link keeps working)"
-                aria-label="Remove from this list"
+                aria-label={`Remove ${name(e)} from this list`}
                 className="shrink-0 rounded px-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
               >
                 ✕
@@ -74,7 +95,8 @@ export default function PublishedList() {
         </ul>
       )}
       <p className="mt-2 text-xs text-zinc-500">
-        Saved in this browser only. &ldquo;Delete&rdquo; takes the link down; ✕ just hides it from this list.
+        Saved in this browser only, including the keys that let you delete each link, so clearing this site&apos;s data
+        means you can no longer delete them. &ldquo;Delete&rdquo; takes a link down; ✕ only removes it from this list.
       </p>
     </section>
   );

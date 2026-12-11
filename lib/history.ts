@@ -12,6 +12,8 @@ export interface PublishedEntry {
 
 const KEY = "stepcast:published";
 const EVENT = "stepcast:published-changed";
+/** Entries without a delete key are only a convenience, so keep just the newest ones. */
+const MAX_WITHOUT_TOKEN = 50;
 
 function parse(raw: string | null): PublishedEntry[] {
   try {
@@ -24,13 +26,24 @@ function parse(raw: string | null): PublishedEntry[] {
   }
 }
 
-export function rememberPublished(entry: PublishedEntry) {
+/**
+ * Entries that hold a delete key are never evicted: the key is the only way to take the link down
+ * (the server keeps just its hash), and each entry is ~200 bytes.
+ */
+export function capList(list: PublishedEntry[]): PublishedEntry[] {
+  let withoutToken = 0;
+  return list.filter((e) => Boolean(e.deleteToken) || ++withoutToken <= MAX_WITHOUT_TOKEN);
+}
+
+/** Returns false when the browser refused to store it (storage disabled or full). */
+export function rememberPublished(entry: PublishedEntry): boolean {
   try {
-    const list = [entry, ...parse(localStorage.getItem(KEY)).filter((e) => e.id !== entry.id)].slice(0, 50);
+    const list = capList([entry, ...parse(localStorage.getItem(KEY)).filter((e) => e.id !== entry.id)]);
     localStorage.setItem(KEY, JSON.stringify(list));
     window.dispatchEvent(new Event(EVENT));
+    return true;
   } catch {
-    // Storage full or disabled: the list is a convenience, so ignore.
+    return false;
   }
 }
 
@@ -50,5 +63,12 @@ export function subscribePublished(onChange: () => void) {
     window.removeEventListener("storage", onChange);
   };
 }
-export const publishedSnapshot = () => localStorage.getItem(KEY);
+/** Browsers that block site data throw on any localStorage access: treat that as an empty list. */
+export const publishedSnapshot = () => {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
+};
 export const parsePublished = parse;

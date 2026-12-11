@@ -39,13 +39,20 @@ interface Props {
   setGuide: (g: Guide) => void;
   frames: Frame[];
   onReset: () => void;
+  /** Called with the exact guide object that was published. */
+  onPublished?: (g: Guide) => void;
 }
 
-export default function Editor({ guide, setGuide, frames, onReset }: Props) {
+/** Whether the publisher can take the link down later: yes, no (server issued no key), or key not stored. */
+type Deletable = "yes" | "no" | "unstored";
+
+export default function Editor({ guide, setGuide, frames, onReset, onPublished }: Props) {
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const [published, setPublished] = useState<{ url: string; guide: Guide; copied: boolean } | null>(null);
+  const [published, setPublished] = useState<{ url: string; guide: Guide; copied: boolean; deletable: Deletable } | null>(
+    null,
+  );
   const [picker, setPicker] = useState<string | null>(null);
   const [undo, setUndo] = useState<Guide | null>(null);
 
@@ -104,7 +111,9 @@ export default function Editor({ guide, setGuide, frames, onReset }: Props) {
     setBusy("Publishing…");
     setMsg(null);
     try {
-      let body = JSON.stringify(guide);
+      // The narration transcript is never published (the server drops it too).
+      const shared = { ...guide, transcript: "" };
+      let body = JSON.stringify(shared);
       if (body.length > PUBLISH_SHRINK_ABOVE) {
         // Shrink screenshots: keeps the request under serverless limits and the share page fast.
         const steps = await Promise.all(
@@ -112,21 +121,17 @@ export default function Editor({ guide, setGuide, frames, onReset }: Props) {
             s.image ? { ...s, image: (await shrinkFrame({ t: 0, dataUrl: s.image }, 1024, 0.6)).dataUrl } : s,
           ),
         );
-        body = JSON.stringify({ ...guide, steps });
+        body = JSON.stringify({ ...shared, steps });
       }
       const res = await fetch("/api/guides", { method: "POST", headers: { "Content-Type": "application/json" }, body });
       const json = await res.json().catch(() => ({ error: `Server error (${res.status})` }));
       if (!res.ok) throw new Error(json.error || "Publish failed");
       const url = `${shareBase()}/g/${json.id}`;
+      const deleteToken = typeof json.deleteToken === "string" ? json.deleteToken : null;
+      const stored = rememberPublished({ id: json.id, title: guide.title, url, at: new Date().toISOString(), deleteToken });
       const copied = await copyText(url);
-      setPublished({ url, guide, copied });
-      rememberPublished({
-        id: json.id,
-        title: guide.title,
-        url,
-        at: new Date().toISOString(),
-        deleteToken: typeof json.deleteToken === "string" ? json.deleteToken : null,
-      });
+      setPublished({ url, guide, copied, deletable: !deleteToken ? "no" : stored ? "yes" : "unstored" });
+      onPublished?.(guide);
     } catch (e) {
       setMsg((e as Error).message);
     } finally {
@@ -156,7 +161,9 @@ export default function Editor({ guide, setGuide, frames, onReset }: Props) {
                 key={r.mode}
                 disabled={!!busy}
                 onClick={(e) => {
-                  (e.currentTarget.closest("details") as HTMLDetailsElement).open = false;
+                  const menu = e.currentTarget.closest("details") as HTMLDetailsElement;
+                  menu.open = false;
+                  menu.querySelector("summary")?.focus(); // the clicked item is now hidden
                   rewrite(r.mode);
                 }}
                 className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-zinc-100"
@@ -188,10 +195,11 @@ export default function Editor({ guide, setGuide, frames, onReset }: Props) {
           <button className={btn} onClick={printPdf}>
             🖨 PDF
           </button>
+          {/* aria-disabled (not disabled) so keyboard focus stays on the button while publishing. */}
           <button
-            disabled={!!busy}
-            onClick={publish}
-            className="rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+            aria-disabled={!!busy}
+            onClick={() => !busy && publish()}
+            className="rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 aria-disabled:opacity-50"
           >
             🔗 Publish link
           </button>
@@ -201,41 +209,45 @@ export default function Editor({ guide, setGuide, frames, onReset }: Props) {
         </div>
       </div>
 
-      {(busy || msg || published) && (
-        <div className="mb-6 space-y-2 print:hidden">
-          {busy && <p className="text-sm text-indigo-700">{busy}</p>}
-          {msg && <p className="text-sm text-zinc-700">{msg}</p>}
-          {published && (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-              <div className="flex flex-wrap items-center gap-2">
-                <span>{published.copied ? "Published — link copied:" : "Published:"}</span>
-                <a href={published.url} target="_blank" rel="noreferrer" className="font-medium break-all underline">
-                  {published.url}
-                </a>
-                <button
-                  className={btn}
-                  onClick={async () => {
-                    const copied = await copyText(published.url);
-                    setPublished({ ...published, copied });
-                    if (!copied) setMsg("Couldn't copy automatically — select the link and copy it.");
-                  }}
-                >
-                  Copy link
-                </button>
-              </div>
-              <p className="mt-2 text-emerald-800">
-                Anyone with the link can view it. You can delete it any time under &ldquo;Your published guides&rdquo; on the
-                New guide page.
-              </p>
-              {published.guide !== guide && (
-                <p className="mt-2 text-emerald-800">
-                  You&apos;ve edited the guide since publishing. Publish again to share the latest version.
-                </p>
-              )}
+      {/* Always mounted, so screen readers announce progress, results and errors as they appear. */}
+      <div role="status" className="mb-6 space-y-2 empty:mb-0 print:hidden">
+        {busy && <p className="text-sm text-indigo-700">{busy}</p>}
+        {msg && <p className="text-sm text-zinc-700">{msg}</p>}
+        {published && (
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+            <div className="flex flex-wrap items-center gap-2">
+              <span>{published.copied ? "Published — link copied:" : "Published:"}</span>
+              <a href={published.url} target="_blank" rel="noreferrer" className="font-medium break-all underline">
+                {published.url}
+              </a>
+              <button
+                className={btn}
+                onClick={async () => {
+                  const copied = await copyText(published.url);
+                  setPublished({ ...published, copied });
+                  if (!copied) setMsg("Couldn't copy automatically — select the link and copy it.");
+                }}
+              >
+                Copy link
+              </button>
             </div>
-          )}
-        </div>
-      )}
+            <p className="mt-2 text-emerald-800">
+              Anyone with the link can view it.{" "}
+              {published.deletable === "yes" &&
+                "To take it down later, use Delete under “Your published guides” on the New guide page, in this browser."}
+              {published.deletable === "unstored" &&
+                "This browser couldn't store its delete key, so you won't be able to delete this link later."}
+              {published.deletable === "no" &&
+                "This link can't be deleted later: the site's database needs an update (site owner: re-run supabase.sql)."}
+            </p>
+            {published.guide !== guide && (
+              <p className="mt-2 text-emerald-800">
+                You&apos;ve edited the guide since publishing. Publish again to share the latest version.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
 
       {preview ? (
         <GuideView guide={guide} />

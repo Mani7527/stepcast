@@ -93,7 +93,7 @@ async function supabaseError(res: Response): Promise<Error> {
     return new Error(`Supabase: table 'guides' not found. ${SETUP_HINT}`);
   }
   if (body.includes("StepCast storage is full")) {
-    return new Error("Storage is full, so new guides can't be published right now. (Site owner: delete old rows in Supabase.)");
+    return new Error("Storage is full, so new guides can't be published right now. (Site owner: delete old guides in Supabase, then run 'vacuum full public.guides;' in the SQL Editor to free the space.)");
   }
   if (res.status === 401) {
     return new Error("Supabase rejected the key. Check SUPABASE_SECRET_KEY (use the secret / service_role key, not the publishable / anon key).");
@@ -141,7 +141,8 @@ export async function saveGuide(guide: Guide): Promise<{ id: string; deleteToken
 
 /**
  * Delete a guide if `token` is its delete token. Returns false when the guide doesn't exist or the
- * token is wrong (deliberately indistinguishable). Cached copies are expired immediately.
+ * token is wrong (deliberately indistinguishable). The server-side cached copy is expired at once;
+ * CDN copies of its screenshots and preview card expire on their own within 5 minutes (s-maxage=300).
  */
 export async function deleteGuide(id: string, token: string): Promise<boolean> {
   if (!ID_RE.test(id) || !TOKEN_RE.test(token)) return false;

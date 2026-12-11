@@ -25,7 +25,8 @@ export async function POST(req: Request) {
   const guide: Guide = {
     title: text(g.title, 200),
     summary: text(g.summary, 1000),
-    transcript: text(g.transcript, 20000),
+    // Not stored: no page shows the narration, and it can contain things never meant to be published.
+    transcript: "",
     createdAt: new Date().toISOString(),
     steps: g.steps.slice(0, 60).map((s, i) => {
       const tip = text(s?.tip, 1000);
@@ -41,7 +42,7 @@ export async function POST(req: Request) {
   };
 
   try {
-    // The delete token is shown to the publisher once (kept in their browser); only its hash is stored.
+    // The delete token goes to the publisher once (their browser keeps it); only its hash is stored.
     const { id, deleteToken } = await saveGuide(guide);
     return Response.json({ id, deleteToken });
   } catch (e) {

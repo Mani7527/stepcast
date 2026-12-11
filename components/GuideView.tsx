@@ -5,7 +5,7 @@ import { cleanHighlight } from "@/lib/validate";
 /** Read-only rendering of a guide (share page + preview). */
 export default function GuideView({ guide }: { guide: Guide }) {
   return (
-    <article className="mx-auto w-full max-w-3xl">
+    <article className="mx-auto w-full max-w-3xl wrap-anywhere">
       <h1 className="text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl">{guide.title}</h1>
       {guide.summary && (
         <p className="mt-2 text-lg text-zinc-600" dangerouslySetInnerHTML={{ __html: inlineMd(guide.summary) }} />
@@ -22,7 +22,7 @@ export default function GuideView({ guide }: { guide: Guide }) {
               <span className="mt-0.5 inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-indigo-600 text-sm text-white">
                 {i + 1}
               </span>
-              <span dangerouslySetInnerHTML={{ __html: inlineMd(s.title) }} />
+              <span className="min-w-0" dangerouslySetInnerHTML={{ __html: inlineMd(s.title) }} />
             </h2>
             <p
               className="mt-2 pl-10 text-zinc-700 [&_code]:rounded [&_code]:bg-zinc-100 [&_code]:px-1"

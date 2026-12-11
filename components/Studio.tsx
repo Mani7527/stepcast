@@ -47,6 +47,13 @@ const noopSubscribe = () => () => {};
 const uid = () => Math.random().toString(36).slice(2, 10);
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
+/** A finished recording or upload, kept until the AI has turned it into a guide (so a failure can be retried). */
+interface Capture {
+  all: Frame[];
+  audio: Blob | null;
+  transcript: string;
+}
+
 export default function Studio() {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +68,11 @@ export default function Studio() {
   const [guide, setGuide] = useState<Guide | null>(null);
   const [demo, setDemo] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [retry, setRetry] = useState<Capture | null>(null);
+  /** The guide object last published; autosave skips it so a published guide isn't offered as a draft. */
+  const [publishedGuide, setPublishedGuide] = useState<Guide | null>(null);
+  const guideRef = useRef<Guide | null>(null);
+  const stopRef = useRef<() => void>(() => {});
   const speechSupported = useSyncExternalStore(
     noopSubscribe,
     () => Boolean(getSpeechRecognition()),
@@ -82,8 +94,16 @@ export default function Studio() {
   }>({ chunks: [], segments: [], start: 0, active: false });
 
   useEffect(() => {
+    guideRef.current = guide;
+    stopRef.current = () => void stopRecording();
+  });
+
+  useEffect(() => {
     const r = rec.current;
     return () => {
+      // Next.js keeps this page alive in the background when you navigate away, but runs this cleanup.
+      // Finish a recording in progress (so it isn't silently lost), then release the screen and mic.
+      if (r.active) stopRef.current();
       r.active = false;
       clearInterval(r.timer);
       r.display?.getTracks().forEach((t) => t.stop());
@@ -104,18 +124,28 @@ export default function Studio() {
 
   // Autosave the guide being edited (debounced) so a reload or crash doesn't lose work.
   useEffect(() => {
-    if (phase.kind !== "editing" || !guide) return;
+    if (phase.kind !== "editing" || !guide || guide === publishedGuide) return;
     const t = setTimeout(() => saveDraft(guide, frames), 600);
     return () => clearTimeout(t);
-  }, [phase.kind, guide, frames]);
+  }, [phase.kind, guide, frames, publishedGuide]);
 
-  // Warn before leaving mid-recording or mid-generation (editing is autosaved).
+  // Warn before leaving mid-recording, mid-generation, or with a recording that still needs the AI (editing is autosaved).
   useEffect(() => {
-    if (phase.kind !== "recording" && phase.kind !== "working") return;
+    if (phase.kind !== "recording" && phase.kind !== "working" && !retry) return;
     const h = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", h);
     return () => window.removeEventListener("beforeunload", h);
-  }, [phase.kind]);
+  }, [phase.kind, retry]);
+
+  /** Starting a new guide replaces the autosaved one once the new guide is ready, so ask first. */
+  function okToReplaceDraft() {
+    return (
+      !draft ||
+      confirm(
+        `Start a new guide? Your guide in progress, "${draft.guide.title || "Untitled"}", will be replaced once the new one is ready.`,
+      )
+    );
+  }
 
   async function startRecording() {
     setError(null);
@@ -129,6 +159,12 @@ export default function Studio() {
     } catch {
       return; // user cancelled the picker
     }
+    // Asked only after the picker: a dialog before it could use up the click that getDisplayMedia needs.
+    if (!okToReplaceDraft()) {
+      r.display.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    setRetry(null);
     r.mic = null;
     if (useMic) {
       try {
@@ -150,7 +186,6 @@ export default function Studio() {
     setElapsed(0);
     setFrameCount(0);
     setCaption("");
-    setDraft(null);
     setPhase({ kind: "recording" });
 
     r.timer = setInterval(() => {
@@ -234,8 +269,9 @@ export default function Studio() {
   }
 
   async function onUpload(file: File) {
+    if (!okToReplaceDraft()) return;
     setError(null);
-    setDraft(null);
+    setRetry(null);
     setPhase({ kind: "working", label: "Reading your video…", progress: 0 });
     try {
       const fr = await sampleVideoFile(file, (p) =>
@@ -254,21 +290,22 @@ export default function Studio() {
       setPhase({ kind: "idle" });
       return;
     }
+    setError(null);
+    setRetry(null);
     setPhase({ kind: "working", label: `Preparing ${Math.min(all.length, MAX_AI_FRAMES)} key screenshots…` });
-
-    const picked = pickFrames(all, MAX_AI_FRAMES);
-    let small = await Promise.all(picked.map((f) => shrinkFrame(f, 960, 0.6)));
-    const bytes = (fs: Frame[]) => fs.reduce((n, f) => n + f.dataUrl.length, 0);
-    if (bytes(small) > MAX_REQUEST_BYTES - 500_000) small = await Promise.all(picked.map((f) => shrinkFrame(f, 640, 0.5)));
-
-    // Only ship raw audio when browser speech-to-text produced nothing.
-    let audioPart: { mime: string; data: string } | null = null;
-    if (!transcript && audio && audio.size > 2000 && audio.size < 1_200_000) {
-      audioPart = { mime: audio.type.split(";")[0], data: await blobToBase64(audio) };
-    }
-
-    setPhase({ kind: "working", label: "Gemini is writing your guide…" });
     try {
+      const picked = pickFrames(all, MAX_AI_FRAMES);
+      let small = await Promise.all(picked.map((f) => shrinkFrame(f, 960, 0.6)));
+      const bytes = (fs: Frame[]) => fs.reduce((n, f) => n + f.dataUrl.length, 0);
+      if (bytes(small) > MAX_REQUEST_BYTES - 500_000) small = await Promise.all(picked.map((f) => shrinkFrame(f, 640, 0.5)));
+
+      // Only ship raw audio when browser speech-to-text produced nothing.
+      let audioPart: { mime: string; data: string } | null = null;
+      if (!transcript && audio && audio.size > 2000 && audio.size < 1_200_000) {
+        audioPart = { mime: audio.type.split(";")[0], data: await blobToBase64(audio) };
+      }
+
+      setPhase({ kind: "working", label: "Gemini is writing your guide…" });
       const res = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -294,10 +331,13 @@ export default function Studio() {
         })),
       });
       setFrames(pickFrames(all, 60));
-      setError(null);
+      setPublishedGuide(null);
+      setDraft(null); // the new guide takes over the autosave slot
       setPhase({ kind: "editing" });
     } catch (e) {
+      // Keep the recording so the user can try again (e.g. after a rate limit or a busy AI) without redoing it.
       setError((e as Error).message);
+      setRetry({ all, audio, transcript });
       setPhase({ kind: "idle" });
     }
   }
@@ -306,10 +346,19 @@ export default function Studio() {
     if (!confirm("Discard this guide and start a new recording? Publish or export it first if you want to keep it."))
       return;
     clearDraft();
+    setDraft(null);
     setGuide(null);
     setFrames([]);
     setDemo(false);
+    setPublishedGuide(null);
     setPhase({ kind: "idle" });
+  }
+
+  function onPublished(g: Guide) {
+    setPublishedGuide(g);
+    setDraft(null);
+    // Edits made while publishing aren't in the published copy: keep their autosave.
+    if (guideRef.current === g) clearDraft();
   }
 
   function resumeDraft() {
@@ -330,19 +379,41 @@ export default function Studio() {
     <div className="mx-auto w-full max-w-5xl px-4 py-8">
       <video ref={videoRef} muted playsInline className="hidden" />
 
-      {error && (
-        <div className="mb-6 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 print:hidden">
-          {error}
-        </div>
-      )}
+      <div role="alert" className="print:hidden">
+        {error && (
+          <div className="mb-6 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
+        )}
+      </div>
 
       {phase.kind === "idle" && (
         <div className="mx-auto max-w-2xl">
+          {retry && (
+            <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              <span className="min-w-56 flex-1">
+                Your recording is still here ({retry.all.length} screenshots). You can try again without recording it again.
+              </span>
+              <button
+                onClick={() => processCapture(retry.all, retry.audio, retry.transcript)}
+                className="rounded-lg bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500"
+              >
+                Try again
+              </button>
+              <button
+                onClick={() => {
+                  setRetry(null);
+                  setError(null);
+                }}
+                className="rounded-lg px-3 py-1.5 font-medium hover:bg-amber-100"
+              >
+                Discard recording
+              </button>
+            </div>
+          )}
           {draft && (
             <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
               <span className="min-w-56 flex-1">
-                You have an unsaved guide: <strong>{draft.guide.title || "Untitled"}</strong> (
-                {draft.guide.steps.length} steps)
+                Continue where you left off: <strong>{draft.guide.title || "Untitled"}</strong> (
+                {draft.guide.steps.length} steps, not published since your last edit)
               </span>
               <button
                 onClick={resumeDraft}
@@ -421,7 +492,11 @@ export default function Studio() {
                   type="file"
                   accept="video/*"
                   className="hidden"
-                  onChange={(e) => e.target.files?.[0] && onUpload(e.target.files[0])}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = ""; // so picking the same file again still triggers a change
+                    if (file) onUpload(file);
+                  }}
                 />
               </label>
             </div>
@@ -461,7 +536,9 @@ export default function Studio() {
       {phase.kind === "working" && (
         <div className="mx-auto max-w-md py-20 text-center">
           <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-indigo-200 border-t-indigo-600" />
-          <p className="mt-5 font-medium">{phase.label}</p>
+          <p role="status" className="mt-5 font-medium">
+            {phase.label}
+          </p>
           {phase.progress !== undefined && (
             <div className="mx-auto mt-4 h-2 w-full overflow-hidden rounded bg-zinc-200">
               <div className="h-full bg-indigo-600 transition-all" style={{ width: `${phase.progress * 100}%` }} />
@@ -477,7 +554,7 @@ export default function Studio() {
               Demo mode: no <code>GEMINI_API_KEY</code> is set on the server, so these steps are placeholders.
             </div>
           )}
-          <Editor guide={guide} setGuide={setGuide} frames={frames} onReset={reset} />
+          <Editor guide={guide} setGuide={setGuide} frames={frames} onReset={reset} onPublished={onPublished} />
         </>
       )}
     </div>

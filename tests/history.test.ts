@@ -1,0 +1,87 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { capList, forgetPublished, publishedSnapshot, rememberPublished, type PublishedEntry } from "@/lib/history";
+
+function memoryStorage() {
+  const data = new Map<string, string>();
+  return {
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => void data.set(k, v),
+    removeItem: (k: string) => void data.delete(k),
+  };
+}
+
+const entry = (id: string, deleteToken: string | null = null): PublishedEntry => ({
+  id,
+  title: `Guide ${id}`,
+  url: `https://example.test/g/${id}`,
+  at: "2026-12-11T00:00:00.000Z",
+  deleteToken,
+});
+
+const stored = () => JSON.parse(localStorage.getItem("stepcast:published") ?? "[]") as PublishedEntry[];
+
+beforeEach(() => {
+  vi.stubGlobal("localStorage", memoryStorage());
+  vi.stubGlobal("window", new EventTarget());
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("capList", () => {
+  it("keeps every entry that holds a delete key, and only the newest 50 without one", () => {
+    const list = [
+      ...Array.from({ length: 60 }, (_, i) => entry(`n${i}`)),
+      ...Array.from({ length: 5 }, (_, i) => entry(`t${i}`, "x".repeat(24))),
+    ];
+    const kept = capList(list);
+    expect(kept.filter((e) => e.deleteToken)).toHaveLength(5);
+    expect(kept.filter((e) => !e.deleteToken).map((e) => e.id)).toEqual(list.slice(0, 50).map((e) => e.id));
+  });
+});
+
+describe("rememberPublished", () => {
+  it("never evicts the delete key of an old guide, however many are published after it", () => {
+    expect(rememberPublished(entry("first", "k".repeat(24)))).toBe(true);
+    for (let i = 0; i < 80; i++) rememberPublished(entry(`later${i}`));
+    expect(stored().find((e) => e.id === "first")?.deleteToken).toBe("k".repeat(24));
+  });
+
+  it("puts the newest first and replaces an entry with the same id", () => {
+    rememberPublished(entry("a"));
+    rememberPublished(entry("b"));
+    rememberPublished({ ...entry("a"), title: "Renamed" });
+    expect(stored().map((e) => [e.id, e.title])).toEqual([
+      ["a", "Renamed"],
+      ["b", "Guide b"],
+    ]);
+  });
+
+  it("reports failure instead of throwing when the browser refuses to store", () => {
+    vi.stubGlobal("localStorage", {
+      getItem: () => null,
+      setItem: () => {
+        throw new DOMException("quota", "QuotaExceededError");
+      },
+    });
+    expect(rememberPublished(entry("a", "k".repeat(24)))).toBe(false);
+  });
+
+  it("notifies subscribers in this tab", () => {
+    const seen = vi.fn();
+    window.addEventListener("stepcast:published-changed", seen);
+    rememberPublished(entry("a"));
+    forgetPublished("a");
+    expect(seen).toHaveBeenCalledTimes(2);
+    expect(stored()).toEqual([]);
+  });
+});
+
+describe("publishedSnapshot", () => {
+  it("returns null instead of throwing when site data is blocked (so the Studio page still renders)", () => {
+    vi.stubGlobal("localStorage", {
+      getItem: () => {
+        throw new DOMException("Access is denied for this document.", "SecurityError");
+      },
+    });
+    expect(publishedSnapshot()).toBeNull();
+  });
+});

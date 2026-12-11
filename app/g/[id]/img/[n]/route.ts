@@ -2,7 +2,8 @@ import { getGuide } from "@/lib/store";
 
 // Serves one step's screenshot as a real image file, so the share page stays a few KB and
 // screenshots are cached: by browsers for a year (published guides never change) and by the CDN
-// for a day (so a deleted guide's images disappear from the CDN within a day).
+// for 5 minutes (a deleted guide's screenshots must stop being served soon; revalidateTag can't purge
+// CDN copies of a plain route handler).
 
 const DATA_URL = /^data:(image\/(?:jpeg|png|webp));base64,/;
 
@@ -24,7 +25,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/g/[id]/img/[n]">) {
   return new Response(Buffer.from(image.slice(m[0].length), "base64"), {
     headers: {
       "Content-Type": m[1],
-      "Cache-Control": "public, max-age=31536000, s-maxage=86400, immutable",
+      "Cache-Control": "public, max-age=31536000, s-maxage=300, immutable",
       "X-Content-Type-Options": "nosniff",
     },
   });

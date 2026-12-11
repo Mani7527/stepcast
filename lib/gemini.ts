@@ -119,10 +119,9 @@ async function callGemini(parts: Part[], schema: object, deadline = Date.now() +
     }
   }
 
-  throw new GeminiError(
-    `The AI service is busy right now — please try again in a minute. (${errors.join("; ") || "no time left"})`,
-    503,
-  );
+  // Details go to the server log; the user gets a message they can act on.
+  console.warn(`Gemini: no model succeeded (${errors.join("; ") || "no time left"})`);
+  throw new GeminiError("The AI service is busy right now — please try again in a minute.", 503);
 }
 
 /** Split "data:image/jpeg;base64,AAAA" into mime + base64. */

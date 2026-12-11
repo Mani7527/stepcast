@@ -19,6 +19,8 @@ grant select, insert, delete on table public.guides to service_role;
 
 -- Safety net for a public demo: refuse new guides once the table reaches ~350 MB, so the
 -- free 500 MB database can't be filled up (which would make the project read-only).
+-- It measures the table's files, which only shrink after a rewrite: to free space after deleting
+-- old guides, run  vacuum full public.guides;
 create or replace function public.guides_size_guard() returns trigger
 language plpgsql
 set search_path = ''

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { blobToBase64, FrameSampler, pickFrames, sampleVideoFile, shrinkFrame } from "@/lib/capture";
+import { blobToBase64, FrameSampler, pickFrames, sampleVideoFile, shrinkFrame, startTicker } from "@/lib/capture";
 import { clearDraft, type Draft, loadDraft, saveDraft } from "@/lib/drafts";
 import type { AiGuide, Frame, Guide } from "@/lib/types";
 import { boxToHighlight } from "@/lib/validate";
@@ -84,7 +84,7 @@ export default function Studio() {
     display?: MediaStream;
     mic?: MediaStream | null;
     sampler?: FrameSampler;
-    timer?: ReturnType<typeof setInterval>;
+    stopTicks?: () => void;
     recorder?: MediaRecorder;
     chunks: Blob[];
     speech?: SpeechRec | null;
@@ -105,7 +105,7 @@ export default function Studio() {
       // Finish a recording in progress (so it isn't silently lost), then release the screen and mic.
       if (r.active) stopRef.current();
       r.active = false;
-      clearInterval(r.timer);
+      r.stopTicks?.();
       r.display?.getTracks().forEach((t) => t.stop());
       r.mic?.getTracks().forEach((t) => t.stop());
     };
@@ -188,12 +188,13 @@ export default function Studio() {
     setCaption("");
     setPhase({ kind: "recording" });
 
-    r.timer = setInterval(() => {
+    r.stopTicks = startTicker(SAMPLE_MS, () => {
+      if (!r.active) return;
       const t = (performance.now() - r.start) / 1000;
       setElapsed(t);
       if (r.sampler!.sample(video, t)) setFrameCount(r.sampler!.frames.length);
       if (t >= MAX_SECONDS) stopRecording();
-    }, SAMPLE_MS);
+    });
 
     r.display.getVideoTracks()[0].addEventListener("ended", () => stopRecording());
 
@@ -245,10 +246,10 @@ export default function Studio() {
     const r = rec.current;
     if (!r.active) return;
     r.active = false;
-    clearInterval(r.timer);
+    r.stopTicks?.();
     const video = videoRef.current!;
     const t = (performance.now() - r.start) / 1000;
-    r.sampler?.sample(video, t, false, true); // keep the final screen if it's new
+    r.sampler?.sample(video, t, true); // keep the final screen if it's new
     r.speech?.stop();
 
     let audio: Blob | null = null;

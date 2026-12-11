@@ -54,7 +54,7 @@ B2B SaaS. Typically there's a free tier with limited guides or exports, then pai
 
 ## 2. Features
 - 🎥 **Record** any tab or window (with optional mic narration and live captions), or **upload** an existing video
-- 🧠 **Smart key frames:** keeps a screenshot once the screen has changed *and settled*, so you get each new page or dialog but no half-loaded pages or every-keystroke duplicates
+- 🧠 **Smart key frames:** keeps a screenshot once the screen has changed *and settled*, so you get each new page, menu or dialog but no half-loaded pages or every-keystroke duplicates. It ignores the mouse pointer, a webcam bubble or a playing video, and keeps what you typed even if you press Enter straight away
 - ✨ **AI guide writer:** Gemini writes a title, summary, transcript and 3–12 steps, with UI labels in **bold**
 - 🎯 **AI auto-highlight:** each step's screenshot gets a ring around the element to click or fill in
 - ✏️ **Editor:** edit text, reorder, delete or add steps, swap screenshots, click to move a highlight. **Drafts autosave**, so a reload never loses work
@@ -72,12 +72,13 @@ B2B SaaS. Typically there's a free tier with limited guides or exports, then pai
 ```
 Browser                                                       Server (Next.js route handlers)
 ───────                                                       ───────────────────────────────
-getDisplayMedia ─► <video> ─► every 0.5 s: 160×90 grey thumbnail
-                               └─ ≥16 pixels changed since the last kept frame
-                                  and the screen has settled ─► keep a 1280px JPEG
+getDisplayMedia ─► <video> ─► every 0.5 s (Worker timer): 320×180 grey signature
+                               ├─ ignore pointer-sized changes and areas that keep moving
+                               └─ changed since the last kept frame and settled ─► keep a 1280px JPEG
+                                  (a screen with unsaved edits is kept just before it's left)
 mic ─► Web Speech API (live captions with timestamps)
      └► MediaRecorder (fallback audio)
-Stop ─► pick ≤24 frames, shrink to 960px ─── POST /api/generate ─► Gemini (screenshots + transcript)
+Stop ─► pick ≤24 frames (biggest changes first), shrink to 960px ─ POST /api/generate ─► Gemini
                                                                    ◄─ JSON {title, steps[frameIndex, box_2d]}
         box_2d [ymin,xmin,ymax,xmax] 0–1000 ─► ring at the box centre
 Editor (autosaved to IndexedDB) ─ AI rewrite ─ POST /api/rewrite ─► Gemini (text only)
@@ -85,17 +86,27 @@ Editor (autosaved to IndexedDB) ─ AI rewrite ─ POST /api/rewrite ─► Gemi
 /g/[id] share page (a few KB) · /g/[id]/img/[n] cached screenshots · /g/[id]/opengraph-image preview card
 ```
 
+**The key-frame detector, in detail** (`lib/capture.ts`)
+- **Signature:** each sample is shrunk to a 320×180 grey thumbnail with high-quality smoothing. A pixel has *changed* when its grey level moves by more than 28, and changed pixels are grouped into regions (the letters of a word join up).
+- **Pointer-proof:** a region no bigger than 6×8 px is ignored. I measured real UI changes in Chrome on 1280–2560 px wide screens at 1×–2× scaling: the mouse pointer, moved or nudged, spans at most 6×5 px, while a typed 8-letter word spans 8–12, a toggle 6–11 and a tooltip or menu 20+.
+- **Settled:** a new page counts as settled when nothing bigger than the pointer changed since the previous sample. An edit within a page counts as settled when nothing changed *next to it*, so typing gives one screenshot, not one per keystroke.
+- **Leaving a screen:** when a new page starts to appear, the previous sample is kept first if it held edits that never settled (you type a name and press Enter at once).
+- **Moving areas:** pixels that changed in at least 4 of the last 16 samples (a video, a webcam bubble, a spinner, a blinking caret) are left out, so the rest of the screen can still settle. When over 40% of the screen moves (scrolling, a full-screen video), everything is compared, and one screenshot is kept per 8 s of continuous change.
+- **Background tab:** while you record another tab, this one is in the background, where Chrome slows normal timers to once a second. Sampling therefore runs on a Web Worker timer.
+- **Too many frames:** the AI gets the first and last screenshot, then the biggest changes (new pages before small edits).
+- **Measured end to end:** the real Studio recorded a scripted 21-second flow in Chrome, with a webcam-style bubble and a wandering pointer the whole time. The flow was: home → a menu open for 0.9 s → a new form → type a name and tick a box → create → toast → dialog. The detector kept exactly the 8 key screens, both live and from the uploaded WebM. The previous version (160×90 thumbnails, ≥16 changed pixels) missed the menu and the new form, and kept 4 duplicates while typing.
+
 **The AI part, in detail**
 - **One multimodal request:** the screenshots go in chronological order, each labelled `Screenshot i (t=12.3s)`, together with the timestamped live transcript. Gemini matches what you *said* to what you *showed*.
 - **Structured output:** a JSON schema forces `{title, summary, transcript, steps[{frameIndex, title, description, tip?, box_2d?}]}`, so there's no fragile text parsing. Every field is validated server-side: frame indexes are clamped, and boxes are dropped if they are malformed, inverted or cover most of the screen.
 - **Auto-highlight:** `box_2d` uses Gemini's native object-detection format (`[ymin, xmin, ymax, xmax]`, normalised to 0–1000). Its centre becomes the ring position. The prompt asks for the screenshot *before* each click, so the target is still visible. On a synthetic test recording, all four rings landed within 0.1% of the true button centres.
 - **Rewrite without hallucinating:** rewrite prompts say that the model can't see the screen, must not invent UI details, and must keep `**labels**` intact.
-- **Reliability:** a model fallback chain (for retired models, 429s and 503s), per-model timeouts, and one time budget per request that stays under Vercel's function limit. If Gemini rejects a browser audio format, the request is retried without audio.
+- **Reliability:** a model fallback chain (for retired models, 429s and 503s), per-model timeouts, and one time budget per request that stays under Vercel's function limit. If Gemini rejects a browser audio format, the request is retried without audio. If generation still fails (a rate limit, a busy AI), the recording stays in the page and **Try again** re-runs only the AI step.
 
 **Tech stack:** Next.js 16 (App Router, Cache Components, TypeScript) · React 19 · Tailwind CSS 4 · Gemini API (REST, structured JSON output) · Supabase Postgres · Vercel · Vitest
 
 Key files:
-- `lib/capture.ts`: frame sampler (change and settle detection), video-file sampling, image shrinking
+- `lib/capture.ts`: key-frame detector (pointer-proof change regions, settling, moving-area mask), Worker-timed sampling, video-file sampling, frame ranking
 - `lib/gemini.ts`: prompts, JSON schemas, model fallback, guide generation and rewrite
 - `lib/validate.ts`: input cleaning shared by the API and the renderers (highlights, images, boxes)
 - `components/Studio.tsx`: recording, speech recognition, the processing pipeline, draft autosave
@@ -115,11 +126,11 @@ Use **Chrome or Edge** on desktop for screen recording + live captions. Locally,
 
 ### Tests
 ```bash
-npm test            # 60 unit tests (Vitest), ~1 s
+npm test            # 75 unit tests (Vitest), ~1 s
 npm run lint
 npm run typecheck
 ```
-The tests cover validation and injection defences, change detection, the Gemini fallback chain, storage and delete tokens, rate limiting and the publish API. GitHub Actions runs lint, typecheck, tests and a production build on every push.
+The tests cover validation and injection defences, the key-frame detector (pointer, typing, webcam bubble, scrolling, quick menus, half-loaded pages), the Gemini fallback chain, storage and delete tokens, the published-guides list, rate limiting and the publish API. GitHub Actions runs lint, typecheck, tests and a production build on every push.
 
 ## 5. Deploy (Vercel + Supabase)
 1. **Supabase:** create a free project, open **SQL Editor** and run `supabase.sql`. It is safe to run again, so re-run it after pulling updates (it adds delete support and a storage guard). Copy the **Project URL** and a **secret key** (`sb_secret_…`, or the legacy `service_role` key) from Project Settings → API Keys.
@@ -132,15 +143,18 @@ The tests cover validation and injection defences, change detection, the Gemini 
 - **Untrusted input everywhere:** every API validates and caps its input. Highlights must be finite percentages, images must be base64 JPEG/PNG/WebP, and body sizes are capped. The renderers re-validate too, so even old stored data can't inject CSS or markup (covered by tests).
 - **Secrets stay on the server:** the Gemini key goes in a request header, never in a URL. Supabase has row-level security on with no policies, so the public key can read nothing. The server uses the secret key.
 - **Delete tokens:** publishing returns a random 120-bit token that only your browser keeps. The database stores its SHA-256 hash.
-- **Abuse limits:** per-IP rate limits on every API, and a database trigger that refuses new guides past ~350 MB, so the free database can't be filled.
-- **Cheap to serve:** share pages are a few KB. Screenshots and preview cards are cached by browsers and the CDN.
-- **Privacy:** recording happens in your browser, and only the chosen screenshots and your narration go to Google's Gemini API. On the free tier Google may use API data to improve its products, so don't record passwords or private data, or use a paid key.
+- **Abuse limits:** per-IP rate limits on every API, and a database trigger that refuses new guides past ~350 MB, so the free database can't be filled. (To free space after deleting old guides, run `vacuum full public.guides;` in the SQL Editor.)
+- **Cheap to serve:** share pages are a few KB. Screenshots and preview cards are cached by browsers and, for 5 minutes, by the CDN.
+- **Privacy:** recording happens in your browser, and only the chosen screenshots and your narration go to Google's Gemini API. A published guide doesn't store your narration, only its steps and screenshots. On the free tier Google may use API data to improve its products, so don't record passwords or private data, or use a paid key.
 
 ## 7. Limitations & next steps
 - Recordings are capped at 5 minutes, with up to 24 frames sent to the AI (to stay within serverless request limits).
 - Live captions depend on the browser (Chrome/Edge). Other browsers fall back to sending audio, or screenshots only.
 - Rate limits are counted per server instance (best effort). For production, use Vercel Firewall or a shared store.
-- A deleted guide's screenshots can stay in the CDN cache for up to a day.
+- After you delete a guide, the CDN can still serve copies of its screenshots and preview card for up to 5 minutes.
+- Delete keys live only in the browser that published the guide. If you clear that site's data, you can't delete those links yourself any more; the site owner can still remove them in Supabase.
+- In production, a missing guide's page shows "This guide isn't here" with a `noindex` tag but HTTP status 200, not 404. Next.js streams the page shell before it knows the guide is missing.
+- Key frames: a checkbox or radio tick on its own is too small to tell apart from the mouse pointer, so it shows up in the next screenshot instead. A menu that stays open for under about 0.8 s may be missed, unless you click an item in it.
 - Next steps: user accounts and a team guide library, narrated video export (like Clueso's product videos), editing a published guide in place, an embeddable widget, team branding.
 
 ## 8. AI usage disclosure

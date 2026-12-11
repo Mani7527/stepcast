@@ -1,57 +1,177 @@
 import { describe, expect, it } from "vitest";
-import { pickFrames, screenChanged, shouldKeep } from "@/lib/capture";
+import { compareSignatures, KeyFrameDetector, pickFrames, SIG_H, SIG_W, type Signature } from "@/lib/capture";
 
-const W = 160;
-const H = 90;
-const blank = () => new Uint8ClampedArray(W * H).fill(255);
-/** Paint a dark rectangle (in thumbnail pixels) onto a copy of `sig`. */
-function paint(sig: Uint8ClampedArray, x: number, y: number, w: number, h: number, grey = 150) {
+// Signatures are 320x180 grey thumbnails. At that size one pixel is ~4-6 CSS px of a 1280-1920 px wide
+// screen: a mouse pointer is ~3x4 px, a typed 8-letter word ~10x2, a 40 px toggle ~7x4, a menu ~40x40.
+const blank = (grey = 255) => new Uint8ClampedArray(SIG_W * SIG_H).fill(grey);
+function paint(sig: Signature, x: number, y: number, w: number, h: number, grey = 120): Signature {
   const out = sig.slice();
-  for (let r = y; r < y + h; r++) for (let c = x; c < x + w; c++) out[r * W + c] = grey;
+  for (let r = y; r < y + h; r++) for (let c = x; c < x + w; c++) out[r * SIG_W + c] = grey;
   return out;
 }
+/** A word of text: a run of 2 px "letters" with 1 px gaps (letters don't always touch at this size). */
+function word(sig: Signature, x: number, y: number, letters: number): Signature {
+  let out = sig;
+  for (let i = 0; i < letters; i++) out = paint(out, x + i * 3, y, 2, 3, 90);
+  return out;
+}
+const POINTER = (sig: Signature, x: number, y: number) => paint(paint(sig, x, y, 2, 4, 0), x, y + 1, 3, 2, 0);
 
-describe("screenChanged", () => {
+const PAGE = paint(blank(), 0, 0, SIG_W, 12, 40); // a page with a dark header bar
+const MENU = [0, 1, 2, 3, 4, 5].reduce((s, i) => word(s, 262, 16 + i * 6, 12), paint(PAGE, 258, 13, 44, 38, 235));
+const FORM = word(paint(PAGE, 60, 40, 140, 8, 225), 64, 42, 0);
+const OTHER = paint(paint(blank(), 0, 0, SIG_W, 12, 40), 20, 30, 280, 120, 200); // a different page
+
+describe("compareSignatures", () => {
   it("ignores identical screens and compression noise", () => {
-    const a = blank();
-    const noisy = a.map((v, i) => v - (i % 4));
-    expect(screenChanged(a, a.slice())).toBe(false);
-    expect(screenChanged(a, noisy)).toBe(false);
+    expect(compareSignatures(PAGE, PAGE.slice()).significant).toBe(false);
+    expect(compareSignatures(PAGE, PAGE.map((v, i) => v - (i % 5))).significant).toBe(false);
   });
-  it("ignores the mouse cursor moving (a few pixels)", () => {
-    expect(screenChanged(blank(), paint(blank(), 80, 40, 2, 3, 120))).toBe(false);
+
+  it("ignores the mouse pointer moving, nudged a few pixels, or a blinking caret", () => {
+    expect(compareSignatures(POINTER(PAGE, 100, 60), POINTER(PAGE, 200, 120)).significant).toBe(false);
+    expect(compareSignatures(POINTER(PAGE, 100, 60), POINTER(PAGE, 103, 62)).significant).toBe(false);
+    expect(compareSignatures(PAGE, paint(PAGE, 150, 80, 1, 5, 0)).significant).toBe(false);
   });
-  it("detects a word typed into a field on a white page (the case the old average missed)", () => {
-    // ~120x16 px of text at 1280x720 is ~15x2 px in the thumbnail.
-    expect(screenChanged(blank(), paint(blank(), 10, 30, 15, 2, 180))).toBe(true);
+
+  it("detects a typed word, a flipped toggle and a new button, without calling them a new screen", () => {
+    for (const after of [word(FORM, 64, 42, 6), paint(FORM, 230, 70, 7, 4, 90), paint(FORM, 60, 120, 28, 6, 60)]) {
+      const c = compareSignatures(FORM, after);
+      expect(c).toMatchObject({ significant: true, big: false });
+    }
   });
-  it("detects a whole-screen shift such as a fade or dark mode", () => {
-    const a = blank();
-    expect(screenChanged(a, a.map((v) => v - 10))).toBe(true);
+
+  it("does not treat a checkbox tick on its own as a new screenshot (it is pointer-sized)", () => {
+    expect(compareSignatures(FORM, paint(FORM, 60, 60, 4, 4, 60)).significant).toBe(false);
+  });
+
+  it("calls a page change or a whole-screen shift (fade, dark mode) a new screen", () => {
+    expect(compareSignatures(PAGE, OTHER)).toMatchObject({ significant: true, big: true });
+    expect(compareSignatures(PAGE, PAGE.map((v) => v - 10))).toMatchObject({ significant: true, big: true });
+  });
+
+  it("leaves out masked (moving) pixels", () => {
+    const ignore = new Uint8Array(SIG_W * SIG_H);
+    for (let r = 100; r < 160; r++) for (let c = 250; c < 310; c++) ignore[r * SIG_W + c] = 1;
+    expect(compareSignatures(PAGE, paint(PAGE, 255, 105, 50, 50, 0), ignore).significant).toBe(false);
   });
 });
 
-describe("shouldKeep", () => {
-  const base = { force: false, changedVsKept: true, changedVsPrev: false, sinceKept: 1 };
-  it("keeps forced frames", () => expect(shouldKeep({ ...base, force: true, changedVsKept: false })).toBe(true));
-  it("skips unchanged screens", () => expect(shouldKeep({ ...base, changedVsKept: false })).toBe(false));
-  it("keeps a new screen once it has settled", () => expect(shouldKeep(base)).toBe(true));
-  it("waits while the screen is still changing", () => expect(shouldKeep({ ...base, changedVsPrev: true })).toBe(false));
-  it("still keeps a constantly moving screen every few seconds", () =>
-    expect(shouldKeep({ ...base, changedVsPrev: true, sinceKept: 9 })).toBe(true));
+type Screen = [label: string, sig: Signature];
+/** Feed a timeline of screens to the detector every `step` seconds; returns "label@t" for each kept frame. */
+function run(screenAt: (t: number, k: number) => Screen, end: number, step = 0.5, flush = true) {
+  const d = new KeyFrameDetector();
+  const kept: string[] = [];
+  let prev: [string, number] | null = null;
+  const times: number[] = [];
+  for (let t = 0; t <= end + 1e-9; t += step) times.push(+t.toFixed(2));
+  times.forEach((t, k) => {
+    const [label, sig] = screenAt(t, k);
+    const r = d.push(sig, t, flush && k === times.length - 1);
+    if (r.keepPrevious && prev) kept.push(`${prev[0]}@${prev[1]}`);
+    if (r.keep) kept.push(`${label}@${t}`);
+    prev = [label, t];
+  });
+  return kept;
+}
+
+describe("KeyFrameDetector", () => {
+  it("keeps the first frame and nothing more while the screen stays the same", () => {
+    expect(run(() => ["page", PAGE], 10)).toEqual(["page@0"]);
+  });
+
+  it("waits for a new screen to settle, skipping the half-loaded state", () => {
+    const half = paint(OTHER, 20, 30, 280, 60, 255);
+    const kept = run((t) => (t < 3 ? ["page", PAGE] : t < 3.5 ? ["half", half] : ["other", OTHER]), 8);
+    expect(kept).toEqual(["page@0", "other@4"]);
+  });
+
+  it("ignores the mouse pointer wandering over a still screen", () => {
+    const kept = run((t, k) => ["page", POINTER(PAGE, 20 + ((k * 37) % 280), 20 + ((k * 23) % 150))], 20);
+    expect(kept).toEqual(["page@0"]);
+  });
+
+  it("measures the long-change fallback from when the change began, not from the last screenshot", () => {
+    // 12 s on one screen, then one unsettled sample: still half-loaded, so not a screenshot.
+    const half = paint(OTHER, 20, 30, 280, 60, 255);
+    const kept = run((t) => (t < 12 ? ["page", PAGE] : t < 12.5 ? ["half", half] : ["other", OTHER]), 16);
+    expect(kept).toEqual(["page@0", "other@13"]);
+  });
+
+  it("still keeps a screen that never stops changing (scrolling) every 8 seconds of change", () => {
+    // A page of text lines scrolling up 3 px per sample, all the way through.
+    const scrolled = (offset: number) => {
+      let out = PAGE;
+      for (let line = 0; line < 120; line++) {
+        const y = 14 + line * 5 - offset;
+        if (y >= 13 && y <= SIG_H - 3) out = word(out, 8 + (line % 3) * 4, y, 90 + (line % 4) * 5);
+      }
+      return out;
+    };
+    const kept = run((t, k) => (t < 2 ? ["page", PAGE] : [`scroll${k}`, scrolled(k * 3)]), 20, 0.5, false);
+    const times = kept.map((s) => +s.split("@")[1]);
+    expect(times[0]).toBe(0);
+    expect(times.slice(1)).toEqual([10, 18.5]);
+  });
+
+  it("lets the rest of the screen settle while a webcam bubble keeps moving (a 1 s menu is kept)", () => {
+    const bubble = (sig: Signature, k: number) => paint(sig, 270, 130, 40, 40, (k * 53) % 256);
+    const kept = run((t, k) => {
+      const [label, sig] = t < 5 ? ["page", PAGE] : t < 6 ? ["menu", MENU] : ["page2", OTHER];
+      return [label, bubble(sig, k)];
+    }, 10);
+    expect(kept.map((s) => s.split("@")[0])).toEqual(["page", "menu", "page2"]);
+  });
+
+  it("stops making duplicates within a few seconds when a bubble moves only now and then", () => {
+    // The bubble changes on every third sample, with still moments in between.
+    const kept = run((t, k) => {
+      const [label, sig] = t < 15 ? ["page", PAGE] : ["page2", OTHER];
+      return [label, paint(sig, 270, 130, 40, 40, Math.floor(k / 3) % 2 ? 60 : 200)];
+    }, 30);
+    expect(kept.filter((s) => s.startsWith("page@")).length).toBeLessThanOrEqual(4);
+    expect(kept.filter((s) => s.startsWith("page@") && +s.split("@")[1] > 8)).toEqual([]);
+    expect(kept.filter((s) => s.startsWith("page2@"))).toHaveLength(1);
+  });
+
+  it("keeps the typed-in form when Enter is pressed before the typing ever settled", () => {
+    // One more letter every 0.5 s until 6 s, then the next page appears.
+    const kept = run((t) => {
+      if (t < 2) return ["form", FORM];
+      if (t <= 6) return [`typed${t}`, word(FORM, 64, 42, Math.round((t - 1.5) * 2))];
+      return ["next", OTHER];
+    }, 9);
+    expect(kept).toEqual(["form@0", "typed6@6", "next@7"]);
+  });
+
+  it("keeps a menu that was open for under a second when an item in it is clicked", () => {
+    const kept = run((t) => (t < 4 ? ["page", PAGE] : t < 4.5 ? ["menu", MENU] : ["next", OTHER]), 8);
+    expect(kept).toEqual(["page@0", "menu@4", "next@5"]);
+  });
+
+  it("keeps an unsettled final change at the end of the recording", () => {
+    expect(run((t) => (t < 4 ? ["page", PAGE] : ["other", OTHER]), 4)).toEqual(["page@0", "other@4"]);
+  });
 });
 
 describe("pickFrames", () => {
   const frames = Array.from({ length: 50 }, (_, i) => ({ t: i, dataUrl: `f${i}` }));
+
   it("returns everything when under the limit", () => {
     expect(pickFrames(frames.slice(0, 5), 24)).toHaveLength(5);
   });
-  it("spreads picks evenly and keeps the first and last frame", () => {
-    const picked = pickFrames(frames, 10);
+
+  it("keeps the first and last frame and the biggest changes, in time order", () => {
+    const scored = frames.map((f, i) => ({ ...f, score: i % 10 === 5 ? 9000 : i }));
+    const picked = pickFrames(scored, 8).map((f) => f.t);
+    expect(picked).toEqual([0, 5, 15, 25, 35, 45, 48, 49]);
+  });
+
+  it("spreads frames evenly when they carry no scores", () => {
+    const picked = pickFrames(frames, 10).map((f) => f.t);
     expect(picked).toHaveLength(10);
-    expect(picked[0].t).toBe(0);
-    expect(picked.at(-1)!.t).toBe(49);
-    const ts = picked.map((f) => f.t);
-    expect([...ts].sort((a, b) => a - b)).toEqual(ts);
+    expect(picked[0]).toBe(0);
+    expect(picked.at(-1)).toBe(49);
+    expect([...picked].sort((a, b) => a - b)).toEqual(picked);
   });
 });

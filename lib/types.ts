@@ -5,6 +5,8 @@ export interface Frame {
   /** Seconds from the start of the recording. */
   t: number;
   dataUrl: string;
+  /** How much the screen changed from the previous key frame: decides which frames to keep when there are too many. */
+  score?: number;
 }
 
 /** Optional highlight circle drawn over a step's screenshot (percent coords). */

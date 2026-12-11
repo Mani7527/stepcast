@@ -210,14 +210,15 @@ export default function Editor({ guide, setGuide, frames, onReset, onPublished }
       </div>
 
       {/* Always mounted, so screen readers announce progress, results and errors as they appear. Not atomic: only
-          what changed is read out (e.g. "link copied"), not the whole published banner again. */}
+          what changed is read out (e.g. "link copied"), not the whole published banner again. The label is keyed
+          by the link, so publishing again reads out "Published — link copied:" with the new link. */}
       <div role="status" aria-atomic="false" className="mb-6 space-y-2 empty:mb-0 print:hidden">
         {busy && <p className="text-sm text-indigo-700">{busy}</p>}
         {msg && <p className="text-sm text-zinc-700">{msg}</p>}
         {published && (
           <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
             <div className="flex flex-wrap items-center gap-2">
-              <span>{published.copied ? "Published — link copied:" : "Published:"}</span>
+              <span key={published.url}>{published.copied ? "Published — link copied:" : "Published:"}</span>
               <a href={published.url} target="_blank" rel="noreferrer" className="font-medium break-all underline">
                 {published.url}
               </a>

@@ -170,11 +170,15 @@ export default function Studio() {
       return;
     }
     const r = rec.current;
-    /** True (after releasing the screen and mic) if this page was left while a browser prompt was open. */
+    /**
+     * True (after releasing the screen and mic) if this page was left while a browser prompt was open, or
+     * the screen share ended meanwhile: leaving stops it, and so does the browser's "Stop sharing".
+     */
     const abandoned = () => {
-      if (r.shown) return false;
+      if (r.shown && r.display?.getVideoTracks()[0]?.readyState === "live") return false;
       r.display?.getTracks().forEach((t) => t.stop());
       r.mic?.getTracks().forEach((t) => t.stop());
+      setError(r.shown ? "Screen sharing stopped before the recording began. Start again when you're ready." : null);
       return true;
     };
     try {
@@ -202,7 +206,16 @@ export default function Studio() {
     const video = videoRef.current!;
     r.video = video;
     video.srcObject = r.display;
-    await video.play();
+    try {
+      await video.play();
+    } catch {
+      if (!abandoned()) {
+        r.display.getTracks().forEach((t) => t.stop());
+        r.mic?.getTracks().forEach((t) => t.stop());
+        setError("Couldn't show the shared screen. Start again.");
+      }
+      return;
+    }
     if (abandoned()) return;
 
     r.sampler = new FrameSampler();

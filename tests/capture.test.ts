@@ -22,6 +22,30 @@ const MENU = [0, 1, 2, 3, 4, 5].reduce((s, i) => word(s, 262, 16 + i * 6, 12), p
 const FORM = word(paint(PAGE, 60, 40, 140, 8, 225), 64, 42, 0);
 const OTHER = paint(paint(blank(), 0, 0, SIG_W, 12, 40), 20, 30, 280, 120, 200); // a different page
 
+/** A repeatable pseudo-random number in [0, 1). */
+const hash = (n: number) => {
+  const x = Math.sin(n * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+};
+/**
+ * Lines of words of random length in a column `w` px wide at `x0`, starting `from` px below the header bar
+ * and scrolled up by `offset` (every 9th line is blank, between paragraphs).
+ */
+function textColumn(sig: Signature, offset: number, x0: number, w: number, from = 0): Signature {
+  const out = sig.slice();
+  for (let y = 13; y < SIG_H; y++) {
+    const dy = y - 13 + offset - from;
+    const line = Math.floor(dy / 5);
+    if (dy < 0 || dy - line * 5 >= 3 || line % 9 === 8) continue;
+    for (let x = 0, n = 0; x < w; n++) {
+      const letters = 2 + Math.floor(hash(line * 131 + n * 7) * 6);
+      for (let i = 0; i < letters && x < w; i++, x += 3) out[y * SIG_W + x0 + x] = out[y * SIG_W + x0 + x + 1] = 70;
+      x += 3 + 3 * Math.floor(hash(line * 17 + n * 3) * 2);
+    }
+  }
+  return out;
+}
+
 describe("compareSignatures", () => {
   it("ignores identical screens and compression noise", () => {
     expect(compareSignatures(PAGE, PAGE.slice()).significant).toBe(false);
@@ -114,26 +138,77 @@ describe("KeyFrameDetector", () => {
     expect(times.slice(1)).toEqual([10, 18.5]);
   });
 
+  /** A column of text lines about a quarter of the screen wide (x 112-200). */
+  const column = (offset: number) => {
+    const out = PAGE.slice();
+    for (let line = 0; line < 80; line++) {
+      const y = 14 + line * 5 - offset;
+      if (y < 13 || y > SIG_H - 3) continue;
+      const x0 = 112 + (line % 3) * 4;
+      for (let i = 0; i < 22 + (line % 4) * 2; i++)
+        for (let r = y; r < y + 3; r++) for (let c = 0; c < 2; c++) out[r * SIG_W + x0 + i * 3 + c] = 90;
+    }
+    return out;
+  };
+
   it("keeps the scrolled-to view of a text column as soon as the scrolling stops", () => {
-    // A column of text lines about a quarter of the screen wide (x 112-200) scrolls 3 px per sample for
-    // 5 s, is read for 2 s, then a link in it opens another page.
-    const column = (offset: number) => {
-      const out = PAGE.slice();
-      for (let line = 0; line < 80; line++) {
-        const y = 14 + line * 5 - offset;
-        if (y < 13 || y > SIG_H - 3) continue;
-        const x0 = 112 + (line % 3) * 4;
-        for (let i = 0; i < 22 + (line % 4) * 2; i++)
-          for (let r = y; r < y + 3; r++) for (let c = 0; c < 2; c++) out[r * SIG_W + x0 + i * 3 + c] = 90;
-      }
-      return out;
-    };
+    // The column scrolls 3 px per sample for 5 s, is read for 2 s, then a link in it opens another page.
     const kept = run((t, k) => {
       if (t < 2) return ["top", column(0)];
       if (t <= 7) return [`scroll${k}`, column((k - 3) * 3)];
       return t < 9 ? ["view", column(33)] : ["linked", OTHER];
     }, 12);
     expect(kept).toEqual(["top@0", "view@7.5", "linked@9.5"]);
+  });
+
+  it("keeps ignoring a webcam bubble while a scrolled column is compared", () => {
+    // The same scroll with a webcam bubble playing, and a menu open from 9 to 10 s.
+    const bubble = (sig: Signature, k: number) => paint(sig, 270, 130, 40, 40, (k * 53) % 256);
+    const kept = run((t, k) => {
+      let screen: Screen;
+      if (t < 2) screen = ["top", column(0)];
+      else if (t <= 7) screen = [`scroll${k}`, column((k - 3) * 3)];
+      else if (t >= 9 && t < 10) screen = ["menu", paint(column(33), 20, 13, 60, 50, 150)];
+      else screen = t < 12 ? ["view", column(33)] : ["linked", OTHER];
+      return [screen[0], bubble(screen[1], k)];
+    }, 14);
+    expect(kept).toEqual(["top@0", "view@7.5", "menu@9.5", "view@10.5", "linked@12.5"]);
+  });
+
+  it("keeps the scrolled-to view of a narrow column whose motion builds up slowly", () => {
+    // A column 16% of the screen wide scrolls 3 px per sample for 9 s, is read for 1.5 s, then a menu opens.
+    const col = (offset: number) => textColumn(PAGE, offset, 30, 51);
+    const view = col(54);
+    const kept = run((t) => {
+      if (t < 3) return ["top", col(0)];
+      if (t < 12) return ["scroll", col(Math.round((t - 3) * 6))];
+      if (t < 13.5) return ["view", view];
+      if (t < 15) return ["menu", paint(view, 91, 14, 60, 50, 150)];
+      return t < 17 ? ["view2", view] : ["linked", OTHER];
+    }, 20);
+    expect(kept).toEqual(["top@0", "view@12.5", "menu@14", "view2@15.5", "linked@17.5"]);
+  });
+
+  it("keeps comparing a long page scroll after a picture at its top has scrolled by", () => {
+    // A picture across the page, then a text column 35% of the screen wide; scrolled 4 px per sample for
+    // 16 s; a link in the scrolled-to view is clicked 1.5 s after the scrolling stops.
+    const picture = (sig: Signature, offset: number) => {
+      const out = sig.slice();
+      for (let y = 13; y < SIG_H && y - 13 + offset < 60; y++)
+        for (let x = 0; x < SIG_W; x++) {
+          const dy = y - 13 + offset;
+          out[y * SIG_W + x] = 128 + Math.round(60 * Math.sin(x * 0.11 + dy * 0.07) + 40 * Math.sin(x * 0.37 - dy * 0.23));
+        }
+      return out;
+    };
+    const article = (offset: number) => textColumn(picture(PAGE, offset), offset, 104, 112, 66);
+    const kept = run((t) => {
+      if (t < 2) return ["top", article(0)];
+      if (t < 18) return ["scroll", article(Math.round((t - 2) * 8))];
+      return t < 19.5 ? ["view", article(128)] : ["linked", OTHER];
+    }, 22);
+    // One screenshot after 8 s of scrolling, then the view it stopped at.
+    expect(kept).toEqual(["top@0", "scroll@10.5", "view@18.5", "linked@20"]);
   });
 
   it("treats a medium-sized area that keeps moving for over 10 s as a video, so later steps still get screenshots", () => {
@@ -155,6 +230,25 @@ describe("KeyFrameDetector", () => {
     }, 30);
     // One fallback screenshot while it could still have been scrolling, then the steps as usual.
     expect(kept).toEqual(["page@0", "page@8.5", "menu@16.5", "page@18.5", "other@22.5"]);
+  });
+
+  it("keeps a playing video masked while the page around it scrolls", () => {
+    // A video covering 12% of the screen plays throughout; the page scrolls under it from 12 to 14 s; a
+    // menu is open from 17 to 18.5 s; a new page at 22 s.
+    const video = (sig: Signature, k: number) => {
+      const out = sig.slice();
+      for (let r = 40; r < 102; r++)
+        for (let c = 189; c < 300; c++) out[r * SIG_W + c] = Math.floor(hash(k * 7919 + r * 331 + c) * 255);
+      return out;
+    };
+    const page = (offset: number) => textColumn(PAGE, offset, 10, 290);
+    const kept = run((t, k) => {
+      if (t >= 22) return ["other", OTHER];
+      const offset = t < 12 ? 0 : t < 14 ? Math.round((t - 12) * 20) : 40;
+      const label = t < 12 ? "page" : t < 14 ? "scroll" : t < 17 ? "view" : t < 18.5 ? "menu" : "view2";
+      return [label, video(label === "menu" ? paint(page(offset), 20, 14, 60, 50, 150) : page(offset), k)];
+    }, 26);
+    expect(kept).toEqual(["page@0", "view@14.5", "menu@17.5", "view2@19", "other@22.5"]);
   });
 
   it("lets the rest of the screen settle while a webcam bubble keeps moving (a 1 s menu is kept)", () => {

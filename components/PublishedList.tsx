@@ -14,7 +14,9 @@ export default function PublishedList() {
   const raw = useSyncExternalStore(subscribePublished, publishedSnapshot, () => null);
   const list = useMemo(() => parsePublished(raw), [raw]);
   const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ text: string; n: number } | null>(null);
+  /** Each message is a new node, so screen readers announce it even when it repeats the last one. */
+  const say = (text: string | null) => setMsg((m) => (text === null ? null : { text, n: (m?.n ?? 0) + 1 }));
   const heading = useRef<HTMLHeadingElement>(null);
   if (list.length === 0 && !msg) return null;
 
@@ -23,7 +25,7 @@ export default function PublishedList() {
   async function remove(e: PublishedEntry) {
     if (!confirm(`Delete ${name(e)}? The public link will stop working for everyone.`)) return;
     setBusy(e.id);
-    setMsg(null);
+    say(null);
     try {
       const res = await fetch(`/api/guides/${e.id}`, {
         method: "DELETE",
@@ -33,11 +35,11 @@ export default function PublishedList() {
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || `Delete failed (${res.status})`);
       forgetPublished(e.id);
-      setMsg(
+      say(
         `Deleted ${name(e)}. Its link no longer works. Copies of its screenshots can stay cached for up to 5 minutes, and in the browsers of people who already opened it.`,
       );
     } catch (err) {
-      setMsg((err as Error).message);
+      say((err as Error).message);
     } finally {
       setBusy(null);
       // The clicked row may be gone: keep keyboard focus somewhere sensible.
@@ -49,13 +51,13 @@ export default function PublishedList() {
     if (
       e.deleteToken &&
       !confirm(
-        `Remove ${name(e)} from this list? The link keeps working, but this browser forgets its delete key, so you won't be able to delete it later.`,
+        `Remove ${name(e)} from this list? This doesn't take its link down, and this browser forgets its delete key, so you won't be able to delete it later.`,
       )
     )
       return;
     forgetPublished(e.id);
     // The message also keeps this section (and the heading that gets focus) on screen when the list is now empty.
-    setMsg(`Removed ${name(e)} from this list. Its link still works.`);
+    say(`Removed ${name(e)} from this list. This doesn't take its link down.`);
     heading.current?.focus();
   }
 
@@ -65,7 +67,7 @@ export default function PublishedList() {
         Your published guides
       </h2>
       <p role="status" className="mt-2 text-sm text-zinc-700 empty:mt-0">
-        {msg}
+        {msg && <span key={msg.n}>{msg.text}</span>}
       </p>
       {list.length > 0 && (
         <ul className="mt-3 divide-y divide-zinc-200 rounded-2xl border border-zinc-200 bg-white">
@@ -88,9 +90,10 @@ export default function PublishedList() {
               )}
               <button
                 onClick={() => hide(e)}
-                title="Remove from this list (the link keeps working)"
+                disabled={busy !== null}
+                title="Remove from this list (doesn't take the link down)"
                 aria-label={`Remove ${name(e)} from this list`}
-                className="shrink-0 rounded px-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+                className="shrink-0 rounded px-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50"
               >
                 ✕
               </button>

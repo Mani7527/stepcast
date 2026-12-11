@@ -54,7 +54,7 @@ B2B SaaS. Typically there's a free tier with limited guides or exports, then pai
 
 ## 2. Features
 - 🎥 **Record** any tab or window (with optional mic narration and live captions), or **upload** an existing video
-- 🧠 **Smart key frames:** keeps a screenshot once the screen has changed *and settled*, so you get each new page, menu or dialog but no half-loaded pages or every-keystroke duplicates. It ignores the mouse pointer, a webcam bubble or a playing video, keeps the scrolled-to view once you stop scrolling, and keeps what you typed (a word or more) even if you press Enter straight away
+- 🧠 **Smart key frames:** keeps a screenshot once the screen has changed *and settled*, so you get each new page, menu or dialog but no half-loaded pages or every-keystroke duplicates. It ignores the mouse pointer, a webcam bubble or a playing video, keeps the scrolled-to view once you stop scrolling, and keeps what you typed even if you press Enter straight away (unless it is very short)
 - ✨ **AI guide writer:** Gemini writes a title, summary, transcript and 3–12 steps, with UI labels in **bold**
 - 🎯 **AI auto-highlight:** each step's screenshot gets a ring around the element to click or fill in
 - ✏️ **Editor:** edit text, reorder, delete or add steps, swap screenshots, click to move a highlight. **Drafts autosave**, so a reload never loses work
@@ -88,11 +88,11 @@ Editor (autosaved to IndexedDB) ─ AI rewrite ─ POST /api/rewrite ─► Gemi
 
 **The key-frame detector, in detail** (`lib/capture.ts`)
 - **Signature:** each sample is shrunk to a 320×180 grey thumbnail with high-quality smoothing. A pixel has *changed* when its grey level moves by more than 28, and changed pixels are grouped into regions (the letters of a word join up).
-- **Pointer-proof:** a region no bigger than 6×8 px is ignored. I measured real UI changes in Chrome on 1280–2560 px wide screens at 1×–2× scaling: the mouse pointer, moved or nudged, spans at most 6×5 px, while a typed 8-letter word spans 8–12, a toggle 6–11 and a tooltip or menu 20+.
+- **Pointer-proof:** a region no bigger than 6×8 px is ignored. I measured real UI changes in Chrome on 1280–2560 px wide screens at 1×–2× scaling: the mouse pointer, moved or nudged, spans at most 6×5 px, while a typed 8-letter word spans 6–12 (narrowest on a 2560 px wide screen at 1×), a toggle 6–11 and a tooltip or menu 20+.
 - **Settled:** a new page counts as settled when nothing bigger than the pointer changed since the previous sample. An edit within a page counts as settled when nothing changed *next to it*, so typing gives one screenshot, not one per keystroke.
-- **Leaving a screen:** when a new page starts to appear, the previous sample is kept first if it held a small change that never settled (you type a name and press Enter at once, or click an item in a small menu).
+- **Leaving a screen:** when a new page starts to appear, the previous sample is kept first if it held a small change that never settled (you type a name and press Enter at once, or click an item in a small menu and the next page starts to appear while the menu is still showing).
 - **Moving areas:** pixels that changed in at least 4 of the last 16 samples (a video, a webcam bubble, a spinner, a blinking caret) are left out, so the rest of the screen can still settle.
-- **Scrolling:** when over 15% of the screen is moving, it counts as scrolling. Everything is compared, so the scrolled-to view is kept as soon as you stop (a column of text a fifth of the screen wide is enough), and one screenshot is kept per 8 s of continuous change. Motion over less than 40% of the screen that lasts more than 10 s is a video after all, so it is left out again.
+- **Scrolling:** when over 15% of the screen is moving, it counts as scrolling. Everything is compared except what was already moving (a webcam bubble, a video that has been playing for a few seconds), so the scrolled-to view is kept as soon as you stop (a column of text a fifth of the screen wide is enough), and one screenshot is kept per 8 s of continuous change. Motion that never covers 40% of the screen and lasts more than 10 s is a video after all, so it is left out again; motion that has covered 40% (a page scroll) is compared until it covers less than 25%.
 - **Background tab:** while you record another tab, this one is in the background, where Chrome slows normal timers to once a second. Sampling therefore runs on a Web Worker timer.
 - **Too many frames:** the AI gets the first and last screenshot, then the biggest changes (new pages before small edits).
 - **Measured end to end:** the real Studio recorded a scripted 21-second flow in Chrome, with a webcam-style bubble and a wandering pointer the whole time. The flow was: home → a menu open for 0.9 s → a new form → type a name and tick a box → create → toast → dialog. The detector kept exactly the 8 key screens, both live and from the uploaded WebM. The previous version (160×90 thumbnails, ≥16 changed pixels) missed the menu and the new form, and kept 4 duplicates while typing.
@@ -127,11 +127,11 @@ Use **Chrome or Edge** on desktop for screen recording + live captions. Locally,
 
 ### Tests
 ```bash
-npm test            # 78 unit tests (Vitest), ~1 s
+npm test            # 82 unit tests (Vitest), ~1 s
 npm run lint
 npm run typecheck
 ```
-The tests cover validation and injection defences, the key-frame detector (pointer, typing, webcam bubble, playing video, page and column scrolling, quick menus, half-loaded pages), the Gemini fallback chain, storage and delete tokens, the published-guides list, rate limiting and the publish API. GitHub Actions runs lint, typecheck, tests and a production build on every push.
+The tests cover validation and injection defences, the key-frame detector (pointer, typing, webcam bubble, playing video, page and column scrolling, also with a bubble or a video on screen, quick menus, half-loaded pages), the Gemini fallback chain, storage and delete tokens, the published-guides list, rate limiting and the publish API. GitHub Actions runs lint, typecheck, tests and a production build on every push.
 
 ## 5. Deploy (Vercel + Supabase)
 1. **Supabase:** create a free project, open **SQL Editor** and run `supabase.sql`. It is safe to run again, so re-run it after pulling updates (it adds delete support and a storage guard). Copy the **Project URL** and a **secret key** (`sb_secret_…`, or the legacy `service_role` key) from Project Settings → API Keys.
@@ -156,9 +156,9 @@ The tests cover validation and injection defences, the key-frame detector (point
 - Delete keys live only in the browser that published the guide. If you clear that site's data, you can't delete those links yourself any more; the site owner can still remove them in Supabase.
 - In production, a missing guide's page shows "This guide isn't here" with a `noindex` tag but HTTP status 200, not 404. Next.js streams the page shell before it knows the guide is missing.
 - Key frames, where the detector can miss a step:
-  - A checkbox or radio tick, or a very short entry (up to about 4 characters), is too small to tell apart from the mouse pointer. It gets no screenshot of its own and appears only if a later screenshot of the same screen is kept, so it is missed if your next action opens a new page or ends the recording.
-  - A menu or tooltip shown for less than about 1 s may be missed. Clicking an item in a small menu that opens a new page still keeps the menu.
-  - For about 12 s after a video or animation covering 15–40% of the screen starts playing, only one screenshot per 8 s is kept. Scrolling a narrow area (a column or a list) for more than about 10 s at a stretch can lose the scrolled-to view.
+  - A checkbox or radio tick, or a short entry, is too small to tell apart from the mouse pointer: up to about 4 characters on a 1280 px wide or Retina screen, about 5 at 1920×1080 and up to 8 at 2560×1440 (14 px text, 100% scaling). It gets no screenshot of its own and appears only if a later screenshot of the same screen is kept, so it is missed if your next action opens a new page or ends the recording.
+  - A menu or tooltip shown for less than about 1 s may be missed. Clicking an item in a small menu that opens a new page still keeps the menu if the new page starts to appear while the menu is showing; a menu that closes on click before a slower page appears can be missed.
+  - For about 12 s after a video or animation covering 15–40% of the screen starts playing (or resumes after a pause of several seconds), only one screenshot per 8 s is kept. The same can happen for several seconds after you scroll a page with a playing video in it that moves with the page. Scrolling a narrow area (a column or a list) for more than about 10 s at a stretch can lose the scrolled-to view.
 - Next steps: user accounts and a team guide library, narrated video export (like Clueso's product videos), editing a published guide in place, an embeddable widget, team branding.
 
 ## 8. AI usage disclosure

@@ -92,7 +92,7 @@ Editor (autosaved to IndexedDB) ─ AI rewrite ─ POST /api/rewrite ─► Gemi
 - **Settled:** a new page counts as settled when nothing bigger than the pointer changed since the previous sample. An edit within a page counts as settled when nothing changed *next to it*, so typing gives one screenshot, not one per keystroke.
 - **Leaving a screen:** when a new page starts to appear, the previous sample is kept first if it held a small change that never settled (you type a name and press Enter at once, or click an item in a small menu and the next page starts to appear while the menu is still showing).
 - **Moving areas:** pixels that changed in at least 4 of the last 16 samples (a video, a webcam bubble, a spinner, a blinking caret) are left out, so the rest of the screen can still settle.
-- **Scrolling:** when over 15% of the screen is moving, it counts as scrolling. Everything is compared except what was already moving (a webcam bubble, a video that has been playing for a few seconds, also where the page scrolled it to), so the scrolled-to view is kept as soon as you stop (a column of text a fifth of the screen wide is enough), and one screenshot is kept per 8 s of continuous change. Motion that never covers 40% of the screen and lasts more than 10 s is a video after all, so it is left out again; motion that has covered 40% (a page scroll) is compared until it covers less than 25%, but for at most 8 s after it last covered 40%.
+- **Scrolling:** when over 15% of the screen is moving, it counts as scrolling. Everything is compared except what was already moving (a webcam bubble, a video that has been playing for a few seconds), so the scrolled-to view is kept as soon as you stop (a column of text a fifth of the screen wide is enough), and one screenshot is kept per 8 s of continuous change. Motion that never covers 40% of the screen and lasts more than 10 s is a video after all, so it is left out again; motion that has covered 40% (a page scroll) is compared until it covers less than 25%, but for at most 8 s after it last covered 40%.
 - **Background tab:** while you record another tab, this one is in the background, where Chrome slows normal timers to once a second. Sampling therefore runs on a Web Worker timer.
 - **Too many frames:** the AI gets the first and last screenshot, then the biggest changes (new pages before small edits).
 - **Measured end to end:** the real Studio recorded a scripted 21-second flow in Chrome, with a webcam-style bubble and a wandering pointer the whole time. The flow was: home → a menu open for 0.9 s → a new form → type a name and tick a box → create → toast → dialog. The detector kept exactly the 8 key screens, both live and from the uploaded WebM. The previous version (160×90 thumbnails, ≥16 changed pixels) missed the menu and the new form, and kept 4 duplicates while typing.
@@ -127,7 +127,7 @@ Use **Chrome or Edge** on desktop for screen recording + live captions. Locally,
 
 ### Tests
 ```bash
-npm test            # 84 unit tests (Vitest), ~1 s
+npm test            # 85 unit tests (Vitest), ~1 s
 npm run lint
 npm run typecheck
 ```
@@ -158,7 +158,7 @@ The tests cover validation and injection defences, the key-frame detector (point
 - Key frames, where the detector can miss a step:
   - A checkbox or radio tick, or a short entry, is too small to tell apart from the mouse pointer: up to about 4 characters on a 1280 px wide or Retina screen, about 5 at 1920×1080 and up to 8 at 2560×1440 (14 px text, 100% scaling). It gets no screenshot of its own and appears only if a later screenshot of the same screen is kept, so it is missed if your next action opens a new page or ends the recording.
   - A menu or tooltip shown for less than about 1 s may be missed. Clicking an item in a small menu that opens a new page still keeps the menu if the new page starts to appear while the menu is showing; a menu that closes on click before a slower page appears can be missed.
-  - For about 12 s after a video or animation covering 15–40% of the screen starts playing (or resumes after a pause of several seconds), only one screenshot per 8 s is kept. If you scroll during that time, this can go on until about 15 s after the scroll; the same can happen for several seconds after a scroll that moves a playing video by more than half its height. Scrolling a narrow area (a column or a list) slowly, or for more than about 10 s at a stretch, can lose the scrolled-to view.
+  - For about 12 s after a video or animation covering 15–40% of the screen starts playing (or resumes after a pause of several seconds), only one screenshot per 8 s is kept. If you scroll during that time, this can go on until about 15 s after the scroll; the same can happen for several seconds after a scroll that moves a playing video. Scrolling a narrow area (a column or a list) slowly, or scrolling for more than about 10 s at a stretch, can lose the scrolled-to view.
 - Next steps: user accounts and a team guide library, narrated video export (like Clueso's product videos), editing a published guide in place, an embeddable widget, team branding.
 
 ## 8. AI usage disclosure

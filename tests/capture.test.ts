@@ -273,6 +273,26 @@ describe("KeyFrameDetector", () => {
     expect(kept).toEqual(["page@0", "page@8.5", "view@19.5", "menu@24.5", "view@26", "menu@32.5", "view@34", "other@40.5"]);
   });
 
+  it("compares a list right next to a playing video as soon as its scrolling stops", () => {
+    // A video (13% of the screen) plays throughout; a list touching it scrolls from 20 to 26 s; a menu
+    // opens in the list at 27 s for 1.5 s; a new page at 31 s.
+    const video = (sig: Signature, k: number) => {
+      const out = sig.slice();
+      for (let r = 40; r < 110; r++)
+        for (let c = 206; c < 316; c++) out[r * SIG_W + c] = Math.floor(hash(k * 7919 + r * 331 + c) * 255);
+      return out;
+    };
+    const kept = run((t, k) => {
+      if (t >= 31) return ["other", OTHER];
+      const offset = t < 20 ? 0 : t < 26 ? Math.round((t - 20) * 6) : 36;
+      const menu = t >= 27 && t < 28.5;
+      const label = t < 20 ? "page" : t < 26 ? "scroll" : menu ? "menu" : "view";
+      const list = textColumn(PAGE, offset, 166, 40);
+      return [label, video(menu ? paint(list, 168, 50, 34, 40, 150) : list, k)];
+    }, 34);
+    expect(kept).toEqual(["page@0", "scroll@25.5", "menu@27", "view@29.5", "other@31.5"]);
+  });
+
   it("stops comparing a big video that started just before a scroll, so later steps get screenshots", () => {
     // The video (fixed, not part of the page) starts at 8 s; the text beside it scrolls by 40 px from 13 to
     // 16 s; menus are open for 1.5 s at 28 and 36 s; a new page at 44 s.

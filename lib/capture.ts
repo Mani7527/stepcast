@@ -362,6 +362,17 @@ export class KeyFrameDetector {
     const live = this.live;
     live.set(moving);
     if (keepBackgroundMotion(live, movingFrom, this.beforeT, true) === 0) return this.beforeCount > 0 ? this.before : undefined;
+    // ...but not what only started moving with the scroll and has stopped changing (a list right next to
+    // the video), so it is compared as soon as it stops.
+    for (let i = 0; i < SIG_N; i++) raw[i] = history[i] & 3 ? 1 : 0;
+    for (let i = 0; i < SIG_N; i++) {
+      const x = i % SIG_W;
+      tmp[i] = raw[i] | (x > 0 ? raw[i - 1] : 0) | (x < SIG_W - 1 ? raw[i + 1] : 0);
+    }
+    for (let i = 0; i < SIG_N; i++) {
+      if (!live[i] || this.beforeT - movingFrom[i] >= MOVING_AREA_OLD) continue;
+      if (!(tmp[i] | (i >= SIG_W ? tmp[i - SIG_W] : 0) | (i < SIG_N - SIG_W ? tmp[i + SIG_W] : 0))) live[i] = 0;
+    }
     for (let i = 0; i < SIG_N; i++) live[i] |= this.before[i];
     return live;
   }

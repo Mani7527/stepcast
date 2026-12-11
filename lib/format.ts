@@ -46,7 +46,7 @@ export function toHtml(g: Guide) {
     .map(
       (s, i) => `
   <section class="step">
-    <h2><span class="n">${i + 1}</span>${inlineMd(s.title)}</h2>
+    <h2><span class="n">${i + 1}</span><span class="t">${inlineMd(s.title)}</span></h2>
     <p>${inlineMd(s.description)}</p>
     ${s.tip ? `<p class="tip">💡 ${inlineMd(s.tip)}</p>` : ""}
     ${
@@ -65,7 +65,7 @@ export function toHtml(g: Guide) {
 body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:820px;margin:40px auto;padding:0 20px;color:#18181b;line-height:1.6;overflow-wrap:anywhere}
 h1{font-size:2rem;margin-bottom:.25rem}.summary{color:#52525b;margin-top:0}
 .step{margin:36px 0;page-break-inside:avoid}h2{font-size:1.15rem;display:flex;gap:10px;align-items:center}
-.n{background:#4f46e5;color:#fff;border-radius:999px;min-width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;font-size:.9rem}
+.t{min-width:0}.n{flex-shrink:0;background:#4f46e5;color:#fff;border-radius:999px;min-width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;font-size:.9rem}
 .tip{background:#fef9c3;border-radius:8px;padding:8px 12px}.shot{position:relative;border:1px solid #e4e4e7;border-radius:10px;overflow:hidden}
 .shot img{display:block;width:100%}.hl{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border:3px solid #f43f5e;border-radius:999px;box-shadow:0 0 0 4px rgba(244,63,94,.25)}
 code{background:#f4f4f5;padding:1px 5px;border-radius:4px}footer{color:#a1a1aa;font-size:.85rem;margin:48px 0}

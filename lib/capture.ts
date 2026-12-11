@@ -17,8 +17,9 @@ const PIXEL_DELTA = 28;
  * A changed region that fits in this box (signature pixels) is ignored: the mouse pointer at its old
  * and new position, a blinking text caret. Measured in Chrome at 1280-2560 px wide screens (1x-2x), a
  * pointer moved or nudged spans at most 6x5 px, while a typed 8-letter word spans 8-12, a toggle 6-11
- * and a tooltip or menu 20+. A checkbox or radio button (2-4 px) is pointer-sized, so a tick on its own
- * is not a new screenshot: it shows up in the next one instead.
+ * and a tooltip or menu 20+. A checkbox or radio button (2-4 px) or an entry of up to ~4 characters is
+ * pointer-sized: it gets no screenshot of its own, and appears only if a later one of the same screen is
+ * kept (not if the next action opens a new page or ends the recording).
  */
 const POINTER_W = 6;
 const POINTER_H = 8;
@@ -35,11 +36,21 @@ const MEAN_SHIFT = 6;
  */
 const MOVING_HITS = 4;
 /**
- * When this share of the screen is moving (scrolling, a full-screen video), compare everything instead;
- * back to masking once it drops under the second share.
+ * When this share of the screen is moving, compare everything instead; back to masking once it drops
+ * under the second share. Scrolling a page, or even a text column a fifth of the screen wide, gets here,
+ * so the scrolled-to view is compared (and kept) as soon as the scrolling stops. Masked, it would stay
+ * hidden for up to 6.5 s.
  */
-const MOVING_SCREEN_ON = 0.4;
-const MOVING_SCREEN_OFF = 0.25;
+const MOVING_SCREEN_ON = 0.15;
+const MOVING_SCREEN_OFF = 0.1;
+/**
+ * Motion over less than this share of the screen that goes on for more than SCROLL_MAX seconds is a
+ * playing video or an animation, not scrolling: it is masked again, so the rest of the screen still
+ * gets its screenshots. Bigger motion (a full-screen video, a long page scroll) keeps being compared,
+ * with a screenshot every MAX_GAP.
+ */
+const MOVING_SCREEN_MOST = 0.4;
+const SCROLL_MAX = 10;
 /** A screen that never stops changing is still kept after this many seconds of continuous change. */
 const MAX_GAP = 8;
 
@@ -194,6 +205,7 @@ export class KeyFrameDetector {
   private prevVsKept: Change | null = null;
   private changingSince: number | null = null;
   private wholeScreenMoving = false;
+  private wholeScreenSince = 0;
   private history = new Uint16Array(SIG_N);
   private raw = new Uint8Array(SIG_N);
   private tmp = new Uint8Array(SIG_N);
@@ -208,7 +220,7 @@ export class KeyFrameDetector {
       return { ...out, keep: true, score: SIG_N };
     }
 
-    const ignore = this.updateMoving(this.prev, sig);
+    const ignore = this.updateMoving(this.prev, sig, t);
     const vsPrev = compareSignatures(this.prev, sig, ignore);
     let vsKept = compareSignatures(this.kept, sig, ignore);
 
@@ -217,6 +229,7 @@ export class KeyFrameDetector {
       out.previousScore = this.prevVsKept.pixels;
       this.kept = this.prev;
       vsKept = vsPrev;
+      this.changingSince = null; // the new screen's change starts now, not when the typing began
     }
 
     if (!vsKept.significant) this.changingSince = null;
@@ -242,7 +255,7 @@ export class KeyFrameDetector {
    * Track which pixels keep changing. Returns the mask of pixels to leave out of comparisons (grown by a
    * pixel so their flickering edges are left out too), or nothing when most of the screen is moving.
    */
-  private updateMoving(prev: Signature, cur: Signature): Uint8Array | undefined {
+  private updateMoving(prev: Signature, cur: Signature, t: number): Uint8Array | undefined {
     const { history, raw, tmp, moving } = this;
     for (let i = 0; i < SIG_N; i++) {
       const h = ((history[i] << 1) | (Math.abs(prev[i] - cur[i]) > PIXEL_DELTA ? 1 : 0)) & 0xffff;
@@ -258,8 +271,14 @@ export class KeyFrameDetector {
       moving[i] = tmp[i] | (i >= SIG_W ? tmp[i - SIG_W] : 0) | (i < SIG_N - SIG_W ? tmp[i + SIG_W] : 0);
       count += moving[i];
     }
-    this.wholeScreenMoving = count >= SIG_N * (this.wholeScreenMoving ? MOVING_SCREEN_OFF : MOVING_SCREEN_ON);
-    return count === 0 || this.wholeScreenMoving ? undefined : moving;
+    const share = count / SIG_N;
+    if (!this.wholeScreenMoving && share >= MOVING_SCREEN_ON) {
+      this.wholeScreenMoving = true;
+      this.wholeScreenSince = t;
+    } else if (this.wholeScreenMoving && share < MOVING_SCREEN_OFF) this.wholeScreenMoving = false;
+    const compareAll =
+      this.wholeScreenMoving && (share >= MOVING_SCREEN_MOST || t - this.wholeScreenSince <= SCROLL_MAX);
+    return count === 0 || compareAll ? undefined : moving;
   }
 }
 

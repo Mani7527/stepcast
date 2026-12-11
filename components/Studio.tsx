@@ -54,6 +54,17 @@ interface Capture {
   transcript: string;
 }
 
+/**
+ * Ask before the tab is closed or reloaded while a recording is in progress, being turned into a guide, or waiting to
+ * be retried. Set from outside Effects too: after you navigate to another page of the site, Next.js keeps this page
+ * alive in the background with its Effects paused, and a guide can still be generating there.
+ */
+const warnBeforeLeaving = (e: BeforeUnloadEvent) => e.preventDefault();
+function guardLeaving(on: boolean) {
+  if (on) window.addEventListener("beforeunload", warnBeforeLeaving);
+  else window.removeEventListener("beforeunload", warnBeforeLeaving);
+}
+
 export default function Studio() {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
@@ -83,6 +94,8 @@ export default function Studio() {
   const rec = useRef<{
     display?: MediaStream;
     mic?: MediaStream | null;
+    /** The element being sampled. Kept here because React clears videoRef before the hide cleanup below runs. */
+    video?: HTMLVideoElement;
     sampler?: FrameSampler;
     stopTicks?: () => void;
     recorder?: MediaRecorder;
@@ -91,7 +104,9 @@ export default function Studio() {
     segments: { t: number; text: string }[];
     start: number;
     active: boolean;
-  }>({ chunks: [], segments: [], start: 0, active: false });
+    /** False while Next.js keeps this page hidden in the background (or after it unmounts). */
+    shown: boolean;
+  }>({ chunks: [], segments: [], start: 0, active: false, shown: false });
 
   useEffect(() => {
     guideRef.current = guide;
@@ -100,9 +115,11 @@ export default function Studio() {
 
   useEffect(() => {
     const r = rec.current;
+    r.shown = true;
     return () => {
       // Next.js keeps this page alive in the background when you navigate away, but runs this cleanup.
       // Finish a recording in progress (so it isn't silently lost), then release the screen and mic.
+      r.shown = false;
       if (r.active) stopRef.current();
       r.active = false;
       r.stopTicks?.();
@@ -122,19 +139,18 @@ export default function Studio() {
     };
   }, []);
 
-  // Autosave the guide being edited (debounced) so a reload or crash doesn't lose work.
+  // Autosave the guide being edited (debounced) so a reload or crash doesn't lose work. Once it's back to exactly
+  // what was published (an AI rewrite undone after publishing), the saved copy is stale: remove it.
   useEffect(() => {
-    if (phase.kind !== "editing" || !guide || guide === publishedGuide) return;
-    const t = setTimeout(() => saveDraft(guide, frames), 600);
+    if (phase.kind !== "editing" || !guide) return;
+    const t = setTimeout(() => (guide === publishedGuide ? clearDraft() : saveDraft(guide, frames)), 600);
     return () => clearTimeout(t);
   }, [phase.kind, guide, frames, publishedGuide]);
 
-  // Warn before leaving mid-recording, mid-generation, or with a recording that still needs the AI (editing is autosaved).
+  // Warn before leaving mid-recording, mid-generation, or with a recording that still needs the AI (editing is
+  // autosaved). No cleanup on purpose: the warning has to stay on while this page is hidden in the background.
   useEffect(() => {
-    if (phase.kind !== "recording" && phase.kind !== "working" && !retry) return;
-    const h = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", h);
-    return () => window.removeEventListener("beforeunload", h);
+    guardLeaving(phase.kind === "recording" || phase.kind === "working" || retry !== null);
   }, [phase.kind, retry]);
 
   /** Starting a new guide replaces the autosaved one once the new guide is ready, so ask first. */
@@ -154,11 +170,19 @@ export default function Studio() {
       return;
     }
     const r = rec.current;
+    /** True (after releasing the screen and mic) if this page was left while a browser prompt was open. */
+    const abandoned = () => {
+      if (r.shown) return false;
+      r.display?.getTracks().forEach((t) => t.stop());
+      r.mic?.getTracks().forEach((t) => t.stop());
+      return true;
+    };
     try {
       r.display = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 10 }, audio: false });
     } catch {
       return; // user cancelled the picker
     }
+    if (abandoned()) return;
     // Asked only after the picker: a dialog before it could use up the click that getDisplayMedia needs.
     if (!okToReplaceDraft()) {
       r.display.getTracks().forEach((t) => t.stop());
@@ -173,10 +197,13 @@ export default function Studio() {
         setError("Microphone blocked — recording without narration.");
       }
     }
+    if (abandoned()) return;
 
     const video = videoRef.current!;
+    r.video = video;
     video.srcObject = r.display;
     await video.play();
+    if (abandoned()) return;
 
     r.sampler = new FrameSampler();
     r.chunks = [];
@@ -247,9 +274,14 @@ export default function Studio() {
     if (!r.active) return;
     r.active = false;
     r.stopTicks?.();
-    const video = videoRef.current!;
+    // Not videoRef: when you navigate away mid-recording, this runs from the hide cleanup, after React cleared it.
+    const video = r.video;
     const t = (performance.now() - r.start) / 1000;
-    r.sampler?.sample(video, t, true); // keep the final screen if it's new
+    try {
+      if (video) r.sampler?.sample(video, t, true); // keep the final screen if it's new
+    } catch {
+      // A failed last look at the screen mustn't lose the rest of the recording.
+    }
     r.speech?.stop();
 
     let audio: Blob | null = null;
@@ -261,7 +293,7 @@ export default function Studio() {
     }
     r.display?.getTracks().forEach((tr) => tr.stop());
     r.mic?.getTracks().forEach((tr) => tr.stop());
-    video.srcObject = null;
+    if (video) video.srcObject = null;
 
     // Give the speech engine a moment to flush its last final result.
     await new Promise((res) => setTimeout(res, 600));
@@ -280,17 +312,22 @@ export default function Studio() {
       );
       await processCapture(fr, null, "");
     } catch (e) {
+      guardLeaving(false);
       setError((e as Error).message);
       setPhase({ kind: "idle" });
     }
   }
 
+  // This can finish while the page is hidden (you navigated away mid-recording), when its Effects don't run: so it
+  // sets the leave warning and saves the new guide itself.
   async function processCapture(all: Frame[], audio: Blob | null, transcript: string) {
     if (all.length === 0) {
+      guardLeaving(false);
       setError("No screenshots were captured. Try recording for a few seconds longer.");
       setPhase({ kind: "idle" });
       return;
     }
+    guardLeaving(true);
     setError(null);
     setRetry(null);
     setPhase({ kind: "working", label: `Preparing ${Math.min(all.length, MAX_AI_FRAMES)} key screenshots…` });
@@ -315,8 +352,7 @@ export default function Studio() {
       const json = await res.json().catch(() => ({ error: `Server error (${res.status})` }));
       if (!res.ok) throw new Error(json.error || "Generation failed");
       const ai = json.guide as AiGuide;
-      setDemo(Boolean(json.demo));
-      setGuide({
+      const made: Guide = {
         title: ai.title,
         summary: ai.summary,
         transcript: ai.transcript || transcript.replace(/^\[[\d.]+s\] /gm, ""),
@@ -330,16 +366,22 @@ export default function Studio() {
           // AI auto-highlight: ring the element Gemini located in this screenshot.
           highlight: picked[s.frameIndex] ? boxToHighlight(s.box_2d) : null,
         })),
-      });
-      setFrames(pickFrames(all, 60));
+      };
+      const kept = pickFrames(all, 60);
+      setDemo(Boolean(json.demo));
+      setGuide(made);
+      setFrames(kept);
       setPublishedGuide(null);
-      setDraft(null); // the new guide takes over the autosave slot
+      setDraft(null);
       setPhase({ kind: "editing" });
+      saveDraft(made, kept); // the new guide takes over the autosave slot
+      guardLeaving(false);
     } catch (e) {
       // Keep the recording so the user can try again (e.g. after a rate limit or a busy AI) without redoing it.
       setError((e as Error).message);
       setRetry({ all, audio, transcript });
       setPhase({ kind: "idle" });
+      guardLeaving(true);
     }
   }
 

@@ -209,8 +209,9 @@ export default function Editor({ guide, setGuide, frames, onReset, onPublished }
         </div>
       </div>
 
-      {/* Always mounted, so screen readers announce progress, results and errors as they appear. */}
-      <div role="status" className="mb-6 space-y-2 empty:mb-0 print:hidden">
+      {/* Always mounted, so screen readers announce progress, results and errors as they appear. Not atomic: only
+          what changed is read out (e.g. "link copied"), not the whole published banner again. */}
+      <div role="status" aria-atomic="false" className="mb-6 space-y-2 empty:mb-0 print:hidden">
         {busy && <p className="text-sm text-indigo-700">{busy}</p>}
         {msg && <p className="text-sm text-zinc-700">{msg}</p>}
         {published && (

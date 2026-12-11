@@ -33,7 +33,9 @@ export default function PublishedList() {
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || `Delete failed (${res.status})`);
       forgetPublished(e.id);
-      setMsg(`Deleted ${name(e)}. Its link no longer works (cached copies of its screenshots can take up to 5 minutes to expire).`);
+      setMsg(
+        `Deleted ${name(e)}. Its link no longer works. Copies of its screenshots can stay cached for up to 5 minutes, and in the browsers of people who already opened it.`,
+      );
     } catch (err) {
       setMsg((err as Error).message);
     } finally {
@@ -52,6 +54,8 @@ export default function PublishedList() {
     )
       return;
     forgetPublished(e.id);
+    // The message also keeps this section (and the heading that gets focus) on screen when the list is now empty.
+    setMsg(`Removed ${name(e)} from this list. Its link still works.`);
     heading.current?.focus();
   }
 

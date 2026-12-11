@@ -25,11 +25,11 @@
 
 **4:00 — How it works (1 min)**
 - Show the diagram in the README. Explain:
-  - Change detection: a 320×180 grey signature every 0.5 s, on a Web Worker timer so it keeps pace while you're in another tab. Changed pixels are grouped into regions, and anything pointer-sized (6×8 px or smaller, measured) is ignored. A screen is kept once it settles. Areas that keep moving (a webcam bubble, a video) are left out, and a typed-in form is kept just before you press Enter. On a scripted test flow with a webcam bubble, it kept all 8 key screens; the first version missed 2 and kept 4 duplicates while typing.
+  - Change detection: a 320×180 grey signature every 0.5 s, on a Web Worker timer so it keeps pace while you're in another tab. Changed pixels are grouped into regions, and anything pointer-sized (6×8 px or smaller, measured) is ignored. A screen is kept once it settles. Areas that keep moving (a webcam bubble, a video) are left out, a large moving area counts as scrolling so the scrolled-to view is kept once you stop, and a typed-in form is kept just before you press Enter. On a scripted test flow with a webcam bubble, it kept all 8 key screens; the previous version missed 2 and kept 4 duplicates while typing.
   - Why only ≤24 shrunk frames go to the AI: speed, cost, and the 4.5 MB serverless limit.
   - JSON-schema structured output, plus `box_2d` bounding boxes for auto-highlight.
   - Supabase storage, cached share pages and delete tokens.
-- Show the code briefly: `lib/capture.ts` → `KeyFrameDetector`, `lib/gemini.ts` → the prompt and schema, and `npm test` running 75 tests (green CI badge).
+- Show the code briefly: `lib/capture.ts` → `KeyFrameDetector`, `lib/gemini.ts` → the prompt and schema, and `npm test` running 78 tests (green CI badge).
 
 **5:00 — Wrap-up (30s)**
 - Limitations and next steps (accounts, narrated video export, editing published guides).

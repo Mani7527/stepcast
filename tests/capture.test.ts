@@ -114,6 +114,49 @@ describe("KeyFrameDetector", () => {
     expect(times.slice(1)).toEqual([10, 18.5]);
   });
 
+  it("keeps the scrolled-to view of a text column as soon as the scrolling stops", () => {
+    // A column of text lines about a quarter of the screen wide (x 112-200) scrolls 3 px per sample for
+    // 5 s, is read for 2 s, then a link in it opens another page.
+    const column = (offset: number) => {
+      const out = PAGE.slice();
+      for (let line = 0; line < 80; line++) {
+        const y = 14 + line * 5 - offset;
+        if (y < 13 || y > SIG_H - 3) continue;
+        const x0 = 112 + (line % 3) * 4;
+        for (let i = 0; i < 22 + (line % 4) * 2; i++)
+          for (let r = y; r < y + 3; r++) for (let c = 0; c < 2; c++) out[r * SIG_W + x0 + i * 3 + c] = 90;
+      }
+      return out;
+    };
+    const kept = run((t, k) => {
+      if (t < 2) return ["top", column(0)];
+      if (t <= 7) return [`scroll${k}`, column((k - 3) * 3)];
+      return t < 9 ? ["view", column(33)] : ["linked", OTHER];
+    }, 12);
+    expect(kept).toEqual(["top@0", "view@7.5", "linked@9.5"]);
+  });
+
+  it("treats a medium-sized area that keeps moving for over 10 s as a video, so later steps still get screenshots", () => {
+    // A video covering 30% of the screen plays throughout; a menu is open from 16 to 18 s; a new page at 22 s.
+    const video = (sig: Signature, k: number) => {
+      const out = sig.slice();
+      let seed = k * 7919;
+      for (let r = SIG_H - 99; r < SIG_H; r++)
+        for (let c = SIG_W - 176; c < SIG_W; c++) {
+          seed = (seed * 1103515245 + 12345) >>> 0;
+          out[r * SIG_W + c] = ((seed >>> 16) & 255) > 128 ? 30 + ((k * 37) % 60) : 200 - ((k * 53) % 80);
+        }
+      return out;
+    };
+    const menu = paint(PAGE, 20, 13, 60, 50, 150);
+    const kept = run((t, k) => {
+      const [label, sig] = t < 16 ? ["page", PAGE] : t < 18 ? ["menu", menu] : t < 22 ? ["page", PAGE] : ["other", OTHER];
+      return [label, video(sig, k)];
+    }, 30);
+    // One fallback screenshot while it could still have been scrolling, then the steps as usual.
+    expect(kept).toEqual(["page@0", "page@8.5", "menu@16.5", "page@18.5", "other@22.5"]);
+  });
+
   it("lets the rest of the screen settle while a webcam bubble keeps moving (a 1 s menu is kept)", () => {
     const bubble = (sig: Signature, k: number) => paint(sig, 270, 130, 40, 40, (k * 53) % 256);
     const kept = run((t, k) => {
@@ -142,6 +185,17 @@ describe("KeyFrameDetector", () => {
       return ["next", OTHER];
     }, 9);
     expect(kept).toEqual(["form@0", "typed6@6", "next@7"]);
+  });
+
+  it("restarts the long-change clock at the new screen, so a slow page after Enter isn't kept half-loaded", () => {
+    // Typing from 2 s to 6 s, Enter at 6.5 s, then a page that fills in over 6 s (10 more rows each sample).
+    const loading = (rows: number) => paint(paint(blank(), 0, 0, SIG_W, 12, 40), 20, 30, 280, rows, 200);
+    const kept = run((t, k) => {
+      if (t < 2) return ["form", FORM];
+      if (t <= 6) return [`typed${t}`, word(FORM, 64, 42, Math.round((t - 1.5) * 2))];
+      return k <= 24 ? [`loading${t}`, loading((k - 12) * 10)] : ["other", OTHER];
+    }, 16);
+    expect(kept).toEqual(["form@0", "typed6@6", "other@12.5"]);
   });
 
   it("keeps a menu that was open for under a second when an item in it is clicked", () => {

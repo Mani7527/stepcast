@@ -29,7 +29,7 @@
   - Why only ≤24 shrunk frames go to the AI: speed, cost, and the 4.5 MB serverless limit.
   - JSON-schema structured output, plus `box_2d` bounding boxes for auto-highlight.
   - Supabase storage, cached share pages and delete tokens.
-- Show the code briefly: `lib/capture.ts` → `KeyFrameDetector`, `lib/gemini.ts` → the prompt and schema, and `npm test` running 82 tests (green CI badge).
+- Show the code briefly: `lib/capture.ts` → `KeyFrameDetector`, `lib/gemini.ts` → the prompt and schema, and `npm test` running 84 tests (green CI badge).
 
 **5:00 — Wrap-up (30s)**
 - Limitations and next steps (accounts, narrated video export, editing published guides).

@@ -251,6 +251,45 @@ describe("KeyFrameDetector", () => {
     expect(kept).toEqual(["page@0", "view@14.5", "menu@17.5", "view2@19", "other@22.5"]);
   });
 
+  // A noise video covering 30% of the screen, with its top edge at `top`.
+  const bigVideo = (sig: Signature, k: number, top: number) => {
+    const out = sig.slice();
+    for (let r = Math.max(13, top); r < Math.min(SIG_H, top + 108); r++)
+      for (let c = 150; c < 310; c++) out[r * SIG_W + c] = Math.floor(hash(k * 7919 + r * 331 + c) * 255);
+    return out;
+  };
+
+  it("masks a big playing video again once it has scrolled with the page", () => {
+    // The video is part of the page and plays throughout. The page scrolls by 32 px from 14 to 18 s; menus
+    // are open from 24 to 25.5 s and from 32 to 33.5 s; a new page at 40 s.
+    const kept = run((t, k) => {
+      if (t >= 40) return ["other", OTHER];
+      const offset = t < 14 ? 0 : t < 18 ? Math.round((t - 14) * 8) : 32;
+      const menu = (t >= 24 && t < 25.5) || (t >= 32 && t < 33.5);
+      const label = t < 14 ? "page" : t < 18 ? "scroll" : menu ? "menu" : "view";
+      const page = textColumn(PAGE, offset, 4, 140);
+      return [label, bigVideo(menu ? paint(page, 20, 14, 60, 50, 150) : page, k, 60 - offset)];
+    }, 44);
+    expect(kept).toEqual(["page@0", "page@8.5", "view@19.5", "menu@24.5", "view@26", "menu@32.5", "view@34", "other@40.5"]);
+  });
+
+  it("stops comparing a big video that started just before a scroll, so later steps get screenshots", () => {
+    // The video (fixed, not part of the page) starts at 8 s; the text beside it scrolls by 40 px from 13 to
+    // 16 s; menus are open for 1.5 s at 28 and 36 s; a new page at 44 s.
+    const kept = run((t, k) => {
+      if (t >= 44) return ["other", OTHER];
+      const offset = t < 13 ? 0 : t < 16 ? Math.round((t - 13) * 40 / 3) : 40;
+      const menu = (t >= 28 && t < 29.5) || (t >= 36 && t < 37.5);
+      const label = t < 13 ? "page" : t < 16 ? "scroll" : menu ? "menu" : "view";
+      const page = textColumn(PAGE, offset, 10, 130);
+      const shown = menu ? paint(page, 20, 14, 60, 50, 150) : page;
+      return [label, t < 8 ? shown : bigVideo(shown, k, 40)];
+    }, 48);
+    // The menu at 28 s is missed: until 8 s after the scroll stops covering 40% of the screen, the video
+    // can't be told apart from a long scroll. The one at 36 s and the new page are kept.
+    expect(kept).toEqual(["page@0", "view@16", "view@24.5", "menu@36.5", "view@38", "other@44.5"]);
+  });
+
   it("lets the rest of the screen settle while a webcam bubble keeps moving (a 1 s menu is kept)", () => {
     const bubble = (sig: Signature, k: number) => paint(sig, 270, 130, 40, 40, (k * 53) % 256);
     const kept = run((t, k) => {

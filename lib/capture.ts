@@ -54,7 +54,9 @@ const MOVING_AREA_OLD = 5;
  * Motion that never covers MOVING_SCREEN_MOST of the screen and goes on for more than SCROLL_MAX seconds
  * is a playing video or an animation, not scrolling: it is masked again, so the rest of the screen still
  * gets its screenshots. Motion that has covered MOVING_SCREEN_MOST (a page scroll, a full-screen video)
- * keeps being compared until it covers less than MOVING_SCREEN_MOST_OFF, with a screenshot every MAX_GAP.
+ * keeps being compared until it covers less than MOVING_SCREEN_MOST_OFF, with a screenshot every MAX_GAP,
+ * but for at most MAX_GAP seconds after it last covered MOVING_SCREEN_MOST: a big video that started
+ * during the scroll would otherwise keep everything compared (and unsettled) for as long as it plays.
  */
 const MOVING_SCREEN_MOST = 0.4;
 const MOVING_SCREEN_MOST_OFF = 0.25;
@@ -183,9 +185,10 @@ const queue = new Int32Array(SIG_N);
 /**
  * Keep only the background motion in a mask (a webcam bubble, a playing video), not the start of a scroll:
  * clear every connected area that covers MOVING_AREA_MAX pixels or more, unless most of it had been moving
- * for MOVING_AREA_OLD seconds at time `t`. Returns the pixels left.
+ * for MOVING_AREA_OLD seconds at time `t`. With `onlyOld`, small areas must pass that test too. Returns the
+ * pixels left.
  */
-function keepBackgroundMotion(mask: Uint8Array, movingFrom: Float64Array, t: number): number {
+function keepBackgroundMotion(mask: Uint8Array, movingFrom: Float64Array, t: number, onlyOld = false): number {
   let left = 0;
   let tail = 0;
   const visit = (q: number) => {
@@ -207,8 +210,9 @@ function keepBackgroundMotion(mask: Uint8Array, movingFrom: Float64Array, t: num
       if (p < SIG_N - SIG_W) visit(p + SIG_W);
     }
     let old = 0;
-    if (tail >= MOVING_AREA_MAX) for (let i = 0; i < tail; i++) if (t - movingFrom[queue[i]] >= MOVING_AREA_OLD) old++;
-    const keep = tail < MOVING_AREA_MAX || old * 2 >= tail;
+    const small = tail < MOVING_AREA_MAX && !onlyOld;
+    if (!small) for (let i = 0; i < tail; i++) if (t - movingFrom[queue[i]] >= MOVING_AREA_OLD) old++;
+    const keep = small || old * 2 >= tail;
     for (let i = 0; i < tail; i++) mask[queue[i]] = keep ? 3 : 0;
     if (keep) left += tail;
   }
@@ -252,8 +256,9 @@ export class KeyFrameDetector {
   private changingSince: number | null = null;
   private wholeScreenMoving = false;
   private wholeScreenSince = 0;
-  /** This whole-screen motion has covered MOVING_SCREEN_MOST at some point. */
+  /** This whole-screen motion has covered MOVING_SCREEN_MOST at some point, last at mostT. */
   private wholeScreenMost = false;
+  private mostT = 0;
   /** The mask of the last masked sample, then (once everything is compared) only its background motion. */
   private before = new Uint8Array(SIG_N);
   private beforeCount = -1;
@@ -264,6 +269,7 @@ export class KeyFrameDetector {
   private moving = new Uint8Array(SIG_N);
   /** When each moving pixel started moving (Infinity when it isn't). */
   private movingFrom = new Float64Array(SIG_N).fill(Infinity);
+  private live = new Uint8Array(SIG_N);
 
   /** `flush` (end of recording) keeps any unsaved change without waiting for it to settle. */
   push(sig: Signature, t: number, flush = false): Decision {
@@ -308,7 +314,8 @@ export class KeyFrameDetector {
   /**
    * Track which pixels keep changing. Returns the mask of pixels to leave out of comparisons (grown by a
    * pixel so their flickering edges are left out too). While much of the screen is moving (scrolling),
-   * only what was already moving before is left out.
+   * only what was already moving before is left out, and wherever that has moved to (a video that is
+   * part of the page) once the scrolling itself has stopped moving there.
    */
   private updateMoving(prev: Signature, cur: Signature, t: number): Uint8Array | undefined {
     const { history, raw, tmp, moving } = this;
@@ -335,10 +342,15 @@ export class KeyFrameDetector {
       this.wholeScreenSince = t;
       this.wholeScreenMost = false;
     } else if (this.wholeScreenMoving && share < MOVING_SCREEN_OFF) this.wholeScreenMoving = false;
-    if (this.wholeScreenMoving && share >= MOVING_SCREEN_MOST) this.wholeScreenMost = true;
+    if (this.wholeScreenMoving && share >= MOVING_SCREEN_MOST) {
+      this.wholeScreenMost = true;
+      this.mostT = t;
+    }
     const compareAll =
       this.wholeScreenMoving &&
-      (this.wholeScreenMost ? share >= MOVING_SCREEN_MOST_OFF : t - this.wholeScreenSince <= SCROLL_MAX);
+      (this.wholeScreenMost && t - this.mostT <= MAX_GAP
+        ? share >= MOVING_SCREEN_MOST_OFF
+        : t - this.wholeScreenSince <= SCROLL_MAX);
     if (!compareAll) {
       this.before.set(moving);
       this.beforeCount = -1;
@@ -346,7 +358,12 @@ export class KeyFrameDetector {
       return count === 0 ? undefined : moving;
     }
     if (this.beforeCount < 0) this.beforeCount = keepBackgroundMotion(this.before, movingFrom, this.beforeT);
-    return this.beforeCount > 0 ? this.before : undefined;
+    // Moving areas now that are mostly old background motion: a video where the page scrolled it to.
+    const live = this.live;
+    live.set(moving);
+    if (keepBackgroundMotion(live, movingFrom, this.beforeT, true) === 0) return this.beforeCount > 0 ? this.before : undefined;
+    for (let i = 0; i < SIG_N; i++) live[i] |= this.before[i];
+    return live;
   }
 }
 

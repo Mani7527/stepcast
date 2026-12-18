@@ -6,7 +6,7 @@
 Record your screen while you explain a task (in English or Hindi). StepCast keeps only the screenshots where the screen changes. Gemini writes clear numbered steps from those screenshots plus your narration, **and circles the button to click on every screenshot**. You can edit the result, rewrite or translate it with AI, then publish a link or export it as PDF, Markdown or HTML.
 
 - **Live demo:** https://stepcast.manikesh.online
-- **Video walkthrough:** https://youtu.be/XXXX  <!-- TODO: replace -->
+- **Video walkthrough:** https://youtu.be/vmmhWS6k_P0
 
 > Built for *Assignment 8: AI-Powered Startup Replication Challenge*.
 

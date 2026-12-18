@@ -14,7 +14,7 @@
 - "My version is original: frame detection runs in the browser, the AI circles the buttons for you, there's Hindi support, and you don't need a video server."
 
 **1:30 — Live demo (2.5 min)**
-1. Open https://stepcast-seven.vercel.app. Show the landing page and click **Record a guide**.
+1. Open https://stepcast.manikesh.online. Show the landing page and click **Record a guide**.
 2. Hint: "How to create a GitHub repository". Narrate in English. Click **Start recording** and share a tab.
 3. Do the task while talking. Point out the live captions and the key-screenshot counter.
 4. Click **Stop & generate**. Show the steps Gemini wrote, with **bold** button names, and **the red rings Gemini placed on each button by itself**.

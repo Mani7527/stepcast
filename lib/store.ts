@@ -3,9 +3,8 @@
 
 import { createHash, createHmac } from "node:crypto";
 import { promises as fs } from "fs";
-import { cacheTag, revalidateTag } from "next/cache";
+import { cacheLife } from "next/cache";
 import path from "path";
-import { cache } from "react";
 import { AppError } from "./errors";
 import type { Guide, GuideListItem, GuideStats } from "./types";
 
@@ -60,7 +59,6 @@ export const newId = () => randomString(10);
 /** 24 chars x 5 bits = 120 bits: unguessable. Only its hash is stored. */
 const newDeleteToken = () => randomString(24);
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
-const guideTag = (id: string) => `guide:${id}`;
 
 export function storageMode(): "supabase" | "local" | "none" {
   if (supabaseConfig()) return "supabase";
@@ -261,7 +259,6 @@ export async function updateGuide(id: string, access: Access, guide: Guide, base
     await fs.writeFile(path.join(LOCAL_DIR, `${id}.json`), JSON.stringify(data));
     await writeMeta(id, { ...(await readMeta(id)), updatedAt: guide.updatedAt ?? null });
   }
-  revalidateTag(guideTag(id), { expire: 0 });
   return "done";
 }
 
@@ -382,8 +379,8 @@ export async function sharedRateHit(key: string, limit: number, windowS: number)
 
 /**
  * Delete a guide, given its delete token or the account that owns it. Returns false when the guide doesn't
- * exist or access is denied (deliberately indistinguishable). The server-side cached copy is expired at once;
- * CDN copies of its screenshots and preview card expire on their own within 5 minutes (s-maxage=300).
+ * exist or access is denied (deliberately indistinguishable). The CDN's copies of its screenshots and preview card
+ * expire on their own within 5 minutes (s-maxage=300).
  */
 export async function deleteGuide(id: string, access: Access): Promise<boolean> {
   const sb = checkedConfig();
@@ -407,8 +404,6 @@ export async function deleteGuide(id: string, access: Access): Promise<boolean> 
     for (const ext of ["json", "key", "meta.json"]) await fs.rm(path.join(LOCAL_DIR, `${id}.${ext}`), { force: true });
     deleted = true;
   }
-  // Drop the cached copy now: the next view must see that the guide is gone.
-  if (deleted) revalidateTag(guideTag(id), { expire: 0 });
   return deleted;
 }
 
@@ -432,18 +427,15 @@ export async function loadGuide(id: string): Promise<Guide | null> {
 /** The first version of StepCast stored the narration too. It was never meant to be public. */
 const published = (guide: Guide): Guide => ({ ...guide, transcript: "" });
 
-async function cachedGuide(id: string): Promise<Guide | null> {
+/**
+ * A published guide, for pages. "use cache" makes a page's metadata and content share one read. Nothing is kept between
+ * requests, because an edit or deletion on one server instance can't reach the memory of the others.
+ */
+export async function getGuide(id: string): Promise<Guide | null> {
   "use cache";
-  cacheTag(guideTag(id));
+  cacheLife({ stale: 0, revalidate: 0, expire: 0 });
   return loadGuide(id);
 }
-
-/**
- * A published guide, for pages. Next.js's Cache Components rules want page data to be cached; between requests nothing
- * is kept (cacheMaxMemorySize in next.config.ts), because an edit or deletion on one server instance can't reach the
- * memory of the others. React's cache() makes a page's metadata and content share one read.
- */
-export const getGuide = cache(cachedGuide);
 
 /**
  * The screenshot of step `n`, without reading the rest of the guide, which can be 40 times bigger. With `step`, the id

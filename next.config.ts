@@ -23,9 +23,6 @@ const csp = (framing: string[]) =>
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
-  // Nothing of a guide is kept in memory between requests: an edit or deletion reaches only the server instance that
-  // handled it, and the others would go on showing the old one.
-  cacheMaxMemorySize: 0,
   partialPrefetching: true,
   poweredByHeader: false,
   async headers() {

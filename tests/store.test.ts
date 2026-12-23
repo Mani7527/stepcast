@@ -1,8 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { revalidateTag } = vi.hoisted(() => ({ revalidateTag: vi.fn() }));
-vi.mock("next/cache", () => ({ cacheTag: vi.fn(), revalidateTag }));
+vi.mock("next/cache", () => ({ cacheLife: vi.fn() }));
 
 import {
   claimGuide,
@@ -33,7 +32,6 @@ beforeEach(() => {
   vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_test");
   fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
-  revalidateTag.mockClear();
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -101,20 +99,18 @@ describe("deleteGuide", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("deletes by id + token hash and expires the cached copy at once", async () => {
+  it("deletes by id + token hash", async () => {
     fetchMock.mockResolvedValueOnce(json([{ id: "abc123def0" }]));
     expect(await deleteGuide("abc123def0", { token })).toBe(true);
     const [url, init] = fetchMock.mock.calls[0];
     expect(init.method).toBe("DELETE");
     expect(url).toContain("id=eq.abc123def0");
     expect(url).toContain(`delete_hash=eq.${createHash("sha256").update(token).digest("hex")}`);
-    expect(revalidateTag).toHaveBeenCalledWith("guide:abc123def0", { expire: 0 });
   });
 
   it("returns false for a wrong token (no rows deleted)", async () => {
     fetchMock.mockResolvedValueOnce(json([]));
     expect(await deleteGuide("abc123def0", { token })).toBe(false);
-    expect(revalidateTag).not.toHaveBeenCalled();
   });
 
   it("says how to enable deleting on an old schema", async () => {
@@ -147,7 +143,7 @@ describe("owners and updates", () => {
   const first = { createdAt: "2026-12-01T00:00:00.000Z", updatedAt: null };
   const second = { ...first, updatedAt: "2026-12-02T00:00:00.000Z" };
 
-  it("updates in place, matching the token or the owner, keeps the first date, and expires the cache", async () => {
+  it("updates in place, matching the token or the owner, and keeps the first date", async () => {
     database([first]);
     expect(await updateGuide(id, { token }, { ...guide, createdAt: "now", updatedAt: "now" })).toBe("done");
     expect(await updateGuide(id, { owner: "google:7" }, guide)).toBe("done");
@@ -157,7 +153,6 @@ describe("owners and updates", () => {
     expect(patches()[2]).toContain(`&or=(delete_hash.eq.${hash},owner_id.eq."google:7")&`);
     const row = JSON.parse(fetchMock.mock.calls.find(([, init]) => init.method === "PATCH")![1].body);
     expect(row).toEqual({ data: { ...guide, createdAt: first.createdAt, updatedAt: "now" }, updated_at: "now" });
-    expect(revalidateTag).toHaveBeenCalledTimes(3);
   });
 
   it("only replaces the version the changes were made to", async () => {
@@ -180,7 +175,6 @@ describe("owners and updates", () => {
     expect(await updateGuide(id, { token }, guide, null)).toBe("changed");
     database([first], 0);
     expect(await updateGuide(id, { token }, guide, null)).toBe("denied");
-    expect(revalidateTag).not.toHaveBeenCalled();
   });
 
   it("never touches the database without a usable proof", async () => {
@@ -199,7 +193,6 @@ describe("owners and updates", () => {
     expect(await updateGuide(id, { token }, guide, null)).toBe("denied");
     database([first], 0);
     expect(await updateGuide(id, { token }, guide)).toBe("denied");
-    expect(revalidateTag).not.toHaveBeenCalled();
   });
 
   it("gives statistics only for the right key", async () => {

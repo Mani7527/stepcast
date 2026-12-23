@@ -1,10 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { fill } from "@/lib/i18n/format";
 import { type Area, areaFrom } from "@/lib/redact";
 import type { Flag, Step } from "@/lib/types";
 import { cleanHighlight } from "@/lib/validate";
 import { Highlight } from "./GuideView";
+import { useI18n } from "./I18n";
 
 const pos = (a: Area) => ({ left: `${a.x}%`, top: `${a.y}%`, width: `${a.w}%`, height: `${a.h}%` });
 
@@ -27,6 +29,7 @@ export default function Screenshot({
   onHighlight: (at: { x: number; y: number }, key?: string) => void;
   onHide: (area: Area) => void;
 }) {
+  const { lang, t } = useI18n();
   const start = useRef<{ x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<Area | null>(null);
   const at = (e: React.PointerEvent | React.MouseEvent) => {
@@ -40,7 +43,8 @@ export default function Screenshot({
     <div
       role="group"
       tabIndex={0}
-      aria-label={`Screenshot for step ${n}. Use the arrow keys to move the red ring.`}
+      lang={lang}
+      aria-label={fill(t.editor.moveRing, { n })}
       onKeyDown={(e) => {
         const by = ARROWS[e.key];
         if (!by || hiding) return;
@@ -71,7 +75,7 @@ export default function Screenshot({
       }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={step.image!} alt={`Screenshot for step ${n}`} draggable={false} className="block w-full" />
+      <img src={step.image!} alt={fill(t.common.screenshot, { n })} draggable={false} className="block w-full" />
       <Highlight at={step.highlight} />
       {flags.map((f, i) => (
         <span key={i} className="pointer-events-none absolute border-2 border-dashed border-[#b07a00] bg-[#ffd34d55]" style={pos(f.area)} />

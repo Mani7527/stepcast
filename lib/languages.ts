@@ -1,4 +1,5 @@
-// Languages for narration (speech-to-text), the written guide, translation and voice-over.
+// Languages for narration (speech-to-text), the written guide, translation and voice-over. The language of the site's
+// own buttons and pages is separate: lib/i18n.
 
 export interface Language {
   /** BCP 47 code: used for speech recognition, `lang` attributes and picking a voice. */
@@ -58,8 +59,15 @@ export function guideLanguage(code: unknown): Language | null {
   return typeof code === "string" ? (GUIDE_LANGUAGES.find((l) => l.code === code) ?? null) : null;
 }
 
-/** "Hindi · हिन्दी", or just "English" when both names match. */
-export const languageLabel = (l: Language) => (l.native === l.name ? l.name : `${l.native} (${l.name.replace(/ \(.*/, "")})`);
+/** Names for menus, by code, for someone reading `reader`: "हिन्दी (Hindi)", or just "English" when both names match. */
+export function languageLabels(reader: string): Record<string, string> {
+  const names = new Intl.DisplayNames(reader, { type: "language" });
+  const label = ({ code, native }: Language) => {
+    const name = names.of(code.split("-")[0]) ?? native;
+    return native.toLowerCase().includes(name.toLowerCase()) || native.includes("(") ? native : `${native} (${name})`;
+  };
+  return Object.fromEntries([...GUIDE_LANGUAGES, ...SPEECH_LANGUAGES].map((l) => [l.code, label(l)]));
+}
 
 /** `lang` and `dir` for text written in this language (safe defaults for old guides without one). */
 export function langProps(code: unknown): { lang: string; dir: "ltr" | "rtl" | "auto" } {

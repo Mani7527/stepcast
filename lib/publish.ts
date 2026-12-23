@@ -1,6 +1,7 @@
 // Turns an untrusted request body into a guide that is safe to store. Shared by publishing and updating.
 
 import { guideLanguage } from "./languages";
+import { fail } from "./respond";
 import type { Guide } from "./types";
 import { cleanHighlight, cleanImage, text } from "./validate";
 
@@ -10,14 +11,14 @@ const MAX_BODY_CHARS = 4_200_000;
 export async function readGuide(req: Request): Promise<Guide | Response> {
   const raw = await req.text();
   if (raw.length > MAX_BODY_CHARS) {
-    return Response.json({ error: "This guide is too large to publish. Remove some screenshots and try again." }, { status: 413 });
+    return fail("tooLarge", 413);
   }
   let g: Partial<Guide> | null = null;
   try {
     g = JSON.parse(raw);
   } catch {}
   if (!g || typeof g.title !== "string" || !Array.isArray(g.steps) || g.steps.length === 0) {
-    return Response.json({ error: "Guide is empty" }, { status: 400 });
+    return fail("emptyGuide", 400);
   }
 
   const lang = guideLanguage(g.lang)?.code;

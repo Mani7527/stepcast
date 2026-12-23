@@ -1,20 +1,19 @@
 import { connection } from "next/server";
 import { currentUser } from "@/lib/auth";
 import { rateLimit } from "@/lib/ratelimit";
+import { fail, failWith } from "@/lib/respond";
 import { claimGuide, listGuides } from "@/lib/store";
-
-const signedOut = () => Response.json({ error: "Sign in to use your library." }, { status: 401 });
 
 /** The signed-in person's guides. */
 export async function GET(req: Request) {
   await connection();
   const user = currentUser(req);
-  if (!user) return signedOut();
+  if (!user) return fail("signInFirst", 401);
   try {
     return Response.json({ guides: await listGuides(user.id) }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (e) {
     console.error(e);
-    return Response.json({ error: (e as Error).message }, { status: 500 });
+    return failWith(e, 500);
   }
 }
 
@@ -23,7 +22,7 @@ export async function POST(req: Request) {
   const limited = rateLimit(req, "claim", 10, 60_000);
   if (limited) return limited;
   const user = currentUser(req);
-  if (!user) return signedOut();
+  if (!user) return fail("signInFirst", 401);
   const body = await req.json().catch(() => null);
   const items = (Array.isArray(body?.guides) ? body.guides : []).slice(0, 50) as { id?: unknown; token?: unknown }[];
   try {
@@ -34,6 +33,6 @@ export async function POST(req: Request) {
     return Response.json({ claimed });
   } catch (e) {
     console.error(e);
-    return Response.json({ error: (e as Error).message }, { status: 500 });
+    return failWith(e, 500);
   }
 }

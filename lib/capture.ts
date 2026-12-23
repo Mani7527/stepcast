@@ -2,6 +2,7 @@
 // Browser-side capture helpers: turn a live screen stream or an uploaded video
 // into a small set of "key" screenshots (only when the screen visibly changes).
 
+import { AppError } from "./errors";
 import type { Frame } from "./types";
 
 /** Frames are compared as grey thumbnails ("signatures") of this size. */
@@ -523,7 +524,7 @@ export async function sampleVideoFile(file: File, onProgress: (p: number) => voi
   try {
     await new Promise<void>((res, rej) => {
       video.onloadeddata = () => res();
-      video.onerror = () => rej(new Error("This video format can't be read by your browser."));
+      video.onerror = () => rej(new AppError("videoFormat"));
     });
     // Some recorders (e.g. MediaRecorder webm) report Infinity until we seek to the end.
     if (!isFinite(video.duration)) {

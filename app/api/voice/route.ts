@@ -1,6 +1,8 @@
+import { AppError } from "@/lib/errors";
 import { sharedRateLimit } from "@/lib/ratelimit";
+import { fail, failWith } from "@/lib/respond";
 import { text } from "@/lib/validate";
-import { speak, VoiceError, VOICES } from "@/lib/voice";
+import { speak, VOICES } from "@/lib/voice";
 
 export const maxDuration = 60;
 
@@ -11,11 +13,11 @@ export async function POST(req: Request) {
   if (limited) return limited;
   const body = await req.json().catch(() => null);
   const input = text(body?.text, 1200);
-  if (!input) return Response.json({ error: "Nothing to read." }, { status: 400 });
+  if (!input) return fail("nothingToRead", 400);
   try {
     const wav = await speak(input, VOICES.find((v) => v === body.voice) ?? "Kore", deadline);
     return new Response(new Uint8Array(wav), { headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" } });
   } catch (e) {
-    return Response.json({ error: (e as Error).message }, { status: e instanceof VoiceError ? e.status : 502 });
+    return failWith(e, (e instanceof AppError && e.status) || 502);
   }
 }

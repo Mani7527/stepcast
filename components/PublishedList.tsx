@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { send } from "@/lib/api";
 import {
   forgetPublished,
   parsePublished,
@@ -8,9 +9,13 @@ import {
   publishedSnapshot,
   subscribePublished,
 } from "@/lib/history";
+import { localPath } from "@/lib/i18n/config";
+import { date, fill } from "@/lib/i18n/format";
+import { useI18n } from "./I18n";
 
 /** "Your published guides": links this browser has published, newest first. */
 export default function PublishedList() {
+  const { lang, t, explain } = useI18n();
   const raw = useSyncExternalStore(subscribePublished, publishedSnapshot, () => null);
   const list = useMemo(() => parsePublished(raw), [raw]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -20,26 +25,18 @@ export default function PublishedList() {
   const heading = useRef<HTMLHeadingElement>(null);
   if (list.length === 0 && !msg) return null;
 
-  const name = (e: PublishedEntry) => `"${e.title || "Untitled guide"}"`;
+  const named = (e: PublishedEntry) => ({ title: e.title || t.common.untitled });
 
   async function remove(e: PublishedEntry) {
-    if (!confirm(`Delete ${name(e)}? The public link will stop working for everyone.`)) return;
+    if (!confirm(fill(t.common.confirmDelete, named(e)))) return;
     setBusy(e.id);
     say(null);
     try {
-      const res = await fetch(`/api/guides/${e.id}`, {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: e.deleteToken }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || `Delete failed (${res.status})`);
+      await send("DELETE", `/api/guides/${e.id}`, { token: e.deleteToken });
       forgetPublished(e.id);
-      say(
-        `Deleted ${name(e)}. Its link no longer works. Copies of its screenshots can stay cached for up to 5 minutes, and in the browsers of people who already opened it.`,
-      );
+      say(fill(t.published.deleted, named(e)));
     } catch (err) {
-      say((err as Error).message);
+      say(explain(err));
     } finally {
       setBusy(null);
       // The clicked row may be gone: keep keyboard focus somewhere sensible.
@@ -48,23 +45,17 @@ export default function PublishedList() {
   }
 
   function hide(e: PublishedEntry) {
-    if (
-      e.deleteToken &&
-      !confirm(
-        `Remove ${name(e)} from this list? This doesn't take its link down, and this browser forgets its delete key, so you won't be able to change or delete it later.`,
-      )
-    )
-      return;
+    if (e.deleteToken && !confirm(fill(t.published.confirmRemove, named(e)))) return;
     forgetPublished(e.id);
     // The message also keeps this section (and the heading that gets focus) on screen when the list is now empty.
-    say(`Removed ${name(e)} from this list. This doesn't take its link down.`);
+    say(fill(t.published.removed, named(e)));
     heading.current?.focus();
   }
 
   return (
     <section>
       <h2 ref={heading} tabIndex={-1} className="text-xl font-bold outline-none">
-        Published from this browser
+        {t.published.title}
       </h2>
       <p role="status" className="mt-2 text-sm text-ink empty:mt-0">
         {msg && <span key={msg.n}>{msg.text}</span>}
@@ -74,31 +65,35 @@ export default function PublishedList() {
           {list.map((e) => (
             <li key={e.id} className="flex items-center gap-3 px-4 py-3 text-sm">
               <a href={e.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate font-medium hover:underline">
-                {e.title || "Untitled guide"}
+                <bdi>{named(e).title}</bdi>
               </a>
               <time className="shrink-0 text-faint" dateTime={e.at}>
-                {new Date(e.at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
+                {date(lang, e.at, "short")}
               </time>
               {e.deleteToken && (
-                <a href={`/studio?edit=${e.id}`} aria-label={`Edit ${name(e)}`} className="shrink-0 rounded px-2 py-0.5 font-bold text-brand hover:bg-sunken">
-                  Edit
+                <a
+                  href={localPath(lang, `/studio?edit=${e.id}`)}
+                  aria-label={fill(t.common.editNamed, named(e))}
+                  className="shrink-0 rounded px-2 py-0.5 font-bold text-brand hover:bg-sunken"
+                >
+                  {t.common.edit}
                 </a>
               )}
               {e.deleteToken && (
                 <button
-                  aria-label={`Delete ${name(e)}`}
+                  aria-label={fill(t.common.deleteNamed, named(e))}
                   onClick={() => remove(e)}
                   disabled={busy !== null}
                   className="shrink-0 rounded px-2 py-0.5 font-bold text-mark hover:bg-mark-soft disabled:opacity-50"
                 >
-                  {busy === e.id ? "Deleting…" : "Delete"}
+                  {busy === e.id ? t.published.deleting : t.common.delete}
                 </button>
               )}
               <button
                 onClick={() => hide(e)}
                 disabled={busy !== null}
-                title="Remove from this list (doesn't take the link down)"
-                aria-label={`Remove ${name(e)} from this list`}
+                title={t.published.remove}
+                aria-label={fill(t.published.removeNamed, named(e))}
                 className="shrink-0 rounded px-1.5 text-faint hover:bg-sunken hover:text-ink disabled:opacity-50"
               >
                 ✕
@@ -107,10 +102,7 @@ export default function PublishedList() {
           ))}
         </ul>
       )}
-      <p className="mt-2 text-sm text-faint">
-        Saved in this browser only, including the keys that let you edit or delete each link, so clearing this site&apos;s
-        data means you lose that control. &ldquo;Delete&rdquo; takes a link down; ✕ only removes it from this list.
-      </p>
+      <p className="mt-2 text-sm text-faint">{t.published.note}</p>
     </section>
   );
 }

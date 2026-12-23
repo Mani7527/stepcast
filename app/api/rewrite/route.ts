@@ -1,6 +1,7 @@
 import { hasGeminiKey, rewriteGuide } from "@/lib/gemini";
 import { guideLanguage } from "@/lib/languages";
 import { sharedRateLimit } from "@/lib/ratelimit";
+import { fail, failWith } from "@/lib/respond";
 import type { RewriteMode } from "@/lib/types";
 import { text } from "@/lib/validate";
 
@@ -15,14 +16,14 @@ export async function POST(req: Request) {
 
   const body = await req.json().catch(() => null);
   if (!body || !MODES.includes(body.mode) || !Array.isArray(body.steps) || body.steps.length === 0) {
-    return Response.json({ error: "Bad request" }, { status: 400 });
+    return fail("badRequest", 400);
   }
   const target = guideLanguage(body.language);
   if (body.mode === "translate" && !target) {
-    return Response.json({ error: "Choose a language to translate to." }, { status: 400 });
+    return fail("chooseLanguage", 400);
   }
   if (!hasGeminiKey()) {
-    return Response.json({ error: "AI rewrite needs GEMINI_API_KEY to be set." }, { status: 400 });
+    return fail("noAiKey", 400);
   }
   // Only plain, capped strings reach the prompt.
   const steps = (body.steps as unknown[]).slice(0, 60).map((raw) => {
@@ -39,6 +40,6 @@ export async function POST(req: Request) {
     return Response.json(out);
   } catch (e) {
     console.error(e);
-    return Response.json({ error: (e as Error).message }, { status: 502 });
+    return failWith(e, 502);
   }
 }

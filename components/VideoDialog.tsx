@@ -2,21 +2,25 @@
 
 import { useRef, useState } from "react";
 import { slugify } from "@/lib/format";
+import { fill, percent } from "@/lib/i18n/format";
 import type { Guide } from "@/lib/types";
-import { canMakeVideo, makeVideo } from "@/lib/video";
+import { canMakeVideo, makeVideo, type VideoStage } from "@/lib/video";
+import { useI18n } from "./I18n";
 
+/** The AI's names for its voices, and ours for their descriptions. */
 const VOICES = [
-  { id: "Kore", label: "Kore (clear, firm)" },
-  { id: "Aoede", label: "Aoede (light, relaxed)" },
-  { id: "Puck", label: "Puck (upbeat)" },
-  { id: "Charon", label: "Charon (deep, informative)" },
-  { id: "", label: "No voice, captions only" },
-];
+  ["Kore", "kore"],
+  ["Aoede", "aoede"],
+  ["Puck", "puck"],
+  ["Charon", "charon"],
+  ["", "silent"],
+] as const;
 
 /** Export as a narrated MP4. Mount it to open it. */
 export default function VideoDialog({ guide, onClose }: { guide: Guide; onClose: () => void }) {
+  const { lang, t, explain } = useI18n();
   const [voice, setVoice] = useState("Kore");
-  const [progress, setProgress] = useState<{ label: string; fraction: number } | null>(null);
+  const [progress, setProgress] = useState<{ stage: VideoStage; fraction: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [url, setUrl] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -24,17 +28,17 @@ export default function VideoDialog({ guide, onClose }: { guide: Guide; onClose:
   async function start() {
     setError(null);
     abort.current = new AbortController();
-    setProgress({ label: "Starting", fraction: 0 });
+    setProgress({ stage: "starting", fraction: 0 });
     try {
       const blob = await makeVideo({
         guide,
         voice: voice || null,
         signal: abort.current.signal,
-        onProgress: (label, fraction) => setProgress({ label, fraction }),
+        onProgress: (stage, fraction) => setProgress({ stage, fraction }),
       });
       setUrl(URL.createObjectURL(blob));
     } catch (e) {
-      if ((e as Error).name !== "AbortError") setError((e as Error).message);
+      if ((e as Error).name !== "AbortError") setError(explain(e));
     } finally {
       setProgress(null);
     }
@@ -54,32 +58,29 @@ export default function VideoDialog({ guide, onClose }: { guide: Guide; onClose:
       className="m-auto w-[calc(100vw-2rem)] max-w-xl rounded-xl border border-line bg-surface p-6 text-ink backdrop:bg-[#06201bcc]"
     >
       <h2 id="video-title" className="text-xl font-bold">
-        Export as video
+        {t.video.title}
       </h2>
       {url ? (
         <>
           <video src={url} controls className="mt-4 w-full rounded-lg border border-line" />
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             <button className="btn" onClick={(e) => e.currentTarget.closest("dialog")?.close()}>
-              Close
+              {t.common.close}
             </button>
             <a className="btn-primary" href={url} download={`${slugify(guide.title)}.mp4`}>
-              Download video
+              {t.video.download}
             </a>
           </div>
         </>
       ) : (
         <>
-          <p className="mt-2 text-muted">
-            Each step becomes a scene that zooms in on what to click, with captions. The video is made on your computer;
-            for the voice, the step text is sent to Google Gemini.
-          </p>
+          <p className="mt-2 text-muted">{t.video.intro}</p>
           <label className="mt-5 block">
-            <span className="text-sm font-bold">Voice</span>
+            <span className="text-sm font-bold">{t.video.voice}</span>
             <select className="field mt-1" value={voice} disabled={!!progress} onChange={(e) => setVoice(e.target.value)}>
-              {VOICES.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.label}
+              {VOICES.map(([id, key]) => (
+                <option key={id} value={id}>
+                  {t.video[key]}
                 </option>
               ))}
             </select>
@@ -87,25 +88,21 @@ export default function VideoDialog({ guide, onClose }: { guide: Guide; onClose:
           <div role="status" className="mt-4 min-h-10 text-sm">
             {progress && (
               <>
-                <p>
-                  {progress.label}: {Math.round(progress.fraction * 100)}%
-                </p>
+                <p>{fill(t.video.progress, { doing: t.video[progress.stage], percent: percent(lang, progress.fraction) })}</p>
                 <div className="mt-2 h-2 overflow-hidden rounded bg-sunken">
                   <div className="h-full bg-brand" style={{ width: `${progress.fraction * 100}%` }} />
                 </div>
               </>
             )}
             {error && <p className="text-mark">{error}</p>}
-            {!canMakeVideo() && (
-              <p className="text-mark">This browser can&apos;t make video files. Use a recent desktop Chrome, Edge or Safari.</p>
-            )}
+            {!canMakeVideo() && <p className="text-mark">{t.errors.cantMakeVideo}</p>}
           </div>
           <div className="mt-3 flex justify-end gap-2">
             <button className="btn" onClick={(e) => (progress ? abort.current?.abort() : e.currentTarget.closest("dialog")?.close())}>
-              Cancel
+              {t.common.cancel}
             </button>
             <button className="btn-primary" disabled={!!progress || !canMakeVideo()} onClick={start}>
-              Make video
+              {t.video.make}
             </button>
           </div>
         </>

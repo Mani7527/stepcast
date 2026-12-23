@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { promises as fs } from "fs";
 import { cacheTag, revalidateTag } from "next/cache";
 import path from "path";
+import { AppError } from "./errors";
 import type { Guide, GuideListItem } from "./types";
 
 const LOCAL_DIR = path.join(process.cwd(), ".data", "guides");
@@ -76,32 +77,37 @@ function checkedConfig() {
   const sb = supabaseConfig();
   if (sb) {
     const problem = keyProblem(sb.key);
-    if (problem) throw new Error(problem);
+    if (problem) throw setup(problem);
   }
   return sb;
 }
 
 const SETUP_HINT = "Run the latest supabase.sql in the Supabase SQL Editor (it is safe to run again).";
 
+/** Something only the site's owner can fix. Visitors are told that much; how to fix it goes to the log and the API's answer. */
+const setup = (detail: string) => new AppError("storageSetup", { detail });
+
 /** Turn common Supabase misconfigurations into messages that say how to fix them. */
-async function supabaseError(res: Response): Promise<Error> {
+async function supabaseError(res: Response): Promise<AppError> {
   const body = await res.text();
   if (body.includes('"42501"')) {
-    return new Error(
+    return setup(
       `Supabase: permission denied on table 'guides'. ${SETUP_HINT} Also check that SUPABASE_SECRET_KEY is the secret key, not the publishable one.`,
     );
   }
   if (body.includes("PGRST205") || body.includes('"42P01"')) {
-    return new Error(`Supabase: table 'guides' not found. ${SETUP_HINT}`);
+    return setup(`Supabase: table 'guides' not found. ${SETUP_HINT}`);
   }
   if (body.includes("StepCast storage is full")) {
-    return new Error("Storage is full, so new guides can't be published right now. (Site owner: delete old guides in Supabase, then run 'vacuum full public.guides;' in the SQL Editor to free the space.)");
+    return new AppError("storageFull", {
+      detail: "Storage is full. Delete old guides in Supabase, then run 'vacuum full public.guides;' in the SQL Editor to free the space.",
+    });
   }
   if (res.status === 401) {
-    return new Error("Supabase rejected the key. Check SUPABASE_SECRET_KEY (use the secret / service_role key, not the publishable / anon key).");
+    return setup("Supabase rejected the key. Check SUPABASE_SECRET_KEY (use the secret / service_role key, not the publishable / anon key).");
   }
-  if (missingColumn(body)) return new Error(`This database needs an update. ${SETUP_HINT}`);
-  return new Error(`Supabase ${res.status}: ${body.slice(0, 300)}`);
+  if (missingColumn(body)) return setup(`This database needs an update. ${SETUP_HINT}`);
+  return new AppError("server", { n: res.status, detail: `Supabase ${res.status}: ${body.slice(0, 300)}` });
 }
 
 /** The delete_hash column comes from a later version of supabase.sql; older setups may lack it. */
@@ -138,7 +144,7 @@ export async function saveGuide(guide: Guide, owner: string | null = null): Prom
     }
     return { id, deleteToken };
   }
-  if (storageMode() === "none") throw new Error("Publishing needs SUPABASE_URL and SUPABASE_SECRET_KEY.");
+  if (storageMode() === "none") throw setup("Publishing needs SUPABASE_URL and SUPABASE_SECRET_KEY.");
   await fs.mkdir(LOCAL_DIR, { recursive: true });
   await fs.writeFile(path.join(LOCAL_DIR, `${id}.json`), JSON.stringify(guide));
   await fs.writeFile(path.join(LOCAL_DIR, `${id}.key`), hashToken(deleteToken));
@@ -207,7 +213,7 @@ async function patchRows(sb: { url: string; key: string }, filter: string, row: 
   });
   if (!res.ok) {
     const body = await res.clone().text();
-    if (body.includes('"42501"') || missingColumn(body)) throw new Error(`Updating isn't enabled on this database yet. ${SETUP_HINT}`);
+    if (body.includes('"42501"') || missingColumn(body)) throw setup(`Updating isn't enabled on this database yet. ${SETUP_HINT}`);
     throw await supabaseError(res);
   }
   return ((await res.json()) as unknown[]).length;
@@ -256,7 +262,7 @@ export async function listGuides(owner: string): Promise<GuideListItem[]> {
       { headers: sbHeaders(sb.key), cache: "no-store" },
     );
     if (!res.ok) {
-      if (missingColumn(await res.clone().text())) throw new Error(`Accounts aren't enabled on this database yet. ${SETUP_HINT}`);
+      if (missingColumn(await res.clone().text())) throw setup(`Accounts aren't enabled on this database yet. ${SETUP_HINT}`);
       throw await supabaseError(res);
     }
     return res.json();
@@ -332,7 +338,7 @@ export async function deleteGuide(id: string, access: Access): Promise<boolean> 
     if (!res.ok) {
       const body = await res.clone().text();
       if (body.includes('"42501"') || missingColumn(body)) {
-        throw new Error(`Deleting isn't enabled on this database yet. ${SETUP_HINT}`);
+        throw setup(`Deleting isn't enabled on this database yet. ${SETUP_HINT}`);
       }
       throw await supabaseError(res);
     }

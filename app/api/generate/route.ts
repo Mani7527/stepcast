@@ -1,6 +1,9 @@
 import { demoGuide, GeminiError, generateGuide, hasGeminiKey } from "@/lib/gemini";
+import { dictionary } from "@/lib/i18n";
+import { isLocale, toLocale } from "@/lib/i18n/config";
 import { guideLanguage } from "@/lib/languages";
 import { sharedRateLimit } from "@/lib/ratelimit";
+import { fail, failWith } from "@/lib/respond";
 import { text } from "@/lib/validate";
 
 export const maxDuration = 60;
@@ -20,7 +23,7 @@ export async function POST(req: Request) {
 
   const body = await req.json().catch(() => null);
   if (!body || !Array.isArray(body.frames)) {
-    return Response.json({ error: "Invalid request" }, { status: 400 });
+    return fail("badRequest", 400);
   }
   const frames = (body.frames as unknown[])
     .slice(0, MAX_FRAMES)
@@ -36,7 +39,7 @@ export async function POST(req: Request) {
     .filter((f) => f.ok)
     .map(({ t, dataUrl }) => ({ t, dataUrl }));
   if (frames.length === 0) {
-    return Response.json({ error: "No screenshots were captured." }, { status: 400 });
+    return fail("noScreenshots", 400);
   }
 
   const a = body.audio as { mime?: unknown; data?: unknown } | null | undefined;
@@ -45,15 +48,19 @@ export async function POST(req: Request) {
       ? { mime: a.mime, data: a.data }
       : null;
 
+  const language = guideLanguage(body.language);
   if (!hasGeminiKey()) {
-    return Response.json({ guide: demoGuide(frames.length), demo: true });
+    // In the language asked for, where we have the words.
+    const { pages } = await dictionary(toLocale(language?.code ?? "") ?? "en");
+    return Response.json({ guide: demoGuide(frames.length, pages.demo), demo: true });
   }
   const input = {
     frames,
     audio,
     transcript: text(body.transcript, 20000),
     hint: text(body.hint, 300),
-    language: guideLanguage(body.language)?.name,
+    language: language?.name,
+    siteLanguage: isLocale(body.site) ? new Intl.DisplayNames("en", { type: "language" }).of(body.site) : undefined,
   };
   try {
     try {
@@ -67,6 +74,6 @@ export async function POST(req: Request) {
     }
   } catch (e) {
     console.error(e);
-    return Response.json({ error: (e as Error).message }, { status: 502 });
+    return failWith(e, 502);
   }
 }

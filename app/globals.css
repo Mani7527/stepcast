@@ -63,6 +63,34 @@
   }
 }
 
+@theme {
+  --leading-hero: 1.02;
+}
+
+/*
+ * Scripts whose letters join, or carry marks above and below, can't be squeezed: no negative letter spacing, and more
+ * room between lines. This follows the language of the text, so it also holds for a Hindi guide on an English page.
+ */
+:lang(ar),
+:lang(ur),
+:lang(hi),
+:lang(mr),
+:lang(bn),
+:lang(gu),
+:lang(ta),
+:lang(te) {
+  --tracking-tight: 0em;
+  --leading-tight: 1.45;
+  --leading-hero: 1.35;
+}
+:lang(ja),
+:lang(zh),
+:lang(ko),
+:lang(th) {
+  --tracking-tight: 0em;
+  --leading-hero: 1.25;
+}
+
 @theme inline {
   --font-sans: var(--font-atkinson), "Noto Sans", system-ui, sans-serif;
   --color-canvas: var(--canvas);

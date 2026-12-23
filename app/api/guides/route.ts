@@ -1,6 +1,7 @@
 import { currentUser } from "@/lib/auth";
 import { readGuide } from "@/lib/publish";
 import { sharedRateLimit } from "@/lib/ratelimit";
+import { failWith } from "@/lib/respond";
 import { saveGuide } from "@/lib/store";
 
 export async function POST(req: Request) {
@@ -16,6 +17,6 @@ export async function POST(req: Request) {
     return Response.json({ id, deleteToken });
   } catch (e) {
     console.error(e);
-    return Response.json({ error: (e as Error).message }, { status: 500 });
+    return failWith(e, 500);
   }
 }

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { demoGuide, GeminiError, generateGuide, splitDataUrl } from "@/lib/gemini";
+import { en } from "@/lib/i18n/en";
 
 const frames = [
   { t: 0.2, dataUrl: "data:image/jpeg;base64,AAAA" },
@@ -89,7 +90,7 @@ describe("generateGuide", () => {
     const err = await generateGuide({ frames }).catch((e) => e);
     expect(err).toBeInstanceOf(GeminiError);
     expect(err.status).toBe(503);
-    expect(err.message).toMatch(/busy/);
+    expect(err.code).toBe("aiBusy");
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
@@ -113,7 +114,7 @@ describe("generateGuide", () => {
   it("doesn't start a round it has no time for", async () => {
     fetchMock.mockImplementation(async () => new Response("overloaded", { status: 503 }));
     const err = await generateGuide({ frames }, Date.now() + 9000).catch((e) => e);
-    expect(err.message).toMatch(/busy/);
+    expect(err.code).toBe("aiBusy");
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
@@ -130,7 +131,7 @@ describe("helpers", () => {
     expect(() => splitDataUrl("https://x")).toThrow();
   });
   it("demo guide points at real frames", () => {
-    const g = demoGuide(10);
+    const g = demoGuide(10, en.pages.demo);
     expect(g.steps.length).toBe(4);
     expect(g.steps.every((s) => s.frameIndex >= 0 && s.frameIndex < 10)).toBe(true);
   });

@@ -8,9 +8,10 @@ import Link from "@/components/Link";
 import Studio from "@/components/Studio";
 import { draftKey, editKey, listDrafts, loadDraft, newWriter, removeDraft, saveDraft } from "@/lib/drafts";
 import { findPublished, forgetPublished, rememberPublished } from "@/lib/history";
-import { count } from "@/lib/i18n/format";
-import type { Editing, Flag, Guide } from "@/lib/types";
-import { answer, button, type Call, calls, close, fields, ID, KEY, later, pause, press, says, server, show, type, ui, until } from "./page";
+import { type Locale, LOCALES } from "@/lib/i18n/config";
+import { count, fill } from "@/lib/i18n/format";
+import type { Editing, Flag, Frame, Guide } from "@/lib/types";
+import { answer, arrive, button, type Call, calls, close, fields, ID, KEY, later, pause, press, says, server, show, type, ui, until } from "./page";
 
 vi.mock("next/link", () => ({
   default: ({ href, onNavigate, children }: { href: string; onNavigate?: () => void; children: React.ReactNode }) => (
@@ -20,16 +21,16 @@ vi.mock("next/link", () => ({
   ),
 }));
 /** Covering a screenshot, and looking through a video, need a browser that can draw. */
-const drawing = vi.hoisted(() => ({ ready: Promise.resolve() as Promise<void> }));
+const drawing = vi.hoisted(() => ({ ready: Promise.resolve() as Promise<void>, frames: [] as Frame[], tick: () => {} }));
 vi.mock("@/lib/redact", async (real) => ({
   ...(await real<object>()),
   redactImage: async (url: string, areas: { x: number }[]) => (await drawing.ready, `${url}-${areas.map((a) => Math.round(a.x))}`),
 }));
 vi.mock("@/lib/capture", async (real) => ({
   ...(await real<object>()),
-  sampleVideoFile: async () => [{ t: 0, dataUrl: "data:shot" }],
-  shrink: async (url: string) => url,
-  startTicker: () => () => {},
+  sampleVideoFile: async () => drawing.frames,
+  shrink: async (url: string, width: number) => (url.length > 1000 ? `data:${width}` : url),
+  startTicker: (_ms: number, tick: () => void) => ((drawing.tick = tick), () => {}),
   FrameSampler: class {
     frames = [{ t: 0, dataUrl: "data:shot" }];
     sample = () => true;
@@ -57,15 +58,15 @@ const App = ({ shown = true }: { shown?: boolean }) => (
     </Activity>
   </>
 );
-const visit = (address: string) => {
+const visit = (address: string, lang: Locale = "en") => {
   history.replaceState(null, "", address);
-  return show(<App />);
+  return show(<App />, lang);
 };
-const save = (g: Guide, editing: Editing | null = null, flags: Flag[] = []) =>
-  saveDraft(draftKey(g, editing), { guide: g, frames: [], flags, editing, sending: null }, newWriter(null));
+const save = (g: Guide, editing: Editing | null = null, flags: Flag[] = [], more: { sending?: string; frames?: Frame[] } = {}) =>
+  saveDraft(draftKey(g, editing), { guide: g, frames: [], flags, editing, sending: null, ...more }, newWriter(null));
 /** Opens a guide the way people get back to one: as a draft, on the start page. */
-async function open(g: Guide, editing: Editing | null = null, flags: Flag[] = []) {
-  await save(g, editing, flags);
+async function open(...draft: Parameters<typeof save>) {
+  await save(...draft);
   const render = visit("/studio");
   await press(ui.studio.resume);
   await until(() => fields().length > 0);
@@ -95,6 +96,7 @@ beforeEach(async () => {
   questions = [];
   agree = true;
   drawing.ready = Promise.resolve();
+  drawing.frames = [{ t: 0, dataUrl: "data:shot" }];
   breakStorage(null);
   localStorage.clear();
   forgetPublished(ID);
@@ -223,6 +225,7 @@ describe("publishing", () => {
       expect(findPublished(ID)?.title).toBe("T");
       close();
       calls.length = 0;
+      forgetPublished(ID);
     }
   });
 
@@ -246,6 +249,122 @@ describe("publishing", () => {
     await press(t.publish);
     expect(questions).toEqual([count("en", t.confirmFlags, 1)]);
     expect(calls).toEqual([]);
+    // They are public then, with the author's word for it: no need to point at them any more.
+    agree = true;
+    server(() => answer(stored));
+    await press(t.publish);
+    await until(() => button(t.update));
+    expect(button(t.hideAll)).toBeUndefined();
+  });
+});
+
+describe("the same guide in two tabs", () => {
+  const own = draftKey(guide("T"), null);
+  const back = () => window.dispatchEvent(new Event("focus"));
+  const places = async () => (await listDrafts()).map((d) => d.key);
+  const other = { id: "xyz789abc0", base: null };
+
+  it("becomes a change to the link that the other tab made, and asks before it replaces what is public", async () => {
+    await open(guide("T"));
+    await removeDraft(own, newWriter((await listDrafts())[0].savedAt));
+    rememberPublished({ ...published, from: own });
+    back();
+    await until(() => button(t.update));
+    await pause();
+    expect(await places()).toEqual([]); // the link has all of it
+    type(fields()[0], "Mine");
+    await until(async () => (await places())[0] === editKey(ID));
+    server(() => answer({ code: "changedElsewhere", version: "2" }, 409));
+    await press(t.update);
+    await says(ui.errors.changedElsewhere);
+    expect(calls).toMatchObject([{ method: "PUT", path: `/api/guides/${ID}`, key: KEY, version: "unknown" }]);
+  });
+
+  it("brings along the draft that was left behind", async () => {
+    await open(guide("T"));
+    type(fields()[0], "Mine");
+    await until(async () => (await drafts())[0] === "Mine");
+    rememberPublished({ ...published, from: own });
+    back();
+    await until(async () => (await places()).join() === editKey(ID));
+    expect(await drafts()).toEqual(["Mine"]);
+    close();
+    // The same when it is opened from the list.
+    await removeDraft(editKey(ID), newWriter((await listDrafts())[0].savedAt));
+    await open(guide("T"));
+    await until(() => button(t.update));
+    await until(async () => (await places()).join() === editKey(ID));
+  });
+
+  it("waits with that while something is on its way", async () => {
+    await open(guide("T"));
+    const wait = later();
+    server(() => wait.reply);
+    await press(t.simplify);
+    await until(() => calls.length);
+    rememberPublished({ ...published, from: own });
+    back();
+    await pause();
+    expect(button(t.update)).toBeUndefined();
+    wait.give(answer({}, 500));
+    await until(() => button(t.update));
+  });
+
+  it("never takes back a link that the other tab got the answer for", async () => {
+    server(({ method }) => answer(method === "PUT" ? { id: other.id, updatedAt: null } : { ok: true }));
+    const unanswered = { sending: KEY };
+    await open(guide("T"), null, [], unanswered);
+    rememberPublished(published);
+    await press(t.startOver);
+    await until(() => !title());
+    await save(guide("T"), null, [], unanswered);
+    await press(ui.studio.discard);
+    await until(async () => (await drafts()).length === 0);
+    close();
+    forgetPublished(ID);
+    // It was "Publish as new link" there, and it is "Update link" here.
+    await open(guide("T"), other, [], unanswered);
+    rememberPublished(published);
+    await press(t.update);
+    await until(() => sent("PUT", `/api/guides/${other.id}`).length);
+    expect(sent("DELETE", "/api/guides")).toEqual([]);
+  });
+
+  it("takes back a new link that went unanswered when the author goes on with the old one", async () => {
+    server(({ method }) => answer(method === "GET" ? guide("Public") : { id: other.id, ok: true, updatedAt: null }));
+    for (const choice of [t.update, t.usePublic]) {
+      await open(guide("T"), other, [], { sending: KEY });
+      await press(choice);
+      await until(async () => (await drafts()).length === 0);
+      expect(sent("DELETE", "/api/guides").map((c) => c.key)).toEqual([KEY]);
+      expect(calls.filter((c) => c.method !== "GET")[0].method).toBe("DELETE"); // first of all
+      close();
+      calls.length = 0;
+    }
+  });
+
+  it("keeps the key of a link that went unanswered in the other tab, when its draft is replaced", async () => {
+    await open(guide("T"));
+    const theirs = { guide: guide("Other tab"), frames: [], flags: [], editing: null, sending: KEY };
+    await saveDraft(own, theirs, newWriter((await listDrafts())[0].savedAt));
+    type(fields()[0], "This tab");
+    await says(ui.errors.changedElsewhere);
+    await press(t.replace);
+    await until(async () => (await drafts())[0] === "This tab");
+    expect((await listDrafts())[0].sending).toBe(KEY);
+  });
+
+  it("goes on with its own when the newer one is gone", async () => {
+    await open(guide("T"));
+    const me = newWriter((await listDrafts())[0].savedAt);
+    await saveDraft(own, { guide: guide("Other tab"), frames: [], flags: [], editing: null, sending: null }, me);
+    type(fields()[0], "This tab");
+    await says(ui.errors.changedElsewhere);
+    await removeDraft(own, me);
+    await press(t.useNewer);
+    await until(async () => (await drafts())[0] === "This tab");
+    await until(() => !document.body.textContent!.includes(ui.errors.changedElsewhere));
+    expect(title()).toBe("This tab");
   });
 });
 
@@ -346,6 +465,54 @@ describe("the AI and private details", () => {
     expect((await drafts()).sort()).toEqual(["First", "Other"]);
   });
 
+  it("hides them in the screenshots that no step uses, too", async () => {
+    const frames = ["data:shot", "data:unused"].map((dataUrl, t) => ({ t, dataUrl }));
+    await open(guide("T"), null, [email, { ...email, image: "data:unused" }], { frames });
+    await press(t.hideAll);
+    await says(t.hidden);
+    await until(async () => (await loadDraft(draftKey(guide("T"), null)))?.flags.length === 0);
+    const draft = (await loadDraft(draftKey(guide("T"), null)))!;
+    expect(draft.frames.map((f) => f.dataUrl)).toEqual(["data:shot-10", "data:unused-10"]);
+    expect(draft.guide.steps[0].image).toBe("data:shot-10");
+  });
+
+  it("says so when a screenshot can't be covered, and goes on pointing at the detail", async () => {
+    await open(guide("T"), null, [email]);
+    drawing.ready = Promise.reject(new Error("no canvas"));
+    await press(t.hideAll);
+    await says(t.hideFailed);
+    expect(button(t.hideAll)).toBeTruthy();
+    expect(document.body.textContent).not.toContain(t.hidden);
+  });
+
+  it("asks before any export while they can be seen, and still points at them after it", async () => {
+    await open(guide("T"), null, [email]);
+    const file = vi.fn(() => "blob:x");
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: file }));
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    window.print = vi.fn();
+    agree = false;
+    const exports = [t.exportVideo, "PDF", t.exportHtml, "Markdown"];
+    for (const name of exports) await press(name);
+    expect(questions).toEqual(exports.map(() => count("en", t.confirmFlags, 1)));
+    await pause();
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(button(t.preview)).toBeTruthy(); // the PDF starts with the preview
+    expect(file).not.toHaveBeenCalled();
+    agree = true;
+    await press("Markdown");
+    expect(file).toHaveBeenCalledTimes(1);
+    expect(button(t.hideAll)).toBeTruthy();
+    // Once the author has said that they are fine, nothing asks again, not even after Undo.
+    await press(t.keepAll);
+    await until(() => !button(t.hideAll));
+    await press("Markdown");
+    expect(questions).toHaveLength(5);
+    await press("PDF");
+    await until(() => vi.mocked(window.print).mock.calls.length);
+    expect(button(t.back)).toBeTruthy();
+  });
+
   it("points out again what Undo brings back into view", async () => {
     await open(guide("T"), null, [email]);
     await press(t.hideAll);
@@ -410,10 +577,61 @@ describe("drafts", () => {
     await press("New");
     await says(ui.studio.notKept);
     expect(title()).toBe("Mine");
+    expect(leave()).toBe("asks");
     breakStorage(null);
     await press("New");
     await says(ui.studio.continue);
     expect(await drafts()).toEqual(["Mine"]);
+  });
+
+  it("brings back what couldn't be saved after Next.js has let go of the page", async () => {
+    for (const [address, editing] of [["/studio", null], [`/studio?edit=${ID}`, { id: ID, base: null }]] as const) {
+      await open(guide("T"), editing);
+      breakStorage("QuotaExceededError");
+      type(fields()[0], "Mine");
+      await says(ui.studio.notKept);
+      close();
+      expect(leave()).toBe("asks");
+      visit(address);
+      await until(() => title() === "Mine");
+      await says(ui.studio.notKept);
+      breakStorage(null);
+      type(fields()[0], "Mine!");
+      await until(() => !document.body.textContent!.includes(ui.studio.notKept));
+      expect(await drafts()).toEqual(["Mine!"]);
+      expect(leave()).toBe("goes");
+      close();
+      // Not for ever.
+      visit("/studio");
+      await says(ui.studio.continue);
+      expect(title()).toBeUndefined();
+      close();
+      await removeDraft(draftKey(guide("T"), editing), newWriter((await listDrafts())[0].savedAt));
+    }
+  });
+
+  it("are saved at once when the page goes out of sight", async () => {
+    await open(guide("T"));
+    type(fields()[0], "Mine");
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.waitFor(async () => expect(await drafts()).toEqual(["Mine"]), { timeout: 300 }); // half of the pause after typing
+  });
+
+  it("can't be saved, but still be published", async () => {
+    await open(guide("T"));
+    breakStorage("QuotaExceededError");
+    type(fields()[0], "Mine");
+    await says(ui.studio.notKept);
+    const wait = later();
+    server(() => wait.reply);
+    await press(t.publish);
+    await until(() => calls.length);
+    expect(calls[0].body.title).toBe("Mine");
+    expect(leave()).toBe("asks");
+    wait.give(answer(stored));
+    await until(() => button(t.update));
+    await until(() => leave() === "goes");
   });
 
   it("never lets one tab write over what another one saved", async () => {
@@ -550,6 +768,40 @@ describe("a new recording", () => {
     expect(leave()).toBe("goes");
   });
 
+  it("has the AI's ring and its marks on the screenshots that they are about", async () => {
+    drawing.frames = ["data:a", "data:b"].map((dataUrl, t) => ({ t, dataUrl }));
+    const steps = [0, 1].map((frameIndex) => ({ title: "s", description: "", frameIndex, box_2d: frameIndex ? [400, 200, 600, 400] : null }));
+    const sensitive = [{ frameIndex: 1, box_2d: [100, 100, 200, 300], what: "email" }];
+    server(() => answer({ guide: { ...made.guide, steps, sensitive } }));
+    visit("/studio");
+    await upload();
+    await until(async () => (await drafts()).length > 0);
+    const draft = (await loadDraft((await listDrafts())[0].key))!;
+    expect(draft.guide.steps.map((s) => [s.image, s.highlight])).toEqual([["data:a", null], ["data:b", { x: 30, y: 50 }]]);
+    expect(draft.flags).toMatchObject([{ image: "data:b", what: "email" }]);
+    const { x, y, w, h } = draft.flags[0].area;
+    // All of the box, and a little more.
+    expect([x < 10, y < 10, x + w > 30, y + h > 20, w < 25, h < 15]).toEqual(Array(6).fill(true));
+  });
+
+  it("asks before it takes the place of one that the AI couldn't take", async () => {
+    visit("/studio");
+    server(() => answer({ code: "aiBusy" }, 503));
+    await upload();
+    await says(ui.errors.aiBusy);
+    agree = false;
+    await upload();
+    await pause();
+    expect(questions).toEqual([ui.studio.confirmReplace]);
+    expect(calls).toHaveLength(1);
+    await press(ui.studio.discardRecording);
+    await upload();
+    await until(() => calls.length === 2);
+    expect(questions).toHaveLength(1);
+    await says(ui.errors.aiBusy);
+    await press(ui.studio.discardRecording);
+  });
+
   it("isn't lost when the AI can't take it", async () => {
     visit("/studio");
     server(() => answer({ code: "aiBusy" }, 503));
@@ -576,7 +828,8 @@ describe("a new recording", () => {
     expect(document.body.textContent).not.toContain(ui.errors.screenBlocked);
   });
 
-  it("is finished, not thrown away, when the page is left", async () => {
+  /** A screen to share. Tells whether it has been given back. */
+  const shareScreen = () => {
     const track = { readyState: "live", stop: vi.fn(), addEventListener() {} };
     const stream = Object.assign(new MediaStream(), { getTracks: () => [track], getVideoTracks: () => [track] });
     vi.stubGlobal("navigator", {
@@ -584,6 +837,28 @@ describe("a new recording", () => {
       mediaDevices: { getDisplayMedia: async () => stream, getUserMedia: () => Promise.reject(new Error("no microphone")) },
     });
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    return track;
+  };
+
+  it("ends by itself after five minutes", async () => {
+    const track = shareScreen();
+    server(() => answer(made));
+    visit("/studio");
+    await press(ui.studio.start);
+    await until(() => button(ui.studio.stop));
+    const began = performance.now();
+    const clock = vi.spyOn(performance, "now").mockReturnValue(began + 299_000);
+    drawing.tick();
+    await says("4:5");
+    expect(track.stop).not.toHaveBeenCalled();
+    clock.mockReturnValue(began + 300_500);
+    drawing.tick();
+    await until(() => title() === "Fresh");
+    expect(track.stop).toHaveBeenCalled();
+  });
+
+  it("is finished, not thrown away, when the page is left", async () => {
+    const track = shareScreen();
     server(() => answer(made));
     const render = visit("/studio");
     await press(ui.studio.start);
@@ -596,6 +871,120 @@ describe("a new recording", () => {
     await until(() => title() === "Fresh");
     expect(await drafts()).toEqual(["Fresh"]);
   });
+});
+
+describe("the form for a new guide", () => {
+  const chosen = () => [...document.querySelectorAll("select")].map((s) => s.value);
+  const browser = (...languages: string[]) => vi.spyOn(navigator, "languages", "get").mockReturnValue(languages);
+
+  it("starts with the language of the site, and in English with the browser's", async () => {
+    browser("de-AT", "en-IN");
+    for (const lang of LOCALES) {
+      visit("/studio", lang);
+      const expected = lang === "en" ? "de" : lang.split("-")[0];
+      await until(() => chosen().map((code) => code.split("-")[0]).join() === [expected, expected].join());
+      close();
+    }
+    browser("en-IN", "de");
+    visit("/studio");
+    await until(() => chosen().join() === "en-IN,en-US");
+  });
+
+  it("remembers what was chosen", async () => {
+    browser("en-US");
+    visit("/studio");
+    await until(() => chosen().length === 2);
+    type(document.querySelectorAll("select")[1], "ja-JP");
+    await until(() => chosen()[1] === "ja-JP");
+    close();
+    visit("/studio", "hi");
+    await until(() => chosen().join() === "en-US,ja-JP");
+  });
+
+  it("takes over what was filled in before the page worked", async () => {
+    browser("en-US");
+    const wait = later();
+    server(() => wait.reply);
+    history.replaceState(null, "", "/studio");
+    arrive(<App />, (page) => {
+      page.querySelector<HTMLInputElement>("input.field")!.value = "Typed early";
+      page.querySelectorAll("select")[1].value = "hi-IN";
+      const input = page.querySelector<HTMLInputElement>("input[type=file]")!;
+      Object.defineProperty(input, "files", { configurable: true, value: [new File(["x"], "a.mp4")] });
+    });
+    await until(() => calls.length);
+    expect(calls[0].body).toMatchObject({ hint: "Typed early", language: "hi-IN" });
+    wait.give(answer({ code: "aiBusy" }, 503));
+    await says(ui.errors.aiBusy);
+    expect(document.querySelector<HTMLInputElement>("input.field")!.value).toBe("Typed early");
+    expect(chosen()).toEqual(["en-US", "hi-IN"]);
+    await press(ui.studio.discardRecording);
+  });
+});
+
+describe("the steps", () => {
+  const steps = ["One", "Two", "Three"].map((title) => ({ id: title, title, description: "", image: "data:shot", highlight: { x: 1, y: 2 } }));
+  const saved = async () => (await loadDraft(draftKey(guide("T"), null)))!.guide.steps;
+  const order = (...titles: string[]) => until(async () => (await saved()).map((s) => s.title).join() === titles.join());
+
+  it("can be moved, deleted and added, each at its own place", async () => {
+    await open(guide("T", { steps }));
+    await press(fill(t.deleteStep, { n: 2 }));
+    await order("One", "Three");
+    await press(fill(t.moveUpStep, { n: 2 }));
+    await order("Three", "One");
+    await press(t.addBelow);
+    await order("Three", t.newStep, "One");
+    await press(t.undo);
+    await press(t.undo);
+    await press(t.undo);
+    await order("One", "Two", "Three");
+  });
+
+  it("lose the ring together with the screenshot", async () => {
+    await open(guide("T", { steps }));
+    await press(t.removeScreenshot, 1);
+    await until(async () => (await saved())[1].image === null);
+    expect((await saved()).map((s) => s.highlight)).toEqual([{ x: 1, y: 2 }, null, { x: 1, y: 2 }]);
+  });
+
+  it("have no tip when there is only a space in it, and a tip can be typed with spaces", async () => {
+    await open(guide("T"));
+    type(fields()[4], " ");
+    type(fields()[3], "Text!");
+    await until(async () => (await saved())[0].description === "Text!");
+    expect((await saved())[0].tip).toBeUndefined();
+    type(fields()[4], "Two ");
+    await until(() => fields()[4].value === "Two ");
+  });
+});
+
+it("asks before 'Start over' throws something away, and says when it couldn't take back the link", async () => {
+  await open(guide("T"), null, [], { sending: KEY });
+  agree = false;
+  await press(t.startOver);
+  await pause();
+  expect(questions).toEqual([ui.studio.confirmDiscard]);
+  expect(title()).toBe("T");
+  agree = true;
+  await press(t.startOver); // the server fails
+  await says("500");
+  expect(await drafts()).toEqual(["T"]);
+  close();
+  await open(guide("T"), { id: ID, base: null });
+  agree = false;
+  await press(t.startOver);
+  expect(questions.at(-1)).toBe(ui.studio.confirmStop);
+});
+
+it("makes the screenshots of a big guide smaller before they are sent", async () => {
+  const big = `data:${"x".repeat(1_600_000)}`;
+  await open(guide("T", { steps: [{ id: "a", title: "s", description: "", image: big }] }));
+  server(() => answer(stored));
+  await press(t.publish);
+  await until(() => button(t.update));
+  expect(calls[0].body.steps[0].image).toBe("data:1024");
+  expect((await until(() => document.querySelector("img")))!.src).toBe(big);
 });
 
 describe("choosing another screenshot", () => {

@@ -14,7 +14,7 @@
 - **Records or takes a video.** The browser compares frames as you go and keeps only the moments the screen changed. The video is never uploaded.
 - **Writes the guide.** AI reads the screenshots with your narration, writes 3 to 12 steps with exact button names, and rings the element to click.
 - **Hides private details.** It points out emails, phone numbers and keys. Hide them all at once, or drag over anything else, and the pixels are replaced.
-- **Writes guides in 26 languages.** Narrate in one, write in another, translate a finished guide in one click.
+- **Writes guides in 26 languages.** Narrate in one, write in another, and translate a finished guide without recording it again.
 - **Its own screens come in 9:** English, Hindi, Spanish, Brazilian Portuguese, French, German, Indonesian, Arabic (mirrored, right to left) and Japanese. It follows the browser, and the menu at the top of every page remembers another choice.
 - **Edits like a real editor.** Undo and redo, drag to reorder, swap screenshots, move the ring, AI rewrites. Every unfinished guide is saved as you type.
 - **Stays up to date.** Edit a guide after publishing it, in any browser that has its private edit link; the address stays the same. Two people can't overwrite each other unawares.
@@ -87,6 +87,7 @@ A daily cron keeps a free Supabase project from pausing. `.env.example` lists ev
 - The app's eight translations were written with AI, and no native speaker has checked them yet. Corrections are welcome: each language is one file in `lib/i18n/`.
 - Hiding something by hand needs a mouse or a finger. What the AI points out can be hidden from the keyboard.
 - In ten minutes, one account or, without one, one network address can have 12 guides written, 30 texts rewritten and 80 pieces of voice-over made, and can publish or update 20 times. The free Gemini tier has daily limits of its own, the AI voice most of all.
+- A free Supabase database has room for a few hundred guides. New ones are refused at 350 MB, so that it never fills up and existing links keep working.
 - After a guide is deleted, cached screenshots can be served for up to 5 more minutes.
 
 ## Background

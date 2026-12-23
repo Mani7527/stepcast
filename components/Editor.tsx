@@ -239,6 +239,8 @@ export default function Editor(props: Props) {
     change({ flags: latest.current.flags.filter((f) => !flags.includes(f)) });
     holdFocus();
   };
+  /** Asked before the guide leaves this page in any way. */
+  const mayBeSeen = () => flags.length === 0 || confirm(count(site.lang, t.confirmFlags, flags.length));
 
   /** Cover private details: the pixels are replaced in the picture itself, everywhere it is used. */
   const hide = (targets: Target[]) =>
@@ -294,10 +296,8 @@ export default function Editor(props: Props) {
    * public than the one they were made to. `over` is the one that the author agreed to replace after all.
    */
   async function publish(update: Editing | null, over: string | null = null) {
-    if (flags.length > 0) {
-      if (!confirm(count(site.lang, t.confirmFlags, flags.length))) return;
-      keepVisible();
-    }
+    if (!mayBeSeen()) return;
+    if (flags.length > 0) keepVisible();
     setConflict(null);
     const draft = draftKey(guide, editing);
     /** What a new link can be changed with. Sent again after a lost answer, it leads to the same link. */
@@ -330,7 +330,7 @@ export default function Editor(props: Props) {
         answer = await res.json();
       } catch (e) {
         if (e instanceof AppError) {
-          if (e.version) setConflict(e.version);
+          if (e.version) return setConflict(e.version);
           // Without a clear no, there can be a link: this one, or one from an earlier try with the same key.
           if (key && !sending && e.status && e.status < 500) props.onNotSent();
         }
@@ -339,7 +339,7 @@ export default function Editor(props: Props) {
       const { id } = answer;
       const url = `${shareBase()}/g/${id}`;
       const token = (update ? known?.deleteToken : answer.deleteToken) ?? null;
-      const entry = update ? known : { id, url, at: new Date().toISOString(), deleteToken: token };
+      const entry = update ? known : { id, url, at: new Date().toISOString(), deleteToken: token, from: draft };
       const stored = !entry || rememberPublished({ ...entry, title: guide.title });
       const changeable = !token ? (update ? "inAccount" : "noKey") : stored ? "canChange" : "keyNotSaved";
       const copied = await copyText(url);
@@ -354,6 +354,7 @@ export default function Editor(props: Props) {
   const takePublic = ({ id }: Editing) =>
     during(site.t.studio.opening, async () => {
       const theirs = await fetchWork(id);
+      if (!(await props.onSending(null))) return; // a new link that went unanswered isn't wanted any more
       const now = latest.current;
       const have = new Set(now.frames.map((f) => f.dataUrl));
       const mixed = { ...now, guide: theirs.guide, frames: [...now.frames, ...theirs.frames.filter((f) => !have.has(f.dataUrl))] };
@@ -458,7 +459,7 @@ export default function Editor(props: Props) {
                     className={menuItem}
                     onClick={() => {
                       closeExport();
-                      run();
+                      if (mayBeSeen()) run();
                     }}
                   >
                     {label}
@@ -527,7 +528,7 @@ export default function Editor(props: Props) {
       <div ref={boxes} tabIndex={-1} className="mb-6 space-y-2 outline-none empty:mb-0 print:hidden">
         {editing && (conflict || (savedAt && history.past.length === 0)) && (
           <div className="flex flex-wrap items-center gap-2 rounded-lg bg-tip px-4 py-3 text-sm text-tip-ink">
-            <p className="min-w-56 flex-1">
+            <p role={conflict ? "alert" : undefined} className="min-w-56 flex-1">
               {conflict ? site.t.errors.changedElsewhere : fill(t.unpublished, { date: date(site.lang, savedAt ?? "", "medium") })}
             </p>
             <a className="btn" href={`/g/${editing.id}`} target="_blank">
@@ -660,7 +661,7 @@ export default function Editor(props: Props) {
                     <GrowingText
                       single
                       value={s.tip ?? ""}
-                      onChange={(tip) => patchStep(s.id, { tip: tip || undefined }, "tip")}
+                      onChange={(tip) => patchStep(s.id, { tip: tip.trim() ? tip : undefined }, "tip")}
                       aria-label={fill(t.stepTip, { n: i + 1 })}
                       placeholder={t.addTip}
                       className={`mt-2 rounded text-sm ${s.tip ? "bg-tip text-tip-ink" : "hover:bg-sunken"}`}

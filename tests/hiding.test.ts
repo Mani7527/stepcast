@@ -85,6 +85,13 @@ describe("taking it back", () => {
     expect(flagExposed(start, done).flags).toHaveLength(2);
   });
 
+  it("also points out an area that one of the AI's marks covers only half of", () => {
+    const done: Coverings = new Map();
+    const start = work([flag("A", box(10, 10, 10, 6))]);
+    hide(start, [{ image: "A", area: box(10, 10), what: "" }], done);
+    expect(flagExposed(start, done).flags).toEqual([...start.flags, { image: "A", area: box(10, 10), what: "", undone: true }]);
+  });
+
   it("ends when covering a picture gave back an earlier one", () => {
     const items = [{ image: "A", area: box(10, 10), what: "" }];
     const done: Coverings = new Map([

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   capList,
   editLink,
+  findLink,
   findPublished,
   forgetPublished,
   publishedSnapshot,
@@ -87,6 +88,20 @@ describe("rememberPublished", () => {
     forgetPublished("a");
     expect(seen).toHaveBeenCalledTimes(2);
     expect(stored()).toEqual([]);
+  });
+});
+
+describe("findLink", () => {
+  it("knows the link by its key, or by where its draft was", () => {
+    rememberPublished({ ...entry("a", "ka"), from: "new:1" });
+    rememberPublished(entry("b", "kb"));
+    rememberPublished(entry("c")); // from before there were keys
+    expect(findLink({ key: "kb" })?.id).toBe("b");
+    expect(findLink({ from: "new:1" })?.id).toBe("a");
+    expect(findLink({ key: "other", from: "new:1" })?.id).toBe("a");
+    for (const nothing of [{}, { key: null, from: null }, { key: "" }, { key: "other", from: "new:2" }]) expect(findLink(nothing)).toBeNull();
+    forgetPublished("b");
+    expect(findLink({ key: "kb" })).toBeNull();
   });
 });
 

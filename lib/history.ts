@@ -11,6 +11,8 @@ export interface PublishedEntry {
   at: string;
   /** The guide's key: it lets this browser change it, delete it and see its numbers. Null when the server has none for it. */
   deleteToken?: string | null;
+  /** Where its draft was before it had a link: a page that still has that draft open finds its way to the link with this. */
+  from?: string;
 }
 
 const STORED = "stepcast:published";
@@ -58,6 +60,10 @@ export function rememberPublished(entry: PublishedEntry): boolean {
 /** This browser's entry for a published guide, if it has one. */
 export const findPublished = (id: string): PublishedEntry | null =>
   parse(publishedSnapshot()).find((e) => e.id === id) ?? null;
+
+/** The link that a key, or a draft without a link of its own, has led to by now. Null when this browser knows of none. */
+export const findLink = ({ key, from }: { key?: string | null; from?: string | null }): PublishedEntry | null =>
+  parse(publishedSnapshot()).find((e) => (key && e.deleteToken === key) || (from && e.from === from)) ?? null;
 
 export function forgetPublished(id: string) {
   unsaved.delete(id);

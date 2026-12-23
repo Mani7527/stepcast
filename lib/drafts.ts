@@ -12,8 +12,12 @@ export interface Writer {
   name: string;
   /** When the draft it started from was saved. */
   from: string | null;
+  /** When it saved last itself. */
+  last?: string;
 }
 export const newWriter = (from: string | null): Writer => ({ name: uid(), from });
+/** An editor that goes on in the place of another one, and has seen the same. */
+export const successor = ({ from, last }: Writer): Writer => newWriter(last ?? from);
 
 interface Contents extends Work {
   /** For changes to a published guide: which one. */
@@ -153,9 +157,12 @@ const changed = () => window.dispatchEvent(new Event(EVENT));
  * Throws when the browser refuses: its storage is full, or switched off for this site.
  */
 export async function saveDraft(key: string, contents: Contents, me: Writer): Promise<string | null> {
-  const newer = await unlessUnseen(key, me, (store) => put(store, key, { ...contents, savedAt: new Date().toISOString() }, me.name));
-  if (!newer) changed();
-  return newer;
+  const savedAt = new Date().toISOString();
+  const newer = await unlessUnseen(key, me, (store) => put(store, key, { ...contents, savedAt }, me.name));
+  if (newer) return newer;
+  me.last = savedAt;
+  changed();
+  return null;
 }
 
 /** Null when it is gone. When another editor has saved this guide since, the draft stays, and this says when that was. */

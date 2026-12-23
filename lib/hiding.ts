@@ -58,7 +58,8 @@ export function flagExposed(work: Work, coverings: Coverings): Work {
   const missing: Flag[] = [];
   for (const image of images) {
     for (const { area, what } of exposed(image, coverings)) {
-      const known = [...work.flags, ...missing].some((f) => f.image === image && sameSpot(f.area, area));
+      // A smaller mark inside it isn't enough: hiding that one would leave the rest in view.
+      const known = [...work.flags, ...missing].some((f) => f.image === image && covers(f.area, area));
       if (!known) missing.push({ image, area, what, undone: true });
     }
   }

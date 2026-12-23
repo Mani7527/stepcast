@@ -96,7 +96,7 @@ const fr: Dictionary = {
         "Connectez-vous pour retrouver vos guides sur tous vos appareils. Vous n’avez pas besoin de compte pour publier.",
       continueWith: "Continuer avec {provider}",
       loading: "Chargement de vos guides…",
-      emptyTitle: "Pas encore de guide",
+      emptyTitle: "Aucun guide publié pour l’instant",
       emptyText: "Les guides que vous publiez s’affichent ici, pour que vous puissiez les modifier ou les retirer.",
       toAdd: {
         one: "Ce navigateur contient {n} guide qui n’est pas encore dans votre compte.",
@@ -217,8 +217,8 @@ const fr: Dictionary = {
       hideAll: "Tout masquer",
       keepAll: "Laisser visible",
       confirmFlags: {
-        one: "{n} information privée est peut-être encore visible sur les captures. Publier quand même ?",
-        other: "{n} informations privées sont peut-être encore visibles sur les captures. Publier quand même ?",
+        one: "{n} information privée est peut-être encore visible sur les captures. Continuer quand même ?",
+        other: "{n} informations privées sont peut-être encore visibles sur les captures. Continuer quand même ?",
       },
       published: "Publié.",
       publishedCopied: "Publié. Le lien est copié.",

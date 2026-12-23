@@ -47,17 +47,18 @@ The interface comes in nine languages, without a translation library. `lib/i18n/
 
 ## Unfinished guides
 
-The editor saves as you work, in the browser's own database (IndexedDB): 0.6 s after the last change, and when you leave the page. Every guide has a draft of its own, so opening one never touches another, and unpublished changes to a published guide are a draft too. The list on the start page reads small records kept next to the drafts, because one draft can be many megabytes. If the browser refuses to save, the editor says so and stays open, and the browser asks before the tab is closed.
+The editor saves as you work, in the browser's own database (IndexedDB): 0.6 s after the last change, and when you leave the page. Every guide has a draft of its own, so opening one never touches another, and unpublished changes to a published guide are a draft too. The list on the start page reads small records kept next to the drafts, because one draft can be many megabytes. If the browser refuses to save, the editor says so and stays open, and the browser asks before the tab is closed. Next.js keeps only the last few pages alive in the background, so such a guide is also kept outside its page, and is there again the next time the Studio opens.
 
 One guide can still be open twice: in two tabs, or on a page that the Back button brings out again. So a draft names the editor that saved it, and an editor only writes over a draft that it has seen. Coming back to a tab with nothing unsaved in it shows the newer draft. With unsaved changes on both sides, the author chooses which one to keep.
 
-Hiding a private detail replaces its pixels, but Undo can still bring them back, because the picture from before is part of the undo history. So after an undo the detail is pointed out again, and publishing asks first (`lib/hiding.ts`).
+Hiding a private detail replaces its pixels, but Undo can still bring them back, because the picture from before is part of the undo history. So after an undo the detail is pointed out again, and publishing and exporting ask first (`lib/hiding.ts`).
 
 ## Editing a published guide
 
 Every published guide has a random 120-bit key. The browser makes it up and keeps it; the database stores only its SHA-256 hash. Updating or deleting needs that key, or the session of the account that owns the guide, and the check is part of the database query itself.
 
 - **When the answer gets lost:** the key is in the draft before the guide is sent, and the server works out the guide's address from the key and a secret of its own. So sending the guide again, even after the browser was closed in between, leads to the same link instead of a second one, and a link that never reached its author can be taken back.
+- **In another tab:** the browser's list of links also says where the draft of each was. A tab that still has that draft open finds the link there, and goes on with it as a change to the published guide. It can't tell which version it started from, so the author is asked before anything public is replaced.
 - **In another browser:** the private edit link carries the key after the `#`, a part of the address that browsers don't send to a server. Whoever has that link can edit or delete the guide.
 - **In two places at once:** an update names the version it started from, and the database changes the guide only while that is still the public one. Otherwise the author chooses: look at the public version, use it, or replace it.
 - **Screenshots** have addresses of their own. Each is read from the database without the rest of the guide, and a page reads the guide without its screenshots, which are nearly all of its size. Browsers keep them for a year, so an update gives them new addresses. An address also names its step, because an update can move steps while someone is reading.

@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 // The page "My guides" as a whole, signed out and signed in.
 
+import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Library from "@/components/Library";
+import { newWriter, removeDraft, saveDraft } from "@/lib/drafts";
 import { parsePublished, publishedSnapshot, rememberPublished } from "@/lib/history";
 import { count, fill } from "@/lib/i18n/format";
 import { KEYS_AT_ONCE } from "@/lib/limits";
@@ -73,6 +75,19 @@ describe("signed out", () => {
   it("invites to make a first guide when there is none", async () => {
     show(<Library />);
     await says(ui.library.emptyTitle);
+    await pause();
+    expect(button(ui.studio.continue)).toBeUndefined();
+  });
+
+  it("leads to work that isn't published yet, as long as there is some", async () => {
+    const guide = { title: "T", summary: "", transcript: "", createdAt: "2026-12-01", steps: [] };
+    const me = newWriter(null);
+    await saveDraft("new:2026-12-01", { guide, frames: [], flags: [], editing: null, sending: null }, me);
+    show(<Library />);
+    const link = await until(() => button(ui.studio.continue));
+    expect(link.getAttribute("href")).toBe("/studio");
+    await removeDraft("new:2026-12-01", me);
+    await until(() => !button(ui.studio.continue));
   });
 });
 

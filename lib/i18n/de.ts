@@ -96,7 +96,7 @@ const de: Dictionary = {
         "Melde dich an, um deine Anleitungen auf allen Geräten zu haben. Zum Veröffentlichen brauchst du kein Konto.",
       continueWith: "Weiter mit {provider}",
       loading: "Deine Anleitungen werden geladen …",
-      emptyTitle: "Noch keine Anleitungen",
+      emptyTitle: "Noch nichts veröffentlicht",
       emptyText: "Hier stehen alle Anleitungen, die du veröffentlichst. Du kannst sie hier bearbeiten oder offline nehmen.",
       toAdd: {
         one: "In diesem Browser ist {n} Anleitung, die noch nicht in deinem Konto ist.",
@@ -223,8 +223,8 @@ const de: Dictionary = {
       hideAll: "Alle ausblenden",
       keepAll: "So lassen",
       confirmFlags: {
-        one: "{n} private Angabe ist vielleicht noch auf den Screenshots zu sehen. Trotzdem veröffentlichen?",
-        other: "{n} private Angaben sind vielleicht noch auf den Screenshots zu sehen. Trotzdem veröffentlichen?",
+        one: "{n} private Angabe ist vielleicht noch auf den Screenshots zu sehen. Trotzdem fortfahren?",
+        other: "{n} private Angaben sind vielleicht noch auf den Screenshots zu sehen. Trotzdem fortfahren?",
       },
       published: "Veröffentlicht.",
       publishedCopied: "Veröffentlicht. Der Link ist kopiert.",

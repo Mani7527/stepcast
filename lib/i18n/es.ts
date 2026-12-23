@@ -95,7 +95,7 @@ const es: Dictionary = {
       signInWhy: "Inicia sesión para tener tus guías en todos tus dispositivos. No necesitas una cuenta para publicar.",
       continueWith: "Continuar con {provider}",
       loading: "Cargando tus guías…",
-      emptyTitle: "Aún no hay guías",
+      emptyTitle: "Aún no has publicado ninguna guía",
       emptyText: "Las guías que publiques aparecerán aquí, para que puedas editarlas o retirarlas.",
       toAdd: {
         one: "Este navegador tiene {n} guía que aún no está en tu cuenta.",
@@ -215,8 +215,8 @@ const es: Dictionary = {
       hideAll: "Ocultar todo",
       keepAll: "Dejar como está",
       confirmFlags: {
-        one: "Puede que todavía se vea {n} dato privado en las capturas. ¿Publicar de todos modos?",
-        other: "Puede que todavía se vean {n} datos privados en las capturas. ¿Publicar de todos modos?",
+        one: "Puede que todavía se vea {n} dato privado en las capturas. ¿Continuar de todos modos?",
+        other: "Puede que todavía se vean {n} datos privados en las capturas. ¿Continuar de todos modos?",
       },
       published: "Publicada.",
       publishedCopied: "Publicada. El enlace está copiado.",
@@ -483,7 +483,7 @@ const es: Dictionary = {
           title: "Qué no publicar",
           list: [
             "Información privada de otras personas o pantallas que no tienes permiso para compartir",
-            "Nada ilegal, que incite al odio o que busque engañar, como instrucciones falsas para iniciar sesión",
+            "Contenido ilegal, que incite al odio o que busque engañar, como instrucciones falsas para iniciar sesión",
             "Contenido que vulnere los derechos de otra persona",
           ],
         },

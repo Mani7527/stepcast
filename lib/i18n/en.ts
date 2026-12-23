@@ -102,7 +102,7 @@ export const en = {
       signInWhy: "Sign in to keep your guides on every device. You don't need an account to publish.",
       continueWith: "Continue with {provider}",
       loading: "Loading your guides…",
-      emptyTitle: "No guides yet",
+      emptyTitle: "Nothing published yet",
       emptyText: "Guides you publish are listed here, so you can edit them or take them down.",
       toAdd: {
         one: "This browser has {n} guide that isn't in your account yet.",
@@ -222,8 +222,8 @@ export const en = {
       hideAll: "Hide all",
       keepAll: "They're fine",
       confirmFlags: {
-        one: "{n} private detail may still be visible in the screenshots. Publish anyway?",
-        other: "{n} private details may still be visible in the screenshots. Publish anyway?",
+        one: "{n} private detail may still be visible in the screenshots. Continue anyway?",
+        other: "{n} private details may still be visible in the screenshots. Continue anyway?",
       },
       published: "Published.",
       publishedCopied: "Published. The link is copied.",

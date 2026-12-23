@@ -96,7 +96,7 @@ const ptBR: Dictionary = {
         "Entre para ter seus guias em todos os seus dispositivos. Você não precisa de uma conta para publicar.",
       continueWith: "Continuar com {provider}",
       loading: "Carregando seus guias…",
-      emptyTitle: "Ainda não há guias",
+      emptyTitle: "Nenhum guia publicado ainda",
       emptyText: "Os guias que você publicar aparecem aqui, para você editar ou tirar do ar.",
       toAdd: {
         one: "Este navegador tem {n} guia que ainda não está na sua conta.",
@@ -215,8 +215,8 @@ const ptBR: Dictionary = {
       hideAll: "Ocultar tudo",
       keepAll: "Deixar como está",
       confirmFlags: {
-        one: "{n} dado privado ainda pode estar visível nas capturas de tela. Publicar mesmo assim?",
-        other: "{n} dados privados ainda podem estar visíveis nas capturas de tela. Publicar mesmo assim?",
+        one: "{n} dado privado ainda pode estar visível nas capturas de tela. Continuar mesmo assim?",
+        other: "{n} dados privados ainda podem estar visíveis nas capturas de tela. Continuar mesmo assim?",
       },
       published: "Publicado.",
       publishedCopied: "Publicado. O link foi copiado.",
@@ -482,7 +482,7 @@ const ptBR: Dictionary = {
           title: "O que não publicar",
           list: [
             "Informações privadas de outras pessoas ou telas que você não tem permissão para compartilhar",
-            "Nada ilegal, de ódio ou feito para enganar, como instruções falsas de login",
+            "Conteúdo ilegal, de ódio ou feito para enganar, como instruções falsas de login",
             "Conteúdo que viole os direitos de outra pessoa",
           ],
         },

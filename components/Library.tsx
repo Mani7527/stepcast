@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { flushSync } from "react-dom";
 import { useAccount } from "@/lib/account";
 import { call, send } from "@/lib/api";
+import { listDrafts, subscribeDrafts } from "@/lib/drafts";
 import { focusNext } from "@/lib/focus";
 import { plainText } from "@/lib/format";
 import { forgetPublished, parsePublished, publishedSnapshot, subscribePublished } from "@/lib/history";
@@ -41,6 +42,19 @@ export default function Library() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loads from the server, then sets state
     if (signedIn) load();
   }, [signedIn, load]);
+
+  /** Whether there is work in this browser that isn't published yet. The list of it is on the page for new guides. */
+  const [unfinished, setUnfinished] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const look = () => void listDrafts().then((all) => alive && setUnfinished(all.length > 0));
+    look();
+    const stop = subscribeDrafts(look);
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, []);
 
   const raw = useSyncExternalStore(subscribePublished, publishedSnapshot, () => null);
   /** What this browser knows and the account doesn't have. */
@@ -100,6 +114,11 @@ export default function Library() {
       <p role="status" className="status">
         {status ?? signinNote}
       </p>
+      {unfinished && (
+        <Link href="/studio" className="btn mt-6">
+          {t.studio.continue}
+        </Link>
+      )}
 
       {account && !signedIn && account.providers.length > 0 && (
         <div className="mt-6 flex flex-wrap items-center gap-3 rounded-xl bg-brand-soft px-5 py-4">

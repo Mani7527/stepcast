@@ -16,12 +16,14 @@ import {
   removeDraft,
   saveDraft,
   subscribeDrafts,
+  successor,
   type Writer,
 } from "@/lib/drafts";
 import { AppError } from "@/lib/errors";
 import { focusNext } from "@/lib/focus";
 import { plainText } from "@/lib/format";
-import { findPublished, readEditLink, rememberPublished } from "@/lib/history";
+import { findLink, findPublished, readEditLink, rememberPublished } from "@/lib/history";
+import type { Locale } from "@/lib/i18n/config";
 import { count, date, fill, number, plural } from "@/lib/i18n/format";
 import { rich } from "@/lib/i18n/rich";
 import { uid } from "@/lib/keys";
@@ -72,17 +74,21 @@ const SAMPLE_MS = 500;
 const MAX_AI_FRAMES = 24;
 const MAX_REQUEST_BYTES = 3_500_000; // stay under Vercel's 4.5 MB function body limit
 
-/** Language choices are remembered, and start from the browser's own language. */
+/**
+ * Language choices are remembered. The first ones are the language of the site. When that is English, which also people see
+ * whose language the site doesn't have, the browser's own languages say more.
+ */
 const PREFS_KEY = "stepcast:languages";
-function initialLanguages(): { speech: string; guide: string } {
+function initialLanguages(site: Locale): { speech: string; guide: string } {
   let saved: { speech?: unknown; guide?: unknown } = {};
   try {
     saved = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") ?? {};
   } catch {}
   const known = (v: unknown, list: typeof GUIDE_LANGUAGES) => list.find((l) => l.code === v)?.code;
+  const wanted = site === "en" ? navigator.languages : [site];
   return {
-    speech: known(saved.speech, SPEECH_LANGUAGES) ?? matchLanguage(navigator.languages, SPEECH_LANGUAGES).code,
-    guide: known(saved.guide, GUIDE_LANGUAGES) ?? matchLanguage(navigator.languages, GUIDE_LANGUAGES).code,
+    speech: known(saved.speech, SPEECH_LANGUAGES) ?? matchLanguage(wanted, SPEECH_LANGUAGES).code,
+    guide: known(saved.guide, GUIDE_LANGUAGES) ?? matchLanguage(wanted, GUIDE_LANGUAGES).code,
   };
 }
 
@@ -141,6 +147,26 @@ function setWaiting(capture: Capture | null) {
 function subscribeWaiting(onChange: () => void) {
   waitingListeners.add(onChange);
   return () => void waitingListeners.delete(onChange);
+}
+
+/** Where the draft of the guide in an editor belongs. */
+const keyOf = ({ work, editing }: Open) => draftKey(work.guide, editing);
+
+/** What is in an editor and couldn't be saved, by the place of its draft. Outside the component for the same reason. */
+const unkept = new Map<string, Open>();
+function setUnkept(open: Open, on: boolean) {
+  if (on) unkept.set(keyOf(open), open);
+  else unkept.delete(keyOf(open));
+  guardLeaving("unkept", unkept.size > 0);
+}
+
+/**
+ * The guide in an editor, after another tab or page has published it. A new guide goes on as a change to that link. It
+ * isn't known which version of it this one was made from, so the server asks before the public one is replaced.
+ */
+function withLink(open: Open): Open {
+  const link = findLink({ key: open.sending, from: open.editing ? null : keyOf(open) });
+  return link ? { ...open, editing: open.editing ?? { id: link.id, base: "unknown" }, sending: null } : open;
 }
 
 /** What it takes to put a guide in the editor. */
@@ -208,6 +234,7 @@ export default function Studio({ languages }: { languages: Record<string, string
   /** The phase as it is now, for work that outlives a render: recording, the AI, saving, publishing. */
   const now = useRef<Phase>(phase);
   const go = useCallback((next: Phase) => {
+    if (now.current.kind === "editing") setUnkept(now.current.open, false); // what comes in its place is saved in its turn
     now.current = next;
     setPhase(next);
     guardLeaving(rec, next.kind === "recording" || next.kind === "working");
@@ -221,7 +248,7 @@ export default function Studio({ languages }: { languages: Record<string, string
     clearTimeout(saveTimer.current);
     changedAt.current = null;
     const { work, editing, published, sending, me } = open;
-    const key = draftKey(work.guide, editing);
+    const key = keyOf(open);
     const allPublished = work.guide === published && !sending;
     const done = (allPublished ? removeDraft(key, me) : saveDraft(key, { ...work, editing, sending }, me))
       .then(
@@ -236,7 +263,8 @@ export default function Studio({ languages }: { languages: Record<string, string
         const at = now.current;
         if (at.kind === "editing" && at.open.session === open.session) {
           setUnsaved(problem);
-          if (at.open === open) guardLeaving(saving, problem !== null); // otherwise there is more to save by now
+          setUnkept(at.open, problem !== null);
+          if (at.open === open) guardLeaving(saving, false); // otherwise there is more to save by now
         }
         return problem;
       });
@@ -287,12 +315,29 @@ export default function Studio({ languages }: { languages: Record<string, string
 
   /** How many things that take a while the editor is at, such as publishing. */
   const busy = useRef(0);
-  /** The guide in the editor can be older than its draft: another tab changed it, or the Back button brought out an old page. */
+  /** The guide in the editor can have a link by now: another tab published it, or the page that the Back button left. */
+  const findOwnLink = useCallback(async () => {
+    await saving.current?.done;
+    const at = now.current;
+    if (at.kind !== "editing" || withLink(at.open) === at.open) return;
+    const key = keyOf(at.open);
+    const draft = await loadDraft(key).catch(() => null);
+    const then = now.current;
+    if (then.kind !== "editing" || then.open.session !== at.open.session || busy.current > 0) return;
+    const open = withLink(then.open);
+    if (open === then.open) return;
+    const saved = saving.current?.open === then.open;
+    go({ kind: "editing", open });
+    // Without a draft, and with nothing new here, the link has all of it. Otherwise the draft goes along.
+    if (saved && !draft) saving.current = { open, done: Promise.resolve(null) };
+    else if (!(await keep(open)) && keyOf(open) !== key) await removeDraft(key, open.me);
+  }, [go, keep]);
+  /** It can also be older than its draft. */
   const catchUp = useCallback(async () => {
-    await saving.current?.done; // what this editor is saving isn't news to it
+    await findOwnLink(); // this also waits for what is being saved: that isn't news
     const at = now.current;
     if (at.kind !== "editing") return;
-    const key = draftKey(at.open.work.guide, at.open.editing);
+    const key = keyOf(at.open);
     const newer = await newerDraft(key, at.open.me);
     const draft = newer && (await loadDraft(key).catch(() => null));
     const then = now.current;
@@ -300,8 +345,16 @@ export default function Studio({ languages }: { languages: Record<string, string
     // With nothing here that would be lost, simply go on with the newer one.
     if (saving.current?.open === then.open && busy.current === 0) show(resumed(draft));
     else setUnsaved({ newer });
-  }, [show]);
+  }, [findOwnLink, show]);
   useEffect(() => {
+    // Next.js has let go of this page since a guide was in it that couldn't be saved: go on with that one.
+    const link = readEditLink(location);
+    const left = link ? unkept.get(editKey(link.id)) : [...unkept.values()].at(-1);
+    if (left && now.current.kind === "idle") {
+      const open = { ...left, session: ++sessions, me: successor(left.me) };
+      go({ kind: "editing", open });
+      void keep(open);
+    }
     void catchUp(); // this page can be back from the background, after the guide was changed on another page of this site
     const stop = onReturn(catchUp);
     const onHide = () => document.visibilityState === "hidden" && saveNow();
@@ -311,14 +364,14 @@ export default function Studio({ languages }: { languages: Record<string, string
       document.removeEventListener("visibilitychange", onHide);
       saveNow(); // you went to another page of this site, where the same guide can be opened again
     };
-  }, [catchUp, saveNow]);
+  }, [catchUp, go, keep, saveNow]);
 
   /** Leave what is in the editor, and go on with the newer draft. */
   async function takeNewer() {
     const at = now.current;
     if (at.kind !== "editing") return;
     try {
-      const draft = await loadDraft(draftKey(at.open.work.guide, at.open.editing));
+      const draft = await loadDraft(keyOf(at.open));
       const then = now.current;
       if (then.kind !== "editing" || then.open.session !== at.open.session) return;
       if (draft) return void show(resumed(draft));
@@ -330,10 +383,15 @@ export default function Studio({ languages }: { languages: Record<string, string
   }
 
   /** Put what is in the editor in place of the newer draft. */
-  function replaceNewer() {
+  async function replaceNewer() {
     const at = now.current;
     if (at.kind !== "editing" || !unsaved || unsaved === "refused") return;
-    const open = { ...at.open, me: { ...at.open.me, from: unsaved.newer } };
+    const theirs = await loadDraft(keyOf(at.open)).catch(() => null);
+    const then = now.current;
+    if (then.kind !== "editing" || then.open.session !== at.open.session) return;
+    // The key of a new link that went unanswered there goes along: without it, nobody could take that link back.
+    const sending = then.open.sending ?? theirs?.sending ?? null;
+    const open = { ...then.open, sending, me: { ...then.open.me, from: unsaved.newer } };
     go({ kind: "editing", open });
     void keep(open);
   }
@@ -348,11 +406,12 @@ export default function Studio({ languages }: { languages: Record<string, string
     setError(null);
     const problem = await keep(at.open);
     if (now.current.kind !== "editing") guardLeaving(saving, false);
-    if (!problem || now.current.kind !== "idle") return;
+    if (!problem) return;
+    setUnkept(at.open, true);
+    if (now.current.kind !== "idle") return;
     // It is nowhere else, so bring it back.
     go(at);
     setUnsaved(problem);
-    guardLeaving(saving, true);
   }, [go, keep]);
   // Before the page is painted, so the guide that was open doesn't flash by.
   useLayoutEffect(() => onNewGuide(close), [close]);
@@ -373,13 +432,41 @@ export default function Studio({ languages }: { languages: Record<string, string
     };
   }, []);
 
-  // After the first render, so the server's HTML and the browser's agree.
+  // The fields of the start page. On a slow connection, someone can use them before React runs, which then hears nothing of
+  // it. So whatever isn't as React has put it there was chosen by hand. That is also when the languages are looked up: after
+  // the first render, so that the server's HTML and the browser's agree.
+  const topicField = useRef<HTMLInputElement>(null);
+  const speakField = useRef<HTMLSelectElement>(null);
+  const writeField = useRef<HTMLSelectElement>(null);
+  const micField = useRef<HTMLInputElement>(null);
+  const videoField = useRef<HTMLInputElement>(null);
+  /** A video that was chosen too early. It waits for the next render, which knows the other fields. */
+  const [early, setEarly] = useState<File | null>(null);
+  const readFields = useEffectEvent(() => {
+    const first = initialLanguages(lang);
+    const speak = speakField.current?.value ?? speechLang;
+    const write = writeField.current?.value ?? guideLang;
+    const speech = speak === speechLang ? first.speech : speak;
+    const written = write === guideLang ? first.guide : write;
+    if (speak !== speechLang || write !== guideLang) chooseLanguages(speech, written);
+    setSpeechLang(speech);
+    setGuideLang(written);
+    setHint(topicField.current?.value ?? hint);
+    setUseMic(micField.current?.checked ?? useMic);
+    const video = videoField.current?.files?.[0];
+    if (!video) return;
+    videoField.current!.value = "";
+    setEarly(video);
+  });
+  useEffect(() => readFields(), []);
+  const onEarly = useEffectEvent((video: File) => {
+    setEarly(null);
+    void onUpload(video);
+  });
   useEffect(() => {
-    const l = initialLanguages();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSpeechLang(l.speech);
-    setGuideLang(l.guide);
-  }, []);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once, for something done before this page worked
+    if (early) onEarly(early);
+  }, [early]);
   function chooseLanguages(speech: string, written: string) {
     setSpeechLang(speech);
     setGuideLang(written);
@@ -697,10 +784,10 @@ export default function Studio({ languages }: { languages: Record<string, string
 
   /**
    * A new link that was sent, but never answered, can be there all the same. Nobody knows it, so when the guide goes, or
-   * its author decides otherwise, it has to go too.
+   * its author decides otherwise, it has to go too. Unless it got its answer in another tab: then it is one of "My guides".
    */
   const withdraw = async (key: string | null) => {
-    if (key) await call("/api/guides", { method: "DELETE", headers: { "X-Guide-Token": key } });
+    if (key && !findLink({ key })) await call("/api/guides", { method: "DELETE", headers: { "X-Guide-Token": key } });
   };
 
   /** "Start over": leave the guide in the editor, and drop what isn't published of it. */
@@ -714,7 +801,7 @@ export default function Studio({ languages }: { languages: Record<string, string
     go({ kind: "idle" });
     setError(null);
     await saving.current?.done;
-    void removeDraft(draftKey(work.guide, editing), me);
+    void removeDraft(keyOf(at.open), me);
   }
 
   /**
@@ -733,7 +820,7 @@ export default function Studio({ languages }: { languages: Record<string, string
     }
     const problem = await keep(sent);
     if (problem) return problem === "refused"; // then a link is all the more welcome
-    const newer = await newerDraft(draftKey(sent.work.guide, sent.editing), sent.me);
+    const newer = await newerDraft(keyOf(sent), sent.me);
     if (newer) setUnsaved({ newer });
     return !newer;
   }
@@ -752,7 +839,7 @@ export default function Studio({ languages }: { languages: Record<string, string
     const same = (g: Guide) => g === guide || JSON.stringify(g) === JSON.stringify(guide);
     const moved = key !== editKey(editing.id);
     const at = now.current;
-    if (at.kind === "editing" && draftKey(at.open.work.guide, at.open.editing) === key) {
+    if (at.kind === "editing" && keyOf(at.open) === key) {
       const mine = at.open.work.guide;
       const open = { ...at.open, editing, published: same(mine) ? mine : guide, savedAt: null, sending: null };
       go({ kind: "editing", open }); // from now on, saving updates this link
@@ -775,7 +862,10 @@ export default function Studio({ languages }: { languages: Record<string, string
     go({ kind: "opening" });
     const draft = await loadDraft(key).catch((e) => explain(e));
     if (now.current.kind !== "opening") return; // the page was left, or "New guide" was pressed
-    if (draft && typeof draft !== "string") return void show(resumed(draft));
+    if (draft && typeof draft !== "string") {
+      show(resumed(draft));
+      return void findOwnLink();
+    }
     setError(draft);
     go({ kind: "idle" }); // it can't be read now, or it is gone, in another tab: this also reads the list again
   }
@@ -878,6 +968,7 @@ export default function Studio({ languages }: { languages: Record<string, string
             <label className="block">
               <span className="text-sm font-medium">{t.topic}</span>
               <input
+                ref={topicField}
                 value={hint}
                 onChange={(e) => setHint(e.target.value)}
                 placeholder={t.topicExample}
@@ -888,6 +979,7 @@ export default function Studio({ languages }: { languages: Record<string, string
               <label className="block">
                 <span className="text-sm font-medium">{t.speak}</span>
                 <select
+                  ref={speakField}
                   value={speechLang}
                   onChange={(e) => chooseLanguages(e.target.value, guideLang)}
                   className="field mt-1"
@@ -902,6 +994,7 @@ export default function Studio({ languages }: { languages: Record<string, string
               <label className="block">
                 <span className="text-sm font-medium">{t.write}</span>
                 <select
+                  ref={writeField}
                   value={guideLang}
                   onChange={(e) => chooseLanguages(speechLang, e.target.value)}
                   className="field mt-1"
@@ -915,7 +1008,7 @@ export default function Studio({ languages }: { languages: Record<string, string
               </label>
             </div>
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={useMic} onChange={(e) => setUseMic(e.target.checked)} />
+              <input ref={micField} type="checkbox" checked={useMic} onChange={(e) => setUseMic(e.target.checked)} />
               {t.narrate}
               {!speechSupported && useMic && <span className="text-muted">{t.captions}</span>}
             </label>
@@ -931,6 +1024,7 @@ export default function Studio({ languages }: { languages: Record<string, string
               <label className="btn cursor-pointer px-4 py-2.5 text-base focus-within:outline-3 focus-within:outline-brand">
                 {t.upload}
                 <input
+                  ref={videoField}
                   type="file"
                   accept="video/*"
                   className="sr-only"
@@ -1017,6 +1111,7 @@ export default function Studio({ languages }: { languages: Record<string, string
             onBusy={(on) => {
               busy.current += on ? 1 : -1;
               guardLeaving(busy, busy.current > 0);
+              if (!on) void findOwnLink(); // it had to wait until now
             }}
             onChange={(work, typing) => change(phase.open.session, work, typing)}
             onSending={(key) => beforeSending(phase.open.session, key)}

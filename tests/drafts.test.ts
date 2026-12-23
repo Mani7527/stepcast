@@ -10,6 +10,7 @@ import {
   removeDraft,
   saveDraft,
   subscribeDrafts,
+  successor,
 } from "@/lib/drafts";
 import type { Editing } from "@/lib/types";
 
@@ -113,6 +114,10 @@ describe("drafts", () => {
     expect(await saveDraft(key, contents("Third tab again"), third)).toBeNull();
     expect(await saveDraft(key, contents("First tab"), first)).toBe("2026-12-21T11:00:00.000Z");
     expect(await titles()).toEqual(["Third tab again"]);
+    // An editor that goes on in the place of the third one has seen the same, and nothing else.
+    const next = successor(third);
+    expect(await newerDraft(key, next)).toBeNull();
+    expect(await newerDraft(key, successor(first))).toBe("2026-12-21T11:00:00.000Z");
     // Gone is gone: nothing is newer than that.
     await removeDraft(key, third);
     expect(await saveDraft(key, contents("First tab"), first)).toBeNull();

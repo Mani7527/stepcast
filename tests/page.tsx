@@ -1,8 +1,10 @@
 // For tests of whole components: a page with them on it, and hands to use it with. The server is a function of the test.
 
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { vi } from "vitest";
 import { I18nProvider } from "@/components/I18n";
+import type { Locale } from "@/lib/i18n/config";
 import en from "@/lib/i18n/en";
 
 export const ui = en.ui;
@@ -38,19 +40,31 @@ export function later() {
   return { reply, give, lose: () => fail(new TypeError("Failed to fetch")) };
 }
 
-let roots: Root[] = [];
-/** Puts something on the page. Call the result with something else to change it. */
-export function show(children: React.ReactNode) {
+let roots: Pick<Root, "unmount">[] = [];
+/** Puts something on the page. Call the result with something else to change it. In every language, the texts are English. */
+export function show(children: React.ReactNode, lang: Locale = "en") {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   const render = (now: React.ReactNode) =>
     root.render(
-      <I18nProvider lang="en" texts={ui}>
+      <I18nProvider lang={lang} texts={ui}>
         {now}
       </I18nProvider>,
     );
   render(children);
   return render;
+}
+/** The way a page arrives: as the server's HTML, which people can already use (`early`) until React runs. */
+export function arrive(children: React.ReactNode, early: (page: HTMLElement) => void) {
+  const page = document.body.appendChild(document.createElement("div"));
+  const all = (
+    <I18nProvider lang="en" texts={ui}>
+      {children}
+    </I18nProvider>
+  );
+  page.innerHTML = renderToString(all);
+  early(page);
+  roots.push(hydrateRoot(page, all));
 }
 export function close() {
   for (const root of roots) root.unmount();
@@ -60,11 +74,14 @@ export function close() {
 
 /** Waits until `look` finds something. */
 export const until = <T,>(look: () => T | Promise<T>) =>
-  vi.waitFor(async () => {
-    const found = await look();
-    if (!found) throw new Error(`Not there: ${look}\n${document.body.textContent}`);
-    return found as NonNullable<T>;
-  });
+  vi.waitFor(
+    async () => {
+      const found = await look();
+      if (!found) throw new Error(`Not there: ${look}\n${document.body.textContent}`);
+      return found as NonNullable<T>;
+    },
+    { interval: 10, timeout: 3000 },
+  );
 export const pause = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 
 const visible = (e: HTMLElement) => {

@@ -248,8 +248,9 @@ Rules:
 - "title" = a short title for the whole guide; "summary" = one sentence on what the reader will achieve.
 - "sensitive" = private details of a real person or account visible in a screenshot you used as a frameIndex: email
   addresses, phone numbers, home addresses, card or bank numbers, passwords, API keys. For each: its frameIndex, a tight
-  box_2d around just that text, and "what" it is in 1-3 ${input.siteLanguage || "English"} words. Not button labels, product names or placeholder
-  text such as "you@example.com". Empty list if there are none.`,
+  box_2d around just that text, and "what" = the kind of detail in 1-3 words, always in ${input.siteLanguage || "English"}, whatever
+  language the guide is in. Not button labels, product names or placeholder text such as "you@example.com". Empty list
+  if there are none.`,
     },
   ];
 

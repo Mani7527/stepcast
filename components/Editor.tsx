@@ -5,6 +5,7 @@ import { shrinkFrame } from "@/lib/capture";
 import { download, embedCode, slugify, toHtml, toMarkdown } from "@/lib/format";
 import { findPublished, rememberPublished } from "@/lib/history";
 import { GUIDE_LANGUAGES, languageLabel, langProps } from "@/lib/languages";
+import { printGuide } from "@/lib/print";
 import { type Area, redactImage } from "@/lib/redact";
 import type { Frame, Guide, RewriteMode, Step } from "@/lib/types";
 import { emptyHistory, moveItem, record, redo as redoStep, undo as undoStep } from "@/lib/undo";
@@ -234,7 +235,7 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
 
   function printPdf() {
     setPreview(true);
-    setTimeout(() => window.print(), 300);
+    setTimeout(printGuide, 100); // once the preview is on the page
   }
 
   const flags = guide.flags ?? [];
@@ -245,13 +246,14 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
     menu.open = false;
     menu.querySelector("summary")?.focus();
   };
-  const menuBox = "absolute z-20 mt-1 w-64 rounded-lg border border-line bg-surface p-1 shadow-lg";
+  // On a phone a menu spans the toolbar, because next to its button it could run off the screen.
+  const menuBox = "absolute inset-x-4 z-20 mt-1 rounded-lg sm:inset-x-auto sm:w-64 border border-line bg-surface p-1 shadow-lg";
   const menuItem = "block w-full rounded px-3 py-2 text-start text-sm hover:bg-sunken disabled:opacity-50";
 
   return (
     <div>
       {video && <VideoDialog guide={guide} onClose={() => setVideo(false)} />}
-      <div className="sticky top-0 z-10 -mx-4 mb-6 flex flex-wrap items-center gap-2 border-b border-line bg-canvas px-4 py-3 print:hidden">
+      <div className="relative z-10 -mx-4 mb-6 sm:sticky sm:top-0 flex flex-wrap items-center gap-2 border-b border-line bg-canvas px-4 py-3 print:hidden">
         <button className="btn" aria-pressed={preview} onClick={() => setPreview(!preview)}>
           {preview ? "Back to editing" : "Preview"}
         </button>
@@ -261,7 +263,7 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
         <button className="btn" disabled={!!busy || preview || history.future.length === 0} onClick={redo}>
           Redo
         </button>
-        <details className="relative">
+        <details className="sm:relative">
           <summary className="btn list-none">Rewrite with AI</summary>
           <div className={menuBox}>
             {REWRITES.map((m) => (
@@ -302,7 +304,7 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
           </div>
         </details>
         <div className="ms-auto flex flex-wrap gap-2">
-          <details className="relative">
+          <details className="sm:relative">
             <summary className="btn list-none">Export</summary>
             <div className={`${menuBox} sm:end-0`}>
               {(
@@ -414,21 +416,24 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
         <GuideView guide={guide} />
       ) : (
         <div className="mx-auto max-w-3xl" lang={lang} dir={dir}>
+          <h1 lang="en" className="sr-only">
+            Edit guide
+          </h1>
           <input
             value={guide.title}
             aria-label="Guide title"
             onChange={(e) => patch({ title: e.target.value }, "title")}
-            className="w-full rounded-lg px-2 py-1 text-3xl font-bold tracking-tight outline-none hover:bg-surface focus:bg-surface"
+            className="w-full rounded-lg px-2 py-1 text-3xl font-bold tracking-tight outline-none hover:bg-surface focus:bg-surface focus:ring-2 focus:ring-brand"
           />
           <textarea
             value={guide.summary}
             aria-label="Summary"
             onChange={(e) => patch({ summary: e.target.value }, "summary")}
             rows={1}
-            className="field-sizing-content mt-1 w-full resize-none rounded-lg px-2 py-1 text-lg text-muted outline-none hover:bg-surface focus:bg-surface"
+            className="field-sizing-content mt-1 w-full resize-none rounded-lg px-2 py-1 text-lg text-muted outline-none hover:bg-surface focus:bg-surface focus:ring-2 focus:ring-brand"
           />
           <p lang="en" dir="ltr" className="px-2 text-sm text-faint">
-            Put **two asterisks** around button names to make them bold. Click a screenshot to move the red ring.
+            Put **two asterisks** around button names to make them bold. Click a screenshot to move its red ring, or use the arrow keys.
           </p>
 
           <ol className="mt-8 space-y-6">
@@ -472,7 +477,7 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
                       value={s.title}
                       onChange={(e) => patchStep(s.id, { title: e.target.value }, "title")}
                       aria-label={`Title of step ${i + 1}`}
-                      className="w-full rounded px-2 py-1 font-semibold outline-none hover:bg-surface focus:bg-surface"
+                      className="w-full rounded px-2 py-1 font-semibold outline-none hover:bg-sunken focus:ring-2 focus:ring-brand"
                     />
                     <textarea
                       value={s.description}
@@ -480,14 +485,16 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
                       aria-label={`Description of step ${i + 1}`}
                       placeholder="Describe this step…"
                       rows={2}
-                      className="field-sizing-content mt-1 w-full resize-none rounded px-2 py-1 text-ink outline-none hover:bg-surface focus:bg-surface"
+                      className="field-sizing-content mt-1 w-full resize-none rounded px-2 py-1 text-ink outline-none hover:bg-sunken focus:ring-2 focus:ring-brand"
                     />
                     <input
                       value={s.tip ?? ""}
                       onChange={(e) => patchStep(s.id, { tip: e.target.value || undefined }, "tip")}
                       aria-label={`Tip for step ${i + 1}`}
                       placeholder="Add a tip (optional)"
-                      className="mt-1 w-full rounded bg-tip px-2 py-1 text-sm text-tip-ink outline-none placeholder:text-tip-ink/60"
+                      className={`mt-1 w-full rounded px-2 py-1 text-sm outline-none placeholder:text-faint focus:ring-2 focus:ring-brand ${
+                        s.tip ? "bg-tip text-tip-ink" : "hover:bg-sunken"
+                      }`}
                     />
                   </div>
                   <div className="flex shrink-0 flex-col text-muted">
@@ -518,7 +525,7 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
                     n={i + 1}
                     hiding={hiding === s.id}
                     flags={flags.filter((f) => f.stepId === s.id)}
-                    onHighlight={(highlight) => patchStep(s.id, { highlight })}
+                    onHighlight={(highlight, key) => patchStep(s.id, { highlight }, key)}
                     onHide={(area) => !busy && hide([{ stepId: s.id, area }])}
                   />
                 )}

@@ -11,13 +11,13 @@
   --sunken: #e8efec;
   --ink: #10241f;
   --muted: #4b5f59;
-  --faint: #63766f;
+  --faint: #5b6e67;
   --line: #d3deda;
   --brand: #0b5b50;
   --brand-strong: #084439;
   --brand-soft: #d9ece6;
   --on-brand: #ffffff;
-  --mark: #d93a29;
+  --mark: #c92f1f;
   --mark-soft: #fdeae7;
   --tip: #fff2cc;
   --tip-ink: #5a4200;
@@ -53,11 +53,11 @@
     --sunken: #e8efec;
     --ink: #10241f;
     --muted: #4b5f59;
-    --faint: #63766f;
+    --faint: #5b6e67;
     --line: #d3deda;
     --brand: #0b5b50;
     --on-brand: #ffffff;
-    --mark: #d93a29;
+    --mark: #c92f1f;
     --tip: #fff2cc;
     --tip-ink: #5a4200;
   }

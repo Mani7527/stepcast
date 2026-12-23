@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cleanSensitive } from "@/lib/gemini";
+import { imageSize } from "@/lib/image";
 import { GUIDE_LANGUAGES, guideLanguage, langProps, matchLanguage, SPEECH_LANGUAGES } from "@/lib/languages";
 import { areaFrom, toPixels } from "@/lib/redact";
 import { emptyHistory, moveItem, record, redo, undo } from "@/lib/undo";
@@ -93,5 +95,14 @@ describe("voice", () => {
     const real = pcmToWav(Buffer.alloc(2), 8000);
     expect(toWav("audio/wav", real)).toBe(real);
     expect(toWav("audio/mpeg", Buffer.from("ID3x"))).toBeNull();
+  });
+});
+
+describe("image size", () => {
+  it("reads JPEG and PNG headers, and nothing else", () => {
+    expect(imageSize(readFileSync("public/sample/1.jpg"))).toEqual({ w: 1920, h: 1080 });
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAC0lEQVR42mNgwAsAAB4AAeCpUbkAAAAASUVORK5CYII=", "base64");
+    expect(imageSize(png)).toEqual({ w: 3, h: 2 });
+    for (const bad of ["", "GIF89a", "\xff\xd8\xff"]) expect(imageSize(Buffer.from(bad, "latin1"))).toBeNull();
   });
 });

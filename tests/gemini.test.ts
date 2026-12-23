@@ -93,6 +93,30 @@ describe("generateGuide", () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
+  it("goes round again when every model is overloaded, leaving out rate-limited ones", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const status of [503, 429, 503, 404]) fetchMock.mockResolvedValueOnce(new Response("x", { status }));
+      fetchMock.mockResolvedValueOnce(new Response("still busy", { status: 503 }));
+      fetchMock.mockResolvedValueOnce(ok(aiGuide([])));
+      const guide = generateGuide({ frames }, Date.now() + 50_000);
+      await vi.advanceTimersByTimeAsync(1900);
+      expect(fetchMock).toHaveBeenCalledTimes(4); // still pausing
+      await vi.advanceTimersByTimeAsync(200);
+      expect((await guide).title).toBe("T");
+      expect(fetchMock.mock.calls.slice(4).map(modelOf)).toEqual(["gemini-3.5-flash-lite", "gemini-flash-lite-latest"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("doesn't start a round it has no time for", async () => {
+    fetchMock.mockImplementation(async () => new Response("overloaded", { status: 503 }));
+    const err = await generateGuide({ frames }, Date.now() + 9000).catch((e) => e);
+    expect(err.message).toMatch(/busy/);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
   it("stops trying once the request deadline has passed", async () => {
     const err = await generateGuide({ frames }, Date.now() + 1000).catch((e) => e);
     expect(err).toBeInstanceOf(GeminiError);

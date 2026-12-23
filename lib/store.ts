@@ -100,6 +100,7 @@ async function supabaseError(res: Response): Promise<Error> {
   if (res.status === 401) {
     return new Error("Supabase rejected the key. Check SUPABASE_SECRET_KEY (use the secret / service_role key, not the publishable / anon key).");
   }
+  if (missingColumn(body)) return new Error(`This database needs an update. ${SETUP_HINT}`);
   return new Error(`Supabase ${res.status}: ${body.slice(0, 300)}`);
 }
 

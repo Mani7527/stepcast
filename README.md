@@ -19,6 +19,7 @@
 - **Stays up to date.** Edit a guide after publishing it; the link stays the same.
 - **Goes anywhere.** A share page with a guided walkthrough and read-aloud, an embed for other sites, an MP4 with an AI voice, PDF, HTML and Markdown.
 - **Shows what helps.** View counts and "did this help?" answers, with no tracking cookies.
+- **Accessible.** The editor and the walkthrough work from the keyboard, and automated WCAG 2.2 AA checks (axe) pass on every page, in light and dark.
 - **Accounts are optional.** Sign in with Google or GitHub to see your guides on every device.
 
 | Guided walkthrough | Phone, dark mode |
@@ -81,6 +82,9 @@ A daily cron keeps a free Supabase project from pausing. `.env.example` lists ev
 
 - Recordings are up to 5 minutes. Recording needs a desktop browser; live captions need Chrome or Edge.
 - Video export needs a browser with WebCodecs: recent desktop Chrome, Edge or Safari.
+- Checked in Chrome and in WebKit, Safari's engine. Firefox is untested.
+- The app's own buttons are in English, whatever language a guide is in.
+- Hiding something by hand needs a mouse or a finger. The AI's suggestions can be accepted from the keyboard.
 - The free Gemini tier has daily limits, the AI voice most of all.
 - After a guide is deleted, cached screenshots can be served for up to 5 more minutes.
 

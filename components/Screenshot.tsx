@@ -3,11 +3,14 @@
 import { useRef, useState } from "react";
 import { type Area, areaFrom } from "@/lib/redact";
 import type { Flag, Step } from "@/lib/types";
+import { cleanHighlight } from "@/lib/validate";
 import { Highlight } from "./GuideView";
 
 const pos = (a: Area) => ({ left: `${a.x}%`, top: `${a.y}%`, width: `${a.w}%`, height: `${a.h}%` });
 
-/** An editable screenshot: click to place the highlight, or (when hiding) drag over anything private. */
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+/** An editable screenshot: click or use the arrow keys to place the ring, or (when hiding) drag over anything private. */
 export default function Screenshot({
   step,
   n,
@@ -20,7 +23,8 @@ export default function Screenshot({
   n: number;
   hiding: boolean;
   flags: Flag[];
-  onHighlight: (at: { x: number; y: number }) => void;
+  /** `key` groups quick moves with the arrow keys into one undo step. */
+  onHighlight: (at: { x: number; y: number }, key?: string) => void;
   onHide: (area: Area) => void;
 }) {
   const start = useRef<{ x: number; y: number } | null>(null);
@@ -34,6 +38,17 @@ export default function Screenshot({
   };
   return (
     <div
+      role="group"
+      tabIndex={0}
+      aria-label={`Screenshot for step ${n}. Use the arrow keys to move the red ring.`}
+      onKeyDown={(e) => {
+        const by = ARROWS[e.key];
+        if (!by || hiding) return;
+        e.preventDefault();
+        const from = cleanHighlight(step.highlight) ?? { x: 50, y: 50 };
+        const move = (v: number, d: number) => +Math.min(100, Math.max(0, v + d * (e.shiftKey ? 5 : 1))).toFixed(2);
+        onHighlight({ x: move(from.x, by[0]), y: move(from.y, by[1]) }, "ring");
+      }}
       className={`relative mt-4 cursor-crosshair overflow-hidden rounded-lg border select-none ${
         hiding ? "touch-none border-brand ring-2 ring-brand" : "border-line"
       }`}

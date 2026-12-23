@@ -1,7 +1,7 @@
 import { getGuide } from "@/lib/store";
 
 // Serves one step's screenshot as a real image file, so the share page stays a few KB and
-// screenshots are cached: by browsers for a year (published guides never change) and by the CDN
+// screenshots are cached: by browsers for a year (an edited guide gets new addresses, see withImageUrls) and by the CDN
 // for 5 minutes (a deleted guide's screenshots must stop being served soon; revalidateTag can't purge
 // CDN copies of a plain route handler).
 

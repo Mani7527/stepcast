@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import Player from "@/components/Player";
 import { CountView } from "@/components/Reactions";
 import { withImageUrls } from "@/lib/format";
+import { langProps } from "@/lib/languages";
 import { getGuide } from "@/lib/store";
 
 // The walkthrough on its own, for an <iframe> in a help centre, wiki or course. The only page other sites may
@@ -15,7 +16,10 @@ export default async function Embed({ params }: PageProps<"/embed/[id]">) {
   const guide = await getGuide(id);
   if (!guide) notFound();
   return (
-    <div className="flex h-dvh flex-col">
+    <main className="flex h-dvh flex-col">
+      <h1 className="sr-only" {...langProps(guide.lang)}>
+        {guide.title}
+      </h1>
       <CountView id={id} />
       <div className="min-h-0 flex-1">
         <Player guide={withImageUrls(guide, id)} fill />
@@ -25,6 +29,6 @@ export default async function Embed({ params }: PageProps<"/embed/[id]">) {
           Open the full guide in StepCast
         </a>
       </p>
-    </div>
+    </main>
   );
 }

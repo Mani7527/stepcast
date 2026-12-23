@@ -26,6 +26,8 @@ const models = () =>
 const BUDGET_MS = 50_000;
 /** Longest we wait for one model before moving on, so a slow model can't use up the whole budget. */
 const ATTEMPT_MS = 18_000;
+/** Don't start another round with less time than this: an answer usually takes 1-5 s. */
+const MIN_ROUND_MS = 8_000;
 
 /** Error from the Gemini API that the caller may want to inspect (e.g. 400 = bad input). */
 export class GeminiError extends Error {
@@ -73,50 +75,66 @@ async function callGemini(parts: Part[], schema: object, deadline = Date.now() +
   });
 
   const errors: string[] = [];
-  const list = models();
+  let list = models();
 
-  for (const [i, model] of list.entries()) {
-    const remaining = deadline - Date.now();
-    if (remaining < 3000) break;
-    const timeoutMs = i === list.length - 1 ? remaining : Math.min(remaining, ATTEMPT_MS);
-    const attemptEnd = Date.now() + timeoutMs;
-
-    let res = await post(model, key, request(true), timeoutMs);
-    if (typeof res !== "string" && res.status === 400) {
-      const body = await res.text();
-      if (!/thinking/i.test(body)) throw new GeminiError(`Gemini 400: ${body.slice(0, 300)}`, 400);
-      // This model doesn't accept our thinking setting: retry once with its default.
-      res = await post(model, key, request(false), Math.max(1000, attemptEnd - Date.now()));
+  // Each round asks every model once. An overload (503) often clears within seconds, so while there is time, go
+  // round again with the models that may still answer.
+  for (let round = 0; list.length > 0; round++) {
+    if (round > 0) {
+      const pause = Math.min(round * 2000, 6000);
+      if (deadline - Date.now() < pause + MIN_ROUND_MS) break;
+      await new Promise((r) => setTimeout(r, pause));
     }
-    if (typeof res === "string") {
-      errors.push(`${model}: ${res}`);
-      console.warn(`Gemini ${model} ${res}, trying next model`);
-      continue;
-    }
+    const again: string[] = [];
 
-    if (!res.ok) {
-      const body = (await res.text()).slice(0, 300);
-      errors.push(`${model}: ${res.status}`);
-      // Retryable: model gone (404), rate limited (429), overloaded (5xx). Anything else is a request problem.
-      if (res.status === 404 || res.status === 429 || res.status >= 500) {
-        console.warn(`Gemini ${model} ${res.status}, trying next model`);
+    for (const [i, model] of list.entries()) {
+      const remaining = deadline - Date.now();
+      if (remaining < 3000) break;
+      const lastHope = i === list.length - 1 && again.length === 0;
+      const timeoutMs = lastHope ? remaining : Math.min(remaining, ATTEMPT_MS);
+      const attemptEnd = Date.now() + timeoutMs;
+
+      let res = await post(model, key, request(true), timeoutMs);
+      if (typeof res !== "string" && res.status === 400) {
+        const body = await res.text();
+        if (!/thinking/i.test(body)) throw new GeminiError(`Gemini 400: ${body.slice(0, 300)}`, 400);
+        // This model doesn't accept our thinking setting: retry once with its default.
+        res = await post(model, key, request(false), Math.max(1000, attemptEnd - Date.now()));
+      }
+      if (typeof res === "string") {
+        errors.push(`${model}: ${res}`);
+        console.warn(`Gemini ${model} ${res}, trying next model`);
+        if (res !== "timed out") again.push(model); // too slow once is likely too slow again
         continue;
       }
-      throw new GeminiError(`Gemini ${res.status}: ${body}`, res.status);
-    }
 
-    const json = await res.json();
-    const text: string | undefined = json?.candidates?.[0]?.content?.parts
-      ?.filter((p: { thought?: boolean }) => !p.thought)
-      .map((p: { text?: string }) => p.text ?? "")
-      .join("");
-    if (!text) throw new GeminiError("Gemini returned no content (it may have been blocked).", 200);
-    try {
-      return JSON.parse(text);
-    } catch {
-      errors.push(`${model}: invalid JSON`);
-      continue;
+      if (!res.ok) {
+        const body = (await res.text()).slice(0, 300);
+        errors.push(`${model}: ${res.status}`);
+        // Try the next model when this one is gone (404), rate limited (429) or overloaded (5xx). Anything else is
+        // a problem with the request itself.
+        if (res.status === 404 || res.status === 429 || res.status >= 500) {
+          console.warn(`Gemini ${model} ${res.status}, trying next model`);
+          if (res.status >= 500) again.push(model);
+          continue;
+        }
+        throw new GeminiError(`Gemini ${res.status}: ${body}`, res.status);
+      }
+
+      const json = await res.json();
+      const text: string | undefined = json?.candidates?.[0]?.content?.parts
+        ?.filter((p: { thought?: boolean }) => !p.thought)
+        .map((p: { text?: string }) => p.text ?? "")
+        .join("");
+      if (!text) throw new GeminiError("Gemini returned no content (it may have been blocked).", 200);
+      try {
+        return JSON.parse(text);
+      } catch {
+        errors.push(`${model}: invalid JSON`);
+        again.push(model);
+      }
     }
+    list = again;
   }
 
   // Details go to the server log; the user gets a message they can act on.

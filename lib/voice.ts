@@ -32,9 +32,19 @@ export function toWav(mimeType: string, data: Buffer): Buffer | null {
   return pcmToWav(data, num("rate", 24000), num("channels", 1));
 }
 
+/** `status` is 429 when the AI voice is out of quota, 502 when it is worth trying again soon. */
+export class VoiceError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 export async function speak(input: string, voice: Voice, deadline: number): Promise<Buffer> {
   const key = process.env.GEMINI_API_KEY?.trim();
-  if (!key) throw new Error("AI voice needs GEMINI_API_KEY to be set.");
+  if (!key) throw new VoiceError("AI voice needs GEMINI_API_KEY to be set.", 400);
   let limited = false;
   for (const model of MODELS) {
     const left = deadline - Date.now();
@@ -67,9 +77,7 @@ export async function speak(input: string, voice: Voice, deadline: number): Prom
       console.warn(`Voice model ${model}:`, (e as Error).message);
     }
   }
-  throw new Error(
-    limited
-      ? "The AI voice has reached its limit for now. Try again later, or make the video with captions only."
-      : "The AI voice isn't answering. Try again in a minute, or make the video with captions only.",
-  );
+  throw limited
+    ? new VoiceError("The AI voice has reached its limit for now. Try again later, or make the video with captions only.", 429)
+    : new VoiceError("The AI voice isn't answering. Try again in a minute, or make the video with captions only.", 502);
 }

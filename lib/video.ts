@@ -160,7 +160,34 @@ export interface VideoOptions {
   signal: AbortSignal;
 }
 
-/** Fetch every step's voice-over, a few at a time. */
+/** Voice-overs made so far, so trying again, or exporting after a small edit, only records what is new. */
+const recorded = new Map<string, Blob>();
+
+async function voiceOver(text: string, { voice, signal }: VideoOptions): Promise<Blob> {
+  const key = `${voice}\n${text}`;
+  const done = recorded.get(key);
+  if (done) return done;
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch("/api/voice", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, voice }),
+      signal,
+    });
+    if (res.ok) {
+      const wav = await res.blob();
+      recorded.set(key, wav);
+      return wav;
+    }
+    // 502: the voice models are overloaded, which usually passes. Anything else won't change by asking again.
+    if (res.status !== 502 || attempt === 3) {
+      throw new Error((await res.json().catch(() => null))?.error || `The AI voice failed (${res.status}).`);
+    }
+    await new Promise((r) => setTimeout(r, attempt * 2500));
+  }
+}
+
+/** Every step's voice-over, fetched a few at a time. */
 async function fetchVoices(o: VideoOptions): Promise<AudioBuffer[]> {
   const decoder = new OfflineAudioContext(1, 1, 48000);
   const out: AudioBuffer[] = [];
@@ -170,23 +197,7 @@ async function fetchVoices(o: VideoOptions): Promise<AudioBuffer[]> {
   const worker = async () => {
     while (next < texts.length) {
       const i = next++;
-      if (texts[i]) {
-        const ask = () =>
-          fetch("/api/voice", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text: texts[i], voice: o.voice }),
-            signal: o.signal,
-          });
-        let res = await ask();
-        // The voice models are briefly overloaded now and then: one more try before giving up on the whole video.
-        if (res.status === 502) {
-          await new Promise((r) => setTimeout(r, 2500));
-          res = await ask();
-        }
-        if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `The AI voice failed (${res.status}).`);
-        out[i] = await decoder.decodeAudioData(await res.arrayBuffer());
-      }
+      if (texts[i]) out[i] = await decoder.decodeAudioData(await (await voiceOver(texts[i], o)).arrayBuffer());
       o.onProgress("Recording the voice-over", ++done / texts.length);
     }
   };

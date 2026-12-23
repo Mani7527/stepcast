@@ -1,6 +1,6 @@
 import { sharedRateLimit } from "@/lib/ratelimit";
 import { text } from "@/lib/validate";
-import { speak, VOICES } from "@/lib/voice";
+import { speak, VoiceError, VOICES } from "@/lib/voice";
 
 export const maxDuration = 60;
 
@@ -16,6 +16,6 @@ export async function POST(req: Request) {
     const wav = await speak(input, VOICES.find((v) => v === body.voice) ?? "Kore", deadline);
     return new Response(new Uint8Array(wav), { headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" } });
   } catch (e) {
-    return Response.json({ error: (e as Error).message }, { status: 502 });
+    return Response.json({ error: (e as Error).message }, { status: e instanceof VoiceError ? e.status : 502 });
   }
 }

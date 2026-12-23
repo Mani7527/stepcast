@@ -10,6 +10,10 @@ import { Highlight } from "./GuideView";
 
 const never = () => () => {};
 
+/** Read one sentence at a time: some browser voices go silent after about 15 seconds of unbroken speech. */
+const sentences = (text: string, lang: string) =>
+  [...new Intl.Segmenter(lang, { granularity: "sentence" }).segment(text)].map((s) => s.segment.trim()).filter(Boolean);
+
 /**
  * One step at a time: the screenshot zooms in on what to click. "Play" moves on by itself; "Read aloud" uses the
  * device's own voice, so readers need no account and nothing is sent anywhere.
@@ -39,16 +43,26 @@ export default function Player({ guide, fill = false }: { guide: Guide; fill?: b
       else setI(i + 1);
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // Held until the step ends: browsers can drop an utterance nothing refers to, and then never report its end.
+    let speech: SpeechSynthesisUtterance[] = [];
     if (aloud) {
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = lang === "hi-Latn" ? "hi-IN" : lang;
-      u.onend = () => (timer = setTimeout(done, 500));
-      // No voice for this language, or speech blocked: carry on at reading speed.
-      u.onerror = () => live && (timer = setTimeout(done, sceneSeconds(text, null) * 1000));
-      speechSynthesis.speak(u);
+      speech = sentences(text, lang).map((sentence, k, all) => {
+        const u = new SpeechSynthesisUtterance(sentence);
+        u.lang = lang === "hi-Latn" ? "hi-IN" : lang;
+        if (k === all.length - 1) u.onend = () => (timer ??= setTimeout(done, 500));
+        // No voice for this language, or speech blocked: carry on at reading speed.
+        u.onerror = () => {
+          if (!live || timer) return;
+          timer = setTimeout(done, sceneSeconds(text, null) * 1000);
+          speechSynthesis.cancel();
+        };
+        return u;
+      });
+      for (const u of speech) speechSynthesis.speak(u);
     } else timer = setTimeout(done, sceneSeconds(text, null) * 1000);
     return () => {
       live = false;
+      speech = [];
       clearTimeout(timer);
       if (aloud) speechSynthesis.cancel();
     };

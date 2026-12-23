@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { imageSize } from "@/lib/image";
 import { getGuide } from "@/lib/store";
 import { cleanHighlight, cleanImage } from "@/lib/validate";
 
@@ -8,120 +9,108 @@ export const alt = "Preview of a step-by-step guide made with StepCast";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-/** The bundled OG font covers Latin text only; other scripts (e.g. Hindi) would render as boxes. */
-const LATIN = /^[ -~ -ɏ–—‘-‟…]*$/;
+/**
+ * The bundled font has Latin letters only, and the renderer can't shape scripts like Hindi or Arabic. Guides in
+ * those get a card with a bigger screenshot and no words: the app showing the card prints the title next to it.
+ */
+const LATIN = /^[ -~ -ɏ–—‘-‟…]*$/;
+
+const PAD = 56;
+const RED = "#ff7463";
+
+/** Step numbers instead of "5 steps", so the card needs no translation: 1 2 3 4 5, or 1 2 3 4 … 12. */
+function numbers(count: number): string[] {
+  const all = Array.from({ length: count }, (_, i) => String(i + 1));
+  return count <= 7 ? all : [...all.slice(0, 5), "…", String(count)];
+}
 
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const guide = await getGuide(id).catch(() => null);
 
-  const title = guide?.title && LATIN.test(guide.title) ? guide.title.slice(0, 90) : "Step-by-step guide";
-  const steps = guide?.steps.length ?? 0;
+  const title = !guide ? "Show it once. Share the guide." : LATIN.test(guide.title) ? guide.title.slice(0, 90).trim() : "";
   const first = guide?.steps.find((s) => cleanImage(s.image));
   const shot = first ? cleanImage(first.image) : null;
-  const ring = first ? cleanHighlight(first.highlight) : null;
-  const SHOT_W = 626;
-  const SHOT_H = 352;
+  const px = shot ? imageSize(Buffer.from(shot.slice(shot.indexOf(",") + 1), "base64")) : null;
+  // The whole screenshot always fits, whatever its shape, so the ring can't end up outside the card.
+  const room = title ? { w: 640, h: 518 } : { w: 1088, h: 430 };
+  const k = px ? Math.min(room.w / px.w, room.h / px.h) : 0;
+  const ring = cleanHighlight(first?.highlight);
+
+  const brand = (
+    <div style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 36, color: "#fff" }}>
+      <div style={{ display: "flex", width: 44, height: 44, borderRadius: 44, border: `7px solid ${RED}` }} />
+      StepCast
+    </div>
+  );
+  const steps = (
+    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      {numbers(guide?.steps.length ?? 0).map((n, i) => (
+        <div
+          key={i}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            width: 44,
+            height: 44,
+            borderRadius: 44,
+            fontSize: 24,
+            ...(n === "…" ? { color: "#c5e3db" } : { background: "#fff", color: "#0b5b50" }),
+          }}
+        >
+          {n}
+        </div>
+      ))}
+    </div>
+  );
+  const picture = shot && px && (
+    <div style={{ display: "flex", position: "relative", width: px.w * k, height: px.h * k, borderRadius: 16, overflow: "hidden" }}>
+      {/* eslint-disable-next-line jsx-a11y/alt-text */}
+      <img src={shot} width={px.w * k} height={px.h * k} />
+      {ring && (
+        <div
+          style={{
+            position: "absolute",
+            left: `${ring.x}%`,
+            top: `${ring.y}%`,
+            marginLeft: -29,
+            marginTop: -29,
+            width: 58,
+            height: 58,
+            borderRadius: 58,
+            border: "6px solid #e8412f",
+          }}
+        />
+      )}
+    </div>
+  );
 
   return new ImageResponse(
-    (
-      <div style={{ width: "100%", height: "100%", display: "flex", background: "#e3efeb", padding: 48, gap: 40 }}>
-        <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", width: 430 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 32, fontWeight: 700, color: "#0b5b50" }}>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                width: 44,
-                height: 44,
-                borderRadius: 12,
-                background: "#0b5b50",
-                color: "white",
-                fontSize: 26,
-              }}
-            >
-              S
-            </div>
-            StepCast
-          </div>
-          <div style={{ display: "flex", fontSize: title.length > 50 ? 44 : 54, fontWeight: 700, color: "#18181b", lineHeight: 1.15 }}>
+    title ? (
+      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", gap: 48, background: "#0b5b50", padding: PAD }}>
+        <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", height: "100%", flex: 1 }}>
+          {brand}
+          <div style={{ display: "flex", color: "#fff", fontSize: !picture ? 88 : title.length > 50 ? 44 : 54, lineHeight: 1.12, letterSpacing: -1 }}>
             {title}
           </div>
-          <div style={{ display: "flex", fontSize: 28, color: "#52525b" }}>
-            {steps > 0 ? `${steps} step${steps === 1 ? "" : "s"} · with screenshots` : "Show it once. Get the guide."}
-          </div>
+          {steps}
         </div>
-        <div style={{ display: "flex", flex: 1, alignItems: "center", justifyContent: "center" }}>
-          {shot ? (
-            // The frame crops; the image keeps its own aspect ratio (only a width is given) and the ring sits
-            // in the same box as the image, so its percentages line up for any screen shape (16:9, 16:10, 4:3…).
-            <div
-              style={{
-                display: "flex",
-                position: "relative",
-                alignItems: "center",
-                width: SHOT_W,
-                height: SHOT_H,
-                borderRadius: 16,
-                overflow: "hidden",
-                border: "2px solid #c7d2fe",
-                boxShadow: "0 20px 40px rgba(79,70,229,0.18)",
-              }}
-            >
-              <div style={{ display: "flex", position: "relative", flexShrink: 0 }}>
-                {/* eslint-disable-next-line jsx-a11y/alt-text */}
-                <img src={shot} width={SHOT_W - 4} />
-                {ring && (
-                  <div
-                    style={{
-                      position: "absolute",
-                      left: `${ring.x}%`,
-                      top: `${ring.y}%`,
-                      marginLeft: -26,
-                      marginTop: -26,
-                      width: 52,
-                      height: 52,
-                      borderRadius: 26,
-                      border: "4px solid #e8412f",
-                    }}
-                  />
-                )}
-              </div>
-            </div>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 18, width: 420 }}>
-              {[0.95, 0.7, 0.85].map((w, i) => (
-                <div key={i} style={{ display: "flex", alignItems: "center", gap: 18 }}>
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      flexShrink: 0,
-                      width: 52,
-                      height: 52,
-                      borderRadius: 26,
-                      background: "#0b5b50",
-                      color: "white",
-                      fontSize: 26,
-                    }}
-                  >
-                    {i + 1}
-                  </div>
-                  <div style={{ display: "flex", flexShrink: 0, height: 22, width: Math.round(w * 340), borderRadius: 11, background: "#c7d2fe" }} />
-                </div>
-              ))}
-            </div>
-          )}
+        {picture}
+      </div>
+    ) : (
+      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#0b5b50", padding: PAD }}>
+        <div style={{ display: "flex", justifyContent: "space-between" }}>
+          {brand}
+          {steps}
         </div>
+        <div style={{ display: "flex", justifyContent: "center" }}>{picture}</div>
       </div>
     ),
     {
       ...size,
-      // Published guides never change, so browsers may keep the card; the CDN keeps it only briefly so
-      // a deleted guide's card (which shows its first screenshot) stops being served within minutes.
-      headers: guide ? { "Cache-Control": "public, max-age=31536000, s-maxage=300, immutable" } : undefined,
+      // Short, because a guide can be edited or deleted and its card shows a screenshot.
+      headers: guide ? { "Cache-Control": "public, max-age=300, s-maxage=300" } : undefined,
     },
   );
 }

@@ -6,12 +6,18 @@ import { sharedRateHit } from "./store";
 
 const buckets = new Map<string, { count: number; resetAt: number }>();
 
+/** One IPv6 customer usually has a whole /64 of addresses, so those count as one. IPv4 is used as it is. */
+function network(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  if (ip.includes(".")) return ip.slice(ip.lastIndexOf(":") + 1); // IPv4 written as IPv6: "::ffff:1.2.3.4"
+  const [head, tail] = ip.split("::").map((s) => s.split(":").filter(Boolean));
+  const groups = tail ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill("0"), ...tail] : head;
+  return groups.slice(0, 4).join(":");
+}
+
 function clientIp(req: Request) {
-  return (
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip")?.trim() ||
-    "local"
-  );
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip")?.trim();
+  return ip ? network(ip) : "local";
 }
 
 /**

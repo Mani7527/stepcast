@@ -2,6 +2,7 @@
 
 import { useRef, useState, useSyncExternalStore } from "react";
 import { findPublished, subscribePublished } from "@/lib/history";
+import { printGuide } from "@/lib/print";
 import type { Guide } from "@/lib/types";
 import Player from "./Player";
 
@@ -10,6 +11,7 @@ export default function ShareBar({ guide, id }: { guide: Guide; id?: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const mine = useSyncExternalStore(
     subscribePublished,
     () => Boolean(id && findPublished(id)?.deleteToken),
@@ -27,8 +29,16 @@ export default function ShareBar({ guide, id }: { guide: Guide; id?: string }) {
       >
         Walk me through it
       </button>
-      <button className="btn" onClick={() => window.print()}>
-        Save as PDF
+      <button
+        className="btn"
+        aria-disabled={printing}
+        onClick={() => {
+          if (printing) return;
+          setPrinting(true);
+          printGuide().finally(() => setPrinting(false));
+        }}
+      >
+        {printing ? "Loading screenshots…" : "Save as PDF"}
       </button>
       <button
         className="btn"

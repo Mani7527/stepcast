@@ -49,11 +49,18 @@ export default function Library() {
       body: JSON.stringify({ guides: claimable.slice(0, 50).map((e) => ({ id: e.id, token: e.deleteToken })) }),
     }).catch(() => null);
     const json = await res?.json().catch(() => null);
-    setMsg(
-      res?.ok
-        ? `Added ${json.claimed.length} ${json.claimed.length === 1 ? "guide" : "guides"} to your account.`
-        : json?.error || "Couldn't add them. Try again.",
-    );
+    if (res?.ok) {
+      const added: string[] = json.claimed;
+      // The rest were deleted from another device (then drop them from this browser too) or are in another account.
+      for (const e of claimable.slice(0, 50).filter((g) => !added.includes(g.id))) {
+        if ((await fetch(`/api/guides/${e.id}`).catch(() => null))?.status === 404) forgetPublished(e.id);
+      }
+      setMsg(
+        added.length > 0
+          ? `Added ${added.length} ${added.length === 1 ? "guide" : "guides"} to your account.`
+          : "Nothing to add: those guides were deleted, or they are in another account.",
+      );
+    } else setMsg(json?.error || "Couldn't add them. Try again.");
     await load();
     setBusy(false);
   }

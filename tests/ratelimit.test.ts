@@ -14,6 +14,18 @@ describe("rateLimit", () => {
     expect((await res.json()).error).toMatch(/Too many requests/);
   });
 
+  it("counts one IPv6 network as one client, and keeps other clients apart", () => {
+    const allowed = (ip: string) => rateLimit(req(ip), "t6", 1, 60_000) === null;
+    expect(allowed("2001:db8:1:2:aaaa::1")).toBe(true);
+    expect(allowed("2001:db8:1:2::9")).toBe(false); // same /64
+    expect(allowed("2001:db8:1:3::9")).toBe(true);
+    expect(allowed("2001:db8::9")).toBe(true); // 2001:db8:0:0
+    expect(allowed("2001:db8:0:0:5::1")).toBe(false);
+    expect(allowed("::ffff:9.9.9.9")).toBe(true);
+    expect(allowed("::ffff:8.8.8.8")).toBe(true); // IPv4 clients never share a count
+    expect(allowed("9.9.9.9")).toBe(false);
+  });
+
   it("counts each client IP and each route separately", () => {
     expect(rateLimit(req("2.2.2.2"), "t2", 1, 60_000)).toBeNull();
     expect(rateLimit(req("3.3.3.3"), "t2", 1, 60_000)).toBeNull();

@@ -78,7 +78,7 @@ function guardLeaving(on: boolean) {
   else window.removeEventListener("beforeunload", warnBeforeLeaving);
 }
 
-/** `languages`: names of the languages to speak and write in, by code. */
+/** `languages`: menu names of the languages to speak and write in, see languageLabels. */
 export default function Studio({ languages }: { languages: Record<string, string> }) {
   const site = useI18n();
   const { lang, explain } = site;
@@ -584,7 +584,7 @@ export default function Studio({ languages }: { languages: Record<string, string
                 >
                   {SPEECH_LANGUAGES.map((l) => (
                     <option key={l.code} value={l.code}>
-                      {languages[l.code]}
+                      {languages[l.native]}
                     </option>
                   ))}
                 </select>
@@ -598,7 +598,7 @@ export default function Studio({ languages }: { languages: Record<string, string
                 >
                   {GUIDE_LANGUAGES.map((l) => (
                     <option key={l.code} value={l.code}>
-                      {languages[l.code]}
+                      {languages[l.native]}
                     </option>
                   ))}
                 </select>

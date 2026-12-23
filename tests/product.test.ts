@@ -118,7 +118,7 @@ describe("voice", () => {
 
 describe("image size", () => {
   it("reads JPEG and PNG headers, and nothing else", () => {
-    expect(imageSize(readFileSync("public/sample/1.jpg"))).toEqual({ w: 1920, h: 1080 });
+    expect(imageSize(readFileSync("public/sample/en/1.jpg"))).toEqual({ w: 1920, h: 1080 });
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAC0lEQVR42mNgwAsAAB4AAeCpUbkAAAAASUVORK5CYII=", "base64");
     expect(imageSize(png)).toEqual({ w: 3, h: 2 });
     for (const bad of ["", "GIF89a", "\xff\xd8\xff"]) expect(imageSize(Buffer.from(bad, "latin1"))).toBeNull();

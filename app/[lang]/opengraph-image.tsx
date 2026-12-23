@@ -3,25 +3,19 @@ import path from "node:path";
 import { ImageResponse } from "next/og";
 import GuideCard, { LATIN } from "@/components/GuideCard";
 import { dictionary } from "@/lib/i18n";
-import { toLocale } from "@/lib/i18n/config";
+import { LOCALES, toLocale } from "@/lib/i18n/config";
 import { sampleGuide } from "@/lib/sample";
 
-// The card shown when one of the site's own pages is shared.
+// The card shown when one of the site's own pages is shared, drawn once per language when the site is built.
+// layout.tsx links to it, with a description in that language.
 
-const size = { width: 1200, height: 630 };
-
-const read = async (tag: string) => {
-  const lang = toLocale(tag) ?? "en";
-  return { lang, ...(await dictionary(lang)).pages };
-};
-
-export async function generateImageMetadata({ params }: { params: { lang: string } }) {
-  const { card } = await read(params.lang);
-  return [{ id: "card", alt: card.alt, size, contentType: "image/png" }];
-}
+export const size = { width: 1200, height: 630 };
+export const contentType = "image/png";
+export const generateStaticParams = () => LOCALES.map((lang) => ({ lang }));
 
 export default async function Image({ params }: { params: Promise<{ lang: string }> }) {
-  const { lang, card, sample } = await read((await params).lang);
+  const lang = toLocale((await params).lang) ?? "en";
+  const { card, sample } = (await dictionary(lang)).pages;
   if (!LATIN.test(card.line1)) {
     const guide = sampleGuide(lang, sample);
     const [first, ...others] = guide.steps;
@@ -33,7 +27,7 @@ export default async function Image({ params }: { params: Promise<{ lang: string
     (
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#0b5b50", color: "#fff", padding: 72 }}>
         <div style={{ display: "flex", fontSize: 36, fontWeight: 700 }}>StepCast</div>
-        <div style={{ display: "flex", flexDirection: "column", fontSize: 104, fontWeight: 800, lineHeight: 1.05, letterSpacing: -3 }}>
+        <div style={{ display: "flex", flexDirection: "column", fontSize: card.line2.length > 18 ? 96 : 104, fontWeight: 800, lineHeight: 1.05, letterSpacing: -3 }}>
           <span>{card.line1}</span>
           <div style={{ display: "flex", alignItems: "center" }}>
             <span>{card.line2}</span>

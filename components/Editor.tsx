@@ -43,7 +43,7 @@ interface Props {
   setGuide: (g: Guide) => void;
   frames: Frame[];
   setFrames: (f: Frame[]) => void;
-  /** Names of the languages to translate to, by code. */
+  /** Menu names of the languages to translate to: see languageLabels. */
   languages: Record<string, string>;
   /** Id of the published guide being edited, or null for a new one. */
   editing: string | null;
@@ -299,7 +299,7 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
                 </option>
                 {GUIDE_LANGUAGES.filter((l) => l.code !== guide.lang).map((l) => (
                   <option key={l.code} value={l.code}>
-                    {languages[l.code]}
+                    {languages[l.native]}
                   </option>
                 ))}
               </select>

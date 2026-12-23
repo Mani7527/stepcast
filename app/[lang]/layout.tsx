@@ -12,13 +12,15 @@ const atkinson = Atkinson_Hyperlegible_Next({ variable: "--font-atkinson", subse
 export const generateStaticParams = () => LOCALES.map((lang) => ({ lang }));
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { title, description } = (await getI18n()).pages.site;
+  const { lang, pages } = await getI18n();
+  const { title, description } = pages.site;
+  const images = [{ url: `/${lang}/opengraph-image`, width: 1200, height: 630, type: "image/png", alt: pages.card.alt }];
   return {
     metadataBase: new URL(siteUrl() ?? "http://localhost:3000"),
     title: { default: title, template: "%s | StepCast" },
     description,
     applicationName: "StepCast",
-    openGraph: { title, description, siteName: "StepCast", type: "website" },
+    openGraph: { title, description, siteName: "StepCast", type: "website", images },
     twitter: { card: "summary_large_image", title, description },
   };
 }

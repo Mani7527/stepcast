@@ -1,19 +1,14 @@
 // The example guide shown on the home page and at /example: how to make a guide with StepCast itself.
-// The screenshots in public/sample are real ones of the app.
+// Its screenshots are real ones of the app, taken in each language of the site.
 
 import type { Locale } from "./i18n/config";
 import type { English } from "./i18n/en";
 import { GUIDE_LANGUAGES, matchLanguage } from "./languages";
-import type { Guide } from "./types";
+import measured from "./sample-rings.json";
+import type { Guide, Highlight } from "./types";
 
-/** Where the ring goes in each screenshot. */
-const RINGS = [
-  { x: 89.9, y: 4.1 },
-  { x: 32.3, y: 68.2 },
-  { x: 26.9, y: 94.1 },
-  { x: 38.7, y: 47.7 },
-  { x: 84.6, y: 16.9 },
-];
+/** Where the ring goes in each screenshot, measured when it was taken: buttons are wider in some languages. */
+const RINGS: Record<Locale, Highlight[]> = measured;
 
 export const sampleGuide = (lang: Locale, { title, summary, steps }: English["pages"]["sample"]): Guide => ({
   title,
@@ -26,7 +21,7 @@ export const sampleGuide = (lang: Locale, { title, summary, steps }: English["pa
     title: s.title,
     description: s.text,
     tip: "tip" in s ? s.tip : undefined,
-    image: `/sample/${i + 1}.jpg`,
-    highlight: RINGS[i],
+    image: `/sample/${lang}/${i + 1}.jpg`,
+    highlight: RINGS[lang][i],
   })),
 });

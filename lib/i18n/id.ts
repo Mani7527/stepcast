@@ -264,6 +264,8 @@ const id: Dictionary = {
       cantRecord:
         "Browser ini tidak bisa merekam layar. Gunakan Chrome, Edge, Firefox, atau Safari di komputer, atau unggah video.",
       sharingStopped: "Berbagi layar berhenti sebelum rekaman dimulai. Mulai lagi jika Anda sudah siap.",
+      screenBlocked:
+        "Komputer Anda tidak mengizinkan browser ini merekam layar. Di Mac, izinkan di Pengaturan Sistem, bagian Privasi & Keamanan, lalu mulai ulang browser.",
       micBlocked: "Mikrofon diblokir, jadi rekaman ini tidak punya narasi.",
       noPicture: "Layar yang dibagikan tidak bisa ditampilkan. Mulai lagi.",
       noScreenshots: "Tidak ada tangkapan layar yang tersimpan. Coba merekam beberapa detik lebih lama.",

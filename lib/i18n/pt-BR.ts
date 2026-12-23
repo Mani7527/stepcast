@@ -282,6 +282,8 @@ const ptBR: Dictionary = {
       cantRecord:
         "Este navegador não permite gravar a tela. Use o Chrome, o Edge, o Firefox ou o Safari no computador, ou envie um vídeo.",
       sharingStopped: "O compartilhamento de tela parou antes de a gravação começar. Comece de novo quando quiser.",
+      screenBlocked:
+        "Seu computador não deixou este navegador gravar a tela. No Mac, permita isso nos Ajustes do Sistema, em Privacidade e Segurança, e reinicie o navegador.",
       micBlocked: "O microfone está bloqueado, então esta gravação não tem narração.",
       noPicture: "Não foi possível mostrar a tela compartilhada. Comece de novo.",
       noScreenshots: "Nenhuma captura de tela foi salva. Tente gravar por mais alguns segundos.",

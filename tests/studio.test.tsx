@@ -562,6 +562,20 @@ describe("a new recording", () => {
     expect(leave()).toBe("goes");
   });
 
+  it("says so when the computer doesn't let the browser record, but not when the picker is closed", async () => {
+    // What Chrome says
+    const picker = vi.fn().mockRejectedValueOnce(new DOMException("Permission denied by system", "NotAllowedError"));
+    vi.stubGlobal("navigator", { languages: ["en"], mediaDevices: { getDisplayMedia: picker } });
+    visit("/studio");
+    await press(ui.studio.start);
+    await says(ui.errors.screenBlocked);
+    picker.mockRejectedValueOnce(new DOMException("Permission denied by user", "NotAllowedError"));
+    await press(ui.studio.start);
+    await until(() => picker.mock.calls.length === 2);
+    await pause();
+    expect(document.body.textContent).not.toContain(ui.errors.screenBlocked);
+  });
+
   it("is finished, not thrown away, when the page is left", async () => {
     const track = { readyState: "live", stop: vi.fn(), addEventListener() {} };
     const stream = Object.assign(new MediaStream(), { getTracks: () => [track], getVideoTracks: () => [track] });

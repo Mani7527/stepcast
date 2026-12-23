@@ -283,6 +283,8 @@ const es: Dictionary = {
       cantRecord:
         "Este navegador no permite grabar la pantalla. Usa la versión de escritorio de Chrome, Edge, Firefox o Safari, o sube un video.",
       sharingStopped: "Se dejó de compartir la pantalla antes de empezar a grabar. Vuelve a empezar cuando quieras.",
+      screenBlocked:
+        "Tu equipo no permitió que este navegador grabara la pantalla. En un Mac, permítelo en Ajustes del Sistema, dentro de Privacidad y seguridad, y reinicia el navegador.",
       micBlocked: "El micrófono está bloqueado, así que esta grabación no tiene narración.",
       noPicture: "No se pudo mostrar la pantalla compartida. Vuelve a empezar.",
       noScreenshots: "No se guardó ninguna captura. Prueba a grabar unos segundos más.",

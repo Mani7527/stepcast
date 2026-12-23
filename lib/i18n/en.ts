@@ -291,6 +291,8 @@ export const en = {
       cantRecord:
         "Screen recording isn't supported in this browser. Use desktop Chrome, Edge, Firefox or Safari, or upload a video instead.",
       sharingStopped: "Screen sharing stopped before the recording began. Start again when you're ready.",
+      screenBlocked:
+        "Your computer didn't let this browser record the screen. On a Mac, allow it in System Settings, under Privacy & Security, then restart the browser.",
       micBlocked: "The microphone is blocked, so this recording has no narration.",
       noPicture: "Couldn't show the shared screen. Start again.",
       noScreenshots: "No screenshots were captured. Try recording for a few seconds longer.",

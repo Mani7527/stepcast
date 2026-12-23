@@ -478,8 +478,11 @@ export default function Studio({ languages }: { languages: Record<string, string
     };
     try {
       r.display = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 10 }, audio: false });
-    } catch {
-      return; // user cancelled the picker
+    } catch (e) {
+      // Closing the picker needs no message. But a computer can refuse too: a Mac does until its settings allow it.
+      const closed = e instanceof DOMException && e.name === "NotAllowedError" && !/system/i.test(e.message);
+      if (!closed) setError(site.t.errors.screenBlocked);
+      return;
     }
     if (abandoned()) return;
     // Asked only after the picker: a dialog before it could use up the click that getDisplayMedia needs.

@@ -287,6 +287,8 @@ const fr: Dictionary = {
         "Ce navigateur ne permet pas d’enregistrer l’écran. Utilisez Chrome, Edge, Firefox ou Safari sur ordinateur, ou importez une vidéo.",
       sharingStopped:
         "Le partage d’écran s’est arrêté avant le début de l’enregistrement. Recommencez quand vous voulez.",
+      screenBlocked:
+        "Votre ordinateur n’a pas laissé ce navigateur enregistrer l’écran. Sur un Mac, autorisez-le dans Réglages Système, sous Confidentialité et sécurité, puis redémarrez le navigateur.",
       micBlocked: "Le micro est bloqué, cet enregistrement n’a donc pas de narration.",
       noPicture: "Impossible d’afficher l’écran partagé. Recommencez.",
       noScreenshots: "Aucune capture n’a été enregistrée. Essayez d’enregistrer quelques secondes de plus.",

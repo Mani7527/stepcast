@@ -293,6 +293,8 @@ const de: Dictionary = {
         "Dieser Browser kann den Bildschirm nicht aufnehmen. Nimm Chrome, Edge, Firefox oder Safari auf einem Computer, oder lade ein Video hoch.",
       sharingStopped:
         "Die Bildschirmfreigabe wurde beendet, bevor die Aufnahme begonnen hat. Starte noch einmal, wenn du so weit bist.",
+      screenBlocked:
+        "Dein Computer hat diesen Browser den Bildschirm nicht aufnehmen lassen. Erlaube es auf einem Mac in den Systemeinstellungen unter Datenschutz & Sicherheit und starte dann den Browser neu.",
       micBlocked: "Das Mikrofon ist blockiert, deshalb hat diese Aufnahme keinen Ton.",
       noPicture: "Der geteilte Bildschirm konnte nicht angezeigt werden. Starte noch einmal.",
       noScreenshots: "Es wurden keine Screenshots aufgenommen. Nimm ein paar Sekunden länger auf.",

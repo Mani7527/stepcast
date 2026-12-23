@@ -7,7 +7,7 @@
 - **Try it:** https://stepcast.manikesh.online (no account needed)
 - **Video walkthrough** of the first version: https://youtu.be/vmmhWS6k_P0
 
-![The StepCast editor after AI generation, pointing out an email address and a phone number to hide](docs/screenshots/editor.jpg)
+![A new guide in the StepCast editor, which points out the email addresses and phone numbers in a screenshot](docs/screenshots/editor.jpg)
 
 ## What it does
 

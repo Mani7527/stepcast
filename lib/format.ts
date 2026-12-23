@@ -27,7 +27,7 @@ export function inlineMd(s: string) {
 export const plainText = (s: string): string => s.replace(MARKS, (_, code, bold) => code ?? plainText(bold));
 
 /** Split text by the browser's rules for any language: Japanese, Chinese and Thai have no spaces between words. */
-export const segments = (text: string, by: "word" | "sentence", lang?: string) =>
+export const segments = (text: string, by: "grapheme" | "word" | "sentence", lang?: string) =>
   [...new Intl.Segmenter(lang, { granularity: by }).segment(text)].map((s) => s.segment);
 
 export function slugify(s: string) {

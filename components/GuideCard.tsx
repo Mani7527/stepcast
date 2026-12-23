@@ -13,6 +13,8 @@ export const LATIN = /^[ -~ -ɏ–—‘-‟…]*$/;
 
 const PAD = 56;
 const RED = "#ff7463";
+/** Drawing takes 4 bytes for each pixel: a file of a few kilobytes can hold enough of them to use up the server's memory. */
+const MAX_PIXELS = 16_000_000;
 
 /** Step numbers instead of "5 steps", so the card needs no translation: 1 2 3 4 5, or 1 2 3 4 … 12. */
 function numbers(count: number): string[] {
@@ -25,7 +27,8 @@ export default function GuideCard({ guide }: { guide: Guide | null }) {
   const title = LATIN.test(words) ? words.slice(0, 90).trim() : "";
   const first = guide?.steps.find((s) => cleanImage(s.image));
   const shot = first ? cleanImage(first.image) : null;
-  const px = shot ? imageSize(Buffer.from(shot.slice(shot.indexOf(",") + 1), "base64")) : null;
+  const size = shot ? imageSize(Buffer.from(shot.slice(shot.indexOf(",") + 1), "base64")) : null;
+  const px = size && size.w * size.h <= MAX_PIXELS ? size : null;
   // The whole screenshot always fits, whatever its shape, so the ring can't end up outside the card.
   const room = title ? { w: 640, h: 518 } : { w: 1088, h: 430 };
   const k = px ? Math.min(room.w / px.w, room.h / px.h) : 0;
@@ -84,7 +87,7 @@ export default function GuideCard({ guide }: { guide: Guide | null }) {
     <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", gap: 48, background: "#0b5b50", padding: PAD }}>
       <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", height: "100%", flex: 1 }}>
         {brand}
-        <div style={{ display: "flex", color: "#fff", fontSize: !picture ? 88 : title.length > 50 ? 44 : 54, lineHeight: 1.12, letterSpacing: -1 }}>
+        <div style={{ display: "flex", color: "#fff", fontSize: !picture ? 88 : title.length > 50 ? 44 : 54, lineHeight: 1.12, letterSpacing: -1, wordBreak: "break-word" }}>
           {title}
         </div>
         {steps}

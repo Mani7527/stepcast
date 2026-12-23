@@ -55,14 +55,17 @@ export const seconds = (lang: Locale, s: number) =>
 export const list = (lang: Locale, items: string[]) => new Intl.ListFormat(intl(lang), { type: "conjunction" }).format(items);
 
 const DATES = {
-  /** 23 December 2026, the same for every reader. */
-  long: { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" },
-  /** 23 Dec 2026, in the reader's time zone. */
+  /** 23 December 2026 */
+  long: { day: "numeric", month: "long", year: "numeric" },
+  /** 23 Dec 2026 */
   medium: { dateStyle: "medium" },
   /** 23 Dec */
   short: { day: "numeric", month: "short" },
 } satisfies Record<string, Intl.DateTimeFormatOptions>;
 
-/** Empty when there is no such date: this browser's saved list can hold anything, and Intl throws on it. */
-export const date = (lang: Locale, iso: string, style: keyof typeof DATES) =>
-  Number.isNaN(Date.parse(iso)) ? "" : new Intl.DateTimeFormat(intl(lang), DATES[style]).format(new Date(iso));
+/**
+ * The day at that moment, where this runs, unless a time zone is given: on the server, that would be anywhere. Empty when
+ * there is no such date: this browser's saved list can hold anything, and Intl throws on it.
+ */
+export const date = (lang: Locale, iso: string, style: keyof typeof DATES, timeZone?: string) =>
+  Number.isNaN(Date.parse(iso)) ? "" : new Intl.DateTimeFormat(intl(lang), { ...DATES[style], timeZone }).format(new Date(iso));

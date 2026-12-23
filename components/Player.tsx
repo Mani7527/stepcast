@@ -175,7 +175,7 @@ export default function Player({ guide, fill = false, takeFocus = false }: Props
         aria-live={playing ? "off" : "polite"}
         className={`px-5 pt-4 wrap-anywhere ${
           fill
-            ? "h-28 shrink-0 overflow-y-auto pb-5 [mask-image:linear-gradient(#000_calc(100%-1.25rem),transparent)] upright:h-48 sideways:h-auto"
+            ? "h-40 shrink-0 overflow-y-auto pb-5 [mask-image:linear-gradient(#000_calc(100%-1.25rem),transparent)] upright:h-56 sideways:h-auto"
             : "min-h-32"
         }`}
       >

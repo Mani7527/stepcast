@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { segments } from "@/lib/format";
 import { cleanSensitive } from "@/lib/gemini";
 import { imageSize } from "@/lib/image";
 import { GUIDE_LANGUAGES, guideLanguage, langProps, matchLanguage, SPEECH_LANGUAGES } from "@/lib/languages";
@@ -115,6 +116,16 @@ describe("video", () => {
     const lines = wrapLines(ja, 8, width);
     expect(lines.length).toBeGreaterThan(1);
     expect(lines.join("")).toBe(ja);
+  });
+  it("breaks a word that is wider than a line, but never a letter from its accent or vowel sign", () => {
+    const width = (s: string) => segments(s, "grapheme").length;
+    const address = "https://example.com/a/very/long/address-without-a-single-space.html";
+    const lines = wrapLines(`Open ${address} now`, 20, width);
+    expect(lines.every((l) => width(l) <= 20)).toBe(true);
+    expect(lines.join("").replace(/ /g, "")).toBe(`Open${address}now`);
+    const hi = "सेटिंग्सकॉन्फ़िगरेशन".repeat(4);
+    const letters = new Set(segments(hi, "grapheme"));
+    expect(wrapLines(hi, 7, width).flatMap((l) => segments(l, "grapheme")).every((g) => letters.has(g))).toBe(true);
   });
 });
 

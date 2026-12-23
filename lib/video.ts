@@ -52,12 +52,13 @@ export function speechPieces(text: string): string[] {
   return [...pieces, piece.trim()].filter(Boolean);
 }
 
-/** Break text into lines no wider than `max`. */
+/** Break text into lines no wider than `max`: between words, and inside one that is wider than a line, like a file name. */
 export function wrapLines(text: string, max: number, measure: (s: string) => number): string[] {
   const lines: string[] = [];
   let line = "";
-  for (const w of segments(text, "word")) {
-    if (line.trim() && measure(line + w) > max && !/^[\s\p{P}]+$/u.test(w)) {
+  for (const w of segments(text, "word").flatMap((w) => (measure(w) > max ? segments(w, "grapheme") : [w]))) {
+    // A comma or a space may stick out a little.
+    if (line.trim() && measure(line + w) > (/^[\s\p{P}]+$/u.test(w) ? 1.04 : 1) * max) {
       lines.push(line.trim());
       line = w;
     } else line += w;

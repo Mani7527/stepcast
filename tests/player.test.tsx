@@ -59,7 +59,7 @@ describe("Player", () => {
   it("goes through the steps by hand and with the arrow keys, but not past the end", async () => {
     show(<Player guide={guide} takeFocus />);
     await at("One");
-    expect(document.activeElement).toBe(document.querySelector("[role=group]"));
+    await until(() => document.activeElement === document.querySelector("[role=group]"));
     expect(document.querySelector("[role=group]")!.getAttribute("aria-label")).toBe("Use Save");
     key("ArrowLeft");
     await press(t.next);

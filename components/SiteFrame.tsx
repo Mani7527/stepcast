@@ -21,7 +21,8 @@ export default async function SiteFrame({ children }: { children: React.ReactNod
               <Logo /> <span>StepCast</span>
             </Link>
           </div>
-          <Link href="/example" className={`${link} hidden sm:inline`}>
+          {/* Loading it ahead of time would load its first screenshots too, on every page. */}
+          <Link href="/example" prefetch={false} className={`${link} hidden sm:inline`}>
             {pages.site.example}
           </Link>
           <Link href="/library" className={link}>

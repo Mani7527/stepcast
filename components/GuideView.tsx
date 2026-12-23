@@ -1,11 +1,12 @@
 import { inlineMd } from "@/lib/format";
 import type { Locale } from "@/lib/i18n/config";
 import type { English } from "@/lib/i18n/en";
-import { count, date, fill } from "@/lib/i18n/format";
+import { count, fill } from "@/lib/i18n/format";
 import { rich } from "@/lib/i18n/rich";
 import { langProps } from "@/lib/languages";
 import type { Guide } from "@/lib/types";
 import { cleanHighlight } from "@/lib/validate";
+import Day from "./Day";
 
 /**
  * Read-only rendering of a guide (share page + preview). The guide keeps its own language and direction; the words
@@ -28,7 +29,7 @@ export default function GuideView({ guide, lang, dir, t }: { guide: Guide; lang:
           {day
             ? rich(guide.updatedAt ? t.guide.updated : t.guide.published, {
                 steps,
-                date: <time dateTime={day}>{date(lang, day, "long")}</time>,
+                date: <Day at={day} lang={lang} />,
               })
             : steps}
         </bdi>

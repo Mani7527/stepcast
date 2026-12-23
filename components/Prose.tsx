@@ -21,7 +21,7 @@ export default async function Prose({ title, updated, sections }: { title: strin
     <div className="mx-auto w-full max-w-2xl px-4 py-12">
       <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
       <p className="mt-2 text-sm text-faint">
-        {rich(pages.updated, { date: <time dateTime={updated}>{date(lang, updated, "long")}</time> })}
+        {rich(pages.updated, { date: <time dateTime={updated}>{date(lang, updated, "long", "UTC")}</time> })}
       </p>
       {sections.map((s) => (
         <section key={s.title} className="mt-8">

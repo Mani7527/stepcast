@@ -100,7 +100,9 @@ export default function Editor(props: Props) {
 
   // A guide that opens takes the place of what had the focus, and a screen reader should hear about it.
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, []);
 
   /** What stays at the top of the window: the bar with the buttons and messages, or on a phone only the messages. */
   const bar = useRef<HTMLDivElement>(null);

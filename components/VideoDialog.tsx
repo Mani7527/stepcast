@@ -48,7 +48,9 @@ export default function VideoDialog({ guide, onBusy, onClose }: Props) {
 
   // The button that made it is gone by now, and this is what comes next.
   const save = useRef<HTMLAnchorElement>(null);
-  useEffect(() => save.current?.focus(), [url]);
+  useEffect(() => {
+    save.current?.focus();
+  }, [url]);
 
   async function start() {
     if (progress) return;

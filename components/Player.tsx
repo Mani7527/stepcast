@@ -57,7 +57,9 @@ export default function Player({ guide, fill = false, takeFocus = false }: Props
     [last],
   );
   // The words can be longer than their panel. Every step starts at the top.
-  useLayoutEffect(() => words.current?.scrollTo(0, 0), [i]);
+  useLayoutEffect(() => {
+    words.current?.scrollTo(0, 0);
+  }, [i]);
   useEffect(() => {
     if (takeFocus) player.current?.focus({ preventScroll: true });
   }, [takeFocus]);

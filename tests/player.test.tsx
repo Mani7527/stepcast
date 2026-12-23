@@ -39,7 +39,7 @@ beforeEach(() => {
       constructor(readonly text: string) {}
     },
   );
-  Element.prototype.scrollTo ??= () => {};
+  Element.prototype.scrollTo = async () => {}; // a promise, as in new browsers
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
 });
 afterEach(() => {

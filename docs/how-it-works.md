@@ -45,9 +45,20 @@ The interface comes in nine languages, without a translation library. `lib/i18n/
 - **Nothing gets forgotten:** a missing text is a type error. A lost placeholder, a text left in English, or a help text that calls a button by another name fails a test. Text typed straight into a component fails lint.
 - **To add a language,** add its code to `LOCALES` in `lib/i18n/config.ts`. The compiler then lists what else it needs.
 
+## Unfinished guides
+
+The editor saves as you work, in the browser's own database (IndexedDB): 0.6 s after the last change, and when you leave the page. Every guide has a draft of its own, so opening one never touches another, and unpublished changes to a published guide are a draft too. The list on the start page reads small records kept next to the drafts, because one draft can be many megabytes. If the browser refuses to save, the editor says so and stays open, and the browser asks before the tab is closed.
+
+Hiding a private detail replaces its pixels, but Undo can still bring them back, because the picture from before is part of the undo history. So after an undo the detail is pointed out again, and publishing asks first (`lib/hiding.ts`).
+
 ## Editing a published guide
 
-Publishing returns a random 120-bit token that only the browser keeps; the database stores its SHA-256 hash. Updating or deleting needs that token, or the session of the account that owns the guide, and the check is part of the database query itself. Screenshots are cached by browsers for a year, so an update gives them new addresses.
+Publishing returns a random 120-bit key that only the browser keeps; the database stores its SHA-256 hash. Updating or deleting needs that key, or the session of the account that owns the guide, and the check is part of the database query itself.
+
+- **In another browser:** the private edit link carries the key after the `#`, a part of the address that browsers don't send to a server. Whoever has that link can edit or delete the guide.
+- **In two places at once:** an update names the version it started from, and the database changes the guide only while that is still the public one. Otherwise the author chooses: look at the public version, use it, or replace it.
+- **Screenshots** have addresses of their own, and each is read from the database without the rest of the guide. Browsers keep them for a year, so an update gives them new addresses. An address also names its step, because an update can move steps while someone is reading.
+- **Changes show at once:** a server keeps nothing of a guide in memory between requests, because an edit handled by one server can't reach the memory of the others.
 
 ## Accounts
 

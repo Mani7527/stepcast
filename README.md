@@ -16,10 +16,10 @@
 - **Hides private details.** It points out emails, phone numbers and keys. Accept, or drag over anything else, and the pixels are replaced.
 - **Writes guides in 26 languages.** Narrate in one, write in another, translate a finished guide in one click.
 - **Its own screens come in 9:** English, Hindi, Spanish, Brazilian Portuguese, French, German, Indonesian, Arabic (mirrored, right to left) and Japanese. It follows the browser, and the menu at the top of every page remembers another choice.
-- **Edits like a real editor.** Undo and redo, drag to reorder, swap screenshots, move the ring, AI rewrites, autosave.
-- **Stays up to date.** Edit a guide after publishing it; the link stays the same.
+- **Edits like a real editor.** Undo and redo, drag to reorder, swap screenshots, move the ring, AI rewrites. Every unfinished guide is saved as you type.
+- **Stays up to date.** Edit a guide after publishing it, in any browser that has its private edit link; the address stays the same. Two people can't overwrite each other unawares.
 - **Goes anywhere.** A share page with a guided walkthrough and read-aloud, an embed for other sites, an MP4 with an AI voice, PDF, HTML and Markdown.
-- **Shows what helps.** View counts and "did this help?" answers, with no tracking cookies.
+- **Shows what helps.** View counts and "did this help?" answers, without an account or tracking cookies.
 - **Accessible.** The editor and the walkthrough work from the keyboard, and automated WCAG 2.2 AA checks (axe) pass on every page, in light and dark.
 - **Accounts are optional.** Sign in with Google or GitHub to see your guides on every device.
 
@@ -76,7 +76,7 @@ A daily cron keeps a free Supabase project from pausing. `.env.example` lists ev
 - Every API validates and caps its input, and the renderers check stored data again before it reaches HTML.
 - A content security policy covers every page, and only the embed can be framed by other sites.
 - Keys stay on the server. The database has row-level security with no policies, so its public key can read nothing.
-- Rate limits are kept in Postgres and shared by all server instances. They store hashes, not IP addresses.
+- Rate limits are kept in Postgres and shared by all server instances. They store keyed hashes instead of IP addresses, deleted daily once they run out.
 - Published guides ask search engines not to index them. The [privacy page](https://stepcast.manikesh.online/privacy) says what is stored and sent.
 
 ## Limits

@@ -23,17 +23,19 @@ const req = (method: string, body: unknown, headers: Record<string, string> = {}
     body: JSON.stringify(body),
     headers: { "x-forwarded-for": `10.2.0.${++ip}`, ...headers },
   });
+/** The key of the guide, and the version that was changed: here the first. */
+const mine = { "x-guide-token": "tok", "x-guide-version": "first" };
 const body = { title: "New", steps: [{ title: "s" }], lang: "fr-FR", flags: [{ what: "email" }], transcript: "secret" };
 
 beforeEach(() => {
   vi.unstubAllEnvs();
   Object.values(store).forEach((f) => typeof f === "function" && f.mockReset());
-  store.updateGuide.mockResolvedValue("done");
+  store.updateGuide.mockImplementation(async (_id, _access, guide: Guide) => ({ done: true, updatedAt: guide.updatedAt }));
 });
 
 describe("PUT /api/guides/[id]", () => {
   it("stamps the update, says which version that made, and drops private fields", async () => {
-    const res = await PUT(req("PUT", body, { "x-guide-token": "tok" }), ctx);
+    const res = await PUT(req("PUT", body, mine), ctx);
     expect(res.status).toBe(200);
     const [id, access, saved] = store.updateGuide.mock.calls[0] as [string, { token?: string }, Guide];
     expect(id).toBe("abc123def0");
@@ -46,22 +48,28 @@ describe("PUT /api/guides/[id]", () => {
 
   it("passes on which version was changed, and says when that isn't the public one any more", async () => {
     const base = () => store.updateGuide.mock.calls.at(-1)![3];
-    const token = { "x-guide-token": "tok" };
-    await PUT(req("PUT", body, token), ctx);
-    expect(base()).toBeUndefined();
-    await PUT(req("PUT", body, { ...token, "x-guide-version": "first" }), ctx);
+    const [then, now] = ["2026-12-23T10:00:00.000Z", "2026-12-23T11:00:00.000Z"];
+    await PUT(req("PUT", body, mine), ctx);
     expect(base()).toBeNull();
-    store.updateGuide.mockResolvedValue("changed");
-    const res = await PUT(req("PUT", body, { ...token, "x-guide-version": "2026-12-23T10:00:00.000Z" }), ctx);
-    expect(base()).toBe("2026-12-23T10:00:00.000Z");
+    store.updateGuide.mockResolvedValue({ done: false, updatedAt: now });
+    const res = await PUT(req("PUT", body, { ...mine, "x-guide-version": then }), ctx);
+    expect(base()).toBe(then);
     expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe("changedElsewhere");
+    expect(await res.json()).toMatchObject({ code: "changedElsewhere", version: now });
+    store.updateGuide.mockResolvedValue({ done: false, updatedAt: null });
+    expect(await (await PUT(req("PUT", body, { ...mine, "x-guide-version": then }), ctx)).json()).toMatchObject({ version: "first" });
+  });
+
+  it("changes nothing for a page that doesn't say which version it had", async () => {
+    const res = await PUT(req("PUT", body, { "x-guide-token": "tok" }), ctx);
+    expect(res.status).toBe(400);
+    expect(store.updateGuide).not.toHaveBeenCalled();
   });
 
   it("asks to try again when the database doesn't answer", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     store.updateGuide.mockRejectedValue(new TypeError("fetch failed"));
-    const res = await PUT(req("PUT", body, { "x-guide-token": "tok" }), ctx);
+    const res = await PUT(req("PUT", body, mine), ctx);
     expect(res.status).toBe(503);
     expect((await res.json()).code).toBe("cantSave");
   });
@@ -69,14 +77,14 @@ describe("PUT /api/guides/[id]", () => {
   it("answers 404 without a token or session, or when access is denied", async () => {
     expect((await PUT(req("PUT", body), ctx)).status).toBe(404);
     expect(store.updateGuide).not.toHaveBeenCalled();
-    store.updateGuide.mockResolvedValue("denied");
-    expect((await PUT(req("PUT", body, { "x-guide-token": "wrong" }), ctx)).status).toBe(404);
+    store.updateGuide.mockResolvedValue(null);
+    expect((await PUT(req("PUT", body, { ...mine, "x-guide-token": "wrong" }), ctx)).status).toBe(404);
   });
 
   it("accepts the owner's session", async () => {
     vi.stubEnv("SESSION_SECRET", "s");
     const cookie = `stepcast_session=${seal("session", { id: "google:7", name: "A", picture: null }, 60)}`;
-    expect((await PUT(req("PUT", body, { cookie }), ctx)).status).toBe(200);
+    expect((await PUT(req("PUT", body, { cookie, "x-guide-version": "first" }), ctx)).status).toBe(200);
     expect(store.updateGuide.mock.calls[0][1]).toEqual({ token: undefined, owner: "google:7" });
     store.deleteGuide.mockResolvedValue(true);
     expect((await DELETE(req("DELETE", {}, { cookie }), ctx)).status).toBe(200);
@@ -84,7 +92,7 @@ describe("PUT /api/guides/[id]", () => {
 
   it("honours the shared rate limit", async () => {
     store.sharedRateHit.mockResolvedValue(120);
-    const res = await PUT(req("PUT", body, { "x-guide-token": "tok" }), ctx);
+    const res = await PUT(req("PUT", body, mine), ctx);
     expect(res.status).toBe(429);
     expect(res.headers.get("Retry-After")).toBe("120");
     expect(store.updateGuide).not.toHaveBeenCalled();

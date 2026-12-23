@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { currentUser } from "@/lib/auth";
+import { KEYS_AT_ONCE } from "@/lib/limits";
 import { rateLimit } from "@/lib/ratelimit";
 import { fail, failWith } from "@/lib/respond";
 import { claimGuide, listGuides } from "@/lib/store";
@@ -24,7 +25,7 @@ export async function POST(req: Request) {
   const user = currentUser(req);
   if (!user) return fail("signInFirst", 401);
   const body = await req.json().catch(() => null);
-  const items = (Array.isArray(body?.guides) ? body.guides : []).slice(0, 50) as { id?: unknown; token?: unknown }[];
+  const items = (Array.isArray(body?.guides) ? body.guides : []).slice(0, KEYS_AT_ONCE) as { id?: unknown; token?: unknown }[];
   try {
     const claimed: string[] = [];
     for (const g of items) {

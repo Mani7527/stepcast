@@ -53,6 +53,11 @@ describe("text", () => {
     expect(text(null, 10)).toBe("");
     expect(text(undefined, 10)).toBe("");
   });
+  it("leaves out what Postgres can't store: NUL, and half an emoji", () => {
+    expect(text("caf\0e")).toBe("cafe");
+    expect(text("ok 👍", 4)).toBe("ok \ufffd");
+    expect(text("ok 👍")).toBe("ok 👍");
+  });
 });
 
 describe("cleanBox / boxToHighlight", () => {

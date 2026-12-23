@@ -3,18 +3,19 @@ import { AppError } from "@/lib/errors";
 import { LIMITS } from "@/lib/limits";
 import type { Guide } from "@/lib/types";
 
-const { saveGuide } = vi.hoisted(() => ({ saveGuide: vi.fn() }));
-vi.mock("@/lib/store", () => ({ saveGuide, sharedRateHit: async () => null }));
+const { saveGuide, deletePublished } = vi.hoisted(() => ({ saveGuide: vi.fn(), deletePublished: vi.fn() }));
+vi.mock("@/lib/store", () => ({ saveGuide, deletePublished, sharedRateHit: async () => null }));
 
-import { POST } from "@/app/api/guides/route";
+import { DELETE, POST } from "@/app/api/guides/route";
 
 let ip = 0;
-const post = (body: unknown) =>
+const KEY = "abcdefghijkmnpqrstuvwxyz";
+const post = (body: unknown, headers = {}) =>
   POST(
     new Request("http://localhost/api/guides", {
       method: "POST",
       // A fresh client IP per request keeps the per-IP rate limit out of these tests.
-      headers: { "Content-Type": "application/json", "x-forwarded-for": `10.1.0.${++ip}` },
+      headers: { "Content-Type": "application/json", "x-forwarded-for": `10.1.0.${++ip}`, ...headers },
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
   );
@@ -23,14 +24,29 @@ const saved = () => saveGuide.mock.calls.at(-1)![0] as Guide;
 
 beforeEach(() => {
   saveGuide.mockReset();
-  saveGuide.mockResolvedValue({ id: "abc123def0", deleteToken: "abcdefghijkmnpqrstuvwxyz" });
+  saveGuide.mockResolvedValue({ id: "abc123def0", deleteToken: KEY, updatedAt: null });
 });
 
 describe("POST /api/guides", () => {
   it("returns the id and the delete token", async () => {
     const res = await post({ title: "T", steps: [{ title: "s" }] });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ id: "abc123def0", deleteToken: "abcdefghijkmnpqrstuvwxyz" });
+    expect(await res.json()).toEqual({ id: "abc123def0", deleteToken: KEY, updatedAt: null });
+  });
+
+  it("publishes with the key that the browser made up, and with no other text", async () => {
+    const guide = { title: "T", steps: [{ title: "s" }] };
+    await post(guide, { "x-guide-token": KEY });
+    expect(saveGuide).toHaveBeenLastCalledWith(expect.objectContaining({ title: "T" }), undefined, KEY);
+    await post(guide); // a page from before keys were made in the browser
+    expect(saveGuide).toHaveBeenLastCalledWith(expect.anything(), undefined, undefined);
+    for (const bad of ["", "short", `${KEY}&id=neq.x`]) expect((await post(guide, { "x-guide-token": bad })).status).toBe(400);
+    expect(saveGuide).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses a title that nobody could see", async () => {
+    for (const title of ["", " \n ", 5]) expect((await post({ title, steps: [{ title: "s" }] })).status).toBe(400);
+    expect(saveGuide).not.toHaveBeenCalled();
   });
 
   it("drops injected highlights and non-raster images, clamps coordinates", async () => {
@@ -102,5 +118,21 @@ describe("POST /api/guides", () => {
       expect(res.status).toBe(503);
       expect((await res.json()).code).toBe("cantSave");
     }
+  });
+});
+
+describe("DELETE /api/guides", () => {
+  const take = (key?: string) =>
+    DELETE(new Request("http://localhost/api/guides", { method: "DELETE", headers: key ? { "x-guide-token": key } : {} }));
+
+  it("takes back what a key published, and is also fine with nothing", async () => {
+    for (const there of [true, false]) {
+      deletePublished.mockResolvedValueOnce(there);
+      expect(await (await take(KEY)).json()).toEqual({ ok: true });
+    }
+    expect(deletePublished).toHaveBeenLastCalledWith(KEY);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    deletePublished.mockRejectedValueOnce(new Error("down"));
+    expect((await take(KEY)).status).toBe(500);
   });
 });

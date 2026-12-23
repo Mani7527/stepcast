@@ -1,4 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn() }));
@@ -7,6 +10,7 @@ import {
   claimGuide,
   countEvent,
   deleteGuide,
+  deletePublished,
   getGuide,
   getScreenshot,
   guideStats,
@@ -36,6 +40,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("config helpers", () => {
@@ -52,19 +57,80 @@ describe("config helpers", () => {
   });
 });
 
+const KEY = "abcdefghijkmnpqrstuvwxyz";
+const hash = createHash("sha256").update(KEY).digest("hex");
+
+type Row = { id: string; delete_hash: string | null; owner_id: string | null; data: Guide };
+/** A table of guides, for the filters that we send. `beforeChange` runs just before a change is made: somebody else's. */
+function database(rows: Row[] = [], beforeChange = () => {}) {
+  const holds = (row: Row, column: string, is: string) => {
+    const value = column === "data->>updatedAt" ? (row.data.updatedAt ?? null) : row[column as "id"];
+    return is === "is.null" ? value === null : is === `eq.${value}`;
+  };
+  fetchMock.mockImplementation(async (url: string, { method, body }: { method: string; body?: string }) => {
+    const query = new URL(url).searchParams;
+    if (method === "POST") {
+      const row = { delete_hash: null, owner_id: null, ...JSON.parse(body!) } as Row;
+      if (rows.some((r) => r.id === row.id)) return json({ code: "23505", message: "duplicate key" }, 409);
+      rows.push(row);
+      return new Response(null, { status: 201 });
+    }
+    if (method === "PATCH") beforeChange();
+    const found = rows.filter((r) =>
+      [...query].every(([k, v]) => {
+        if (k === "select") return true;
+        if (k !== "or") return holds(r, k, v);
+        return [...v.matchAll(/(\w+)\.eq\."?([^",)]+)/g)].some((m) => holds(r, m[1], `eq.${m[2]}`));
+      }),
+    );
+    if (method === "PATCH") for (const r of found) Object.assign(r, JSON.parse(body!));
+    if (method === "DELETE") for (const r of found) rows.splice(rows.indexOf(r), 1);
+    if (query.get("select") === "data") return json(found.map(({ data }) => ({ data })));
+    return json(found.map(({ id, data }) => ({ id, createdAt: data.createdAt, updatedAt: data.updatedAt ?? null })));
+  });
+  return rows;
+}
+const sent = (method: string) => fetchMock.mock.calls.filter(([, init]) => init.method === method);
+
 describe("saveGuide", () => {
   it("stores only the hash of the delete token", async () => {
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 201 }));
+    const rows = database();
     const { id, deleteToken } = await saveGuide(guide);
     expect(id).toMatch(/^[a-z0-9]{10}$/);
     expect(deleteToken).toMatch(/^[a-z0-9]{24}$/);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("https://demo.supabase.co/rest/v1/guides");
-    const body = JSON.parse(init.body);
-    expect(body.delete_hash).toBe(createHash("sha256").update(deleteToken!).digest("hex"));
+    expect(rows[0].delete_hash).toBe(createHash("sha256").update(deleteToken!).digest("hex"));
     expect(init.body).not.toContain(deleteToken);
     expect(init.headers.apikey).toBe("sb_secret_test");
     expect(init.headers.Authorization).toBeUndefined(); // only legacy JWT keys go in Authorization
+  });
+
+  it("gives a key one link, however often the guide is sent with it", async () => {
+    const rows = database();
+    const first = await saveGuide(guide, null, KEY);
+    expect(first).toEqual({ id: expect.any(String), deleteToken: KEY, updatedAt: null });
+    expect(await saveGuide({ ...guide, createdAt: "later" }, null, KEY)).toEqual(first); // the first answer got lost
+    expect(sent("PATCH")).toHaveLength(0);
+    // Changed in the meantime: the link shows what was sent last, and keeps its first date.
+    expect(await saveGuide({ ...guide, title: "New", createdAt: "later" }, null, KEY)).toEqual({ ...first, updatedAt: "later" });
+    expect(rows.map((r) => r.data)).toEqual([{ ...guide, title: "New", updatedAt: "later" }]);
+    expect((await saveGuide(guide, null, KEY.replace("a", "b"))).id).not.toBe(first.id);
+  });
+
+  it("makes ids that nobody can work out from a key without knowing our secret", async () => {
+    database();
+    const { id } = await saveGuide(guide, null, KEY);
+    vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_other");
+    expect((await saveGuide(guide, null, KEY)).id).not.toBe(id);
+  });
+
+  it("doesn't change somebody else's guide that has the same id", async () => {
+    const rows = database();
+    await saveGuide(guide, null, KEY);
+    rows[0].delete_hash = "another key";
+    await expect(saveGuide({ ...guide, title: "New" }, null, KEY)).rejects.toThrow(/there already/);
+    expect(rows[0].data).toEqual(guide);
   });
 
   it("still publishes on databases without the delete_hash column", async () => {
@@ -73,6 +139,7 @@ describe("saveGuide", () => {
         json({ code: "PGRST204", message: "Could not find the 'delete_hash' column of 'guides' in the schema cache" }, 400),
       )
       .mockResolvedValueOnce(new Response(null, { status: 201 }));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const { deleteToken } = await saveGuide(guide);
     expect(deleteToken).toBeNull();
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).not.toHaveProperty("delete_hash");
@@ -91,7 +158,7 @@ describe("saveGuide", () => {
 });
 
 describe("deleteGuide", () => {
-  const token = "abcdefghijkmnpqrstuvwxyz";
+  const token = KEY;
 
   it("rejects malformed ids and tokens without touching the database", async () => {
     expect(await deleteGuide("abc123def0", { token: "short" })).toBe(false);
@@ -105,7 +172,17 @@ describe("deleteGuide", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(init.method).toBe("DELETE");
     expect(url).toContain("id=eq.abc123def0");
-    expect(url).toContain(`delete_hash=eq.${createHash("sha256").update(token).digest("hex")}`);
+    expect(url).toContain(`delete_hash=eq.${hash}`);
+  });
+
+  it("deletes by the key alone, for a browser that never learned the id", async () => {
+    const rows = database();
+    await saveGuide(guide, null, KEY);
+    expect(await deletePublished(KEY.replace("a", "b"))).toBe(false);
+    expect(await deletePublished("")).toBe(false);
+    expect(rows).toHaveLength(1);
+    expect(await deletePublished(KEY)).toBe(true);
+    expect(rows).toHaveLength(0);
   });
 
   it("returns false for a wrong token (no rows deleted)", async () => {
@@ -120,8 +197,7 @@ describe("deleteGuide", () => {
 });
 
 describe("owners and updates", () => {
-  const token = "abcdefghijkmnpqrstuvwxyz";
-  const hash = createHash("sha256").update(token).digest("hex");
+  const token = KEY;
   const id = "abc123def0";
 
   it("only sends owner_id when signed in, so older databases keep working", async () => {
@@ -132,55 +208,58 @@ describe("owners and updates", () => {
     expect(JSON.parse(fetchMock.mock.calls[1][1].body).owner_id).toBe("github:42");
   });
 
-  /** The database: answers with each version in turn (the last one from then on), and changes `changed` rows. */
-  const database = (versions: ({ createdAt: string; updatedAt: string | null } | undefined)[], changed = 1) =>
-    fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
-      if (init.method === "PATCH") return json(Array(changed).fill({ id }));
-      const v = versions.length > 1 ? versions.shift() : versions[0];
-      return json(v ? [v] : []);
-    });
-  const patches = () => fetchMock.mock.calls.filter(([, init]) => init.method === "PATCH").map(([u]) => decodeURIComponent(u));
-  const first = { createdAt: "2026-12-01T00:00:00.000Z", updatedAt: null };
-  const second = { ...first, updatedAt: "2026-12-02T00:00:00.000Z" };
+  const firstDate = "2026-12-01T00:00:00.000Z";
+  const day = (n: number) => `2026-12-0${n}T00:00:00.000Z`;
+  const row = (updatedAt?: string): Row => ({
+    id,
+    delete_hash: hash,
+    owner_id: "google:7",
+    data: { ...guide, createdAt: firstDate, ...(updatedAt && { updatedAt }) },
+  });
+  /** What an editor sends: a guide that carries the present time. */
+  const change = (title: string, updatedAt: string): Guide => ({ ...guide, title, createdAt: updatedAt, updatedAt });
 
   it("updates in place, matching the token or the owner, and keeps the first date", async () => {
-    database([first]);
-    expect(await updateGuide(id, { token }, { ...guide, createdAt: "now", updatedAt: "now" })).toBe("done");
-    expect(await updateGuide(id, { owner: "google:7" }, guide)).toBe("done");
-    expect(await updateGuide(id, { token, owner: "google:7" }, guide)).toBe("done");
-    expect(patches()[0]).toContain(`?id=eq.${id}&delete_hash=eq.${hash}&`);
-    expect(patches()[1]).toContain(`?id=eq.${id}&owner_id=eq.google:7&`);
-    expect(patches()[2]).toContain(`&or=(delete_hash.eq.${hash},owner_id.eq."google:7")&`);
-    const row = JSON.parse(fetchMock.mock.calls.find(([, init]) => init.method === "PATCH")![1].body);
-    expect(row).toEqual({ data: { ...guide, createdAt: first.createdAt, updatedAt: "now" }, updated_at: "now" });
+    const [stored] = database([row()]);
+    expect(await updateGuide(id, { token }, change("A", day(2)), null)).toEqual({ done: true, updatedAt: day(2) });
+    expect(stored.data).toEqual({ ...guide, title: "A", createdAt: firstDate, updatedAt: day(2) });
+    expect(await updateGuide(id, { owner: "google:7" }, change("B", day(3)), day(2))).toEqual({ done: true, updatedAt: day(3) });
+    expect(await updateGuide(id, { token, owner: "google:7" }, change("C", day(4)), day(3))).toEqual({ done: true, updatedAt: day(4) });
+    // One proof is enough when both are sent.
+    expect(await updateGuide(id, { token, owner: "google:8" }, change("D", day(5)), day(4))).toEqual({ done: true, updatedAt: day(5) });
+    expect(stored).toMatchObject({ updated_at: day(5), data: { title: "D" } });
+    const filters = sent("PATCH").map(([url]) => decodeURIComponent(url));
+    expect(filters[0]).toContain(`?id=eq.${id}&delete_hash=eq.${hash}&data->>updatedAt=is.null&`);
+    expect(filters[1]).toContain(`?id=eq.${id}&owner_id=eq.google:7&data->>updatedAt=eq.${day(2)}&`);
+    expect(filters[2]).toContain(`&or=(delete_hash.eq.${hash},owner_id.eq."google:7")&`);
   });
 
-  it("only replaces the version the changes were made to", async () => {
-    database([first]);
-    expect(await updateGuide(id, { token }, guide, null)).toBe("done");
-    expect(patches()[0]).toContain("&data->>updatedAt=is.null&");
-    database([second]);
-    expect(await updateGuide(id, { token }, guide, second.updatedAt)).toBe("done");
-    expect(patches()[1]).toContain(`&data->>updatedAt=eq.${second.updatedAt}&`);
-    expect(await updateGuide(id, { token }, guide, null)).toBe("changed");
-    expect(await updateGuide(id, { token }, guide, "2026-11-30T00:00:00.000Z")).toBe("changed");
-    expect(patches()).toHaveLength(2);
-    // Without a version, whatever is there is replaced.
-    expect(await updateGuide(id, { token }, guide)).toBe("done");
-    expect(patches()[2]).not.toContain("updatedAt");
+  it("only replaces the version the changes were made to, and says which one is public", async () => {
+    const [stored] = database([row(day(2))]);
+    for (const base of [null, day(1), day(3)]) {
+      expect(await updateGuide(id, { token }, change("Mine", day(4)), base)).toEqual({ done: false, updatedAt: day(2) });
+    }
+    expect(stored.data.title).toBe("T");
+    expect(sent("PATCH")).toHaveLength(0);
   });
 
-  it("notices a change made at the same moment, and tells it from a wrong key", async () => {
-    database([first, second], 0);
-    expect(await updateGuide(id, { token }, guide, null)).toBe("changed");
-    database([first], 0);
-    expect(await updateGuide(id, { token }, guide, null)).toBe("denied");
+  it("notices a change made at the same moment", async () => {
+    const [stored] = database([row()], () => Object.assign(stored.data, { title: "Theirs", updatedAt: day(2) }));
+    expect(await updateGuide(id, { token }, change("Mine", day(3)), null)).toEqual({ done: false, updatedAt: day(2) });
+    expect(stored.data.title).toBe("Theirs");
+  });
+
+  it("takes the same change for done when its answer got lost", async () => {
+    database([row()]);
+    expect(await updateGuide(id, { token }, change("Mine", day(2)), null)).toEqual({ done: true, updatedAt: day(2) });
+    expect(await updateGuide(id, { token }, change("Mine", day(3)), null)).toEqual({ done: true, updatedAt: day(2) });
+    expect(sent("PATCH")).toHaveLength(1);
   });
 
   it("never touches the database without a usable proof", async () => {
-    expect(await updateGuide(id, {}, guide)).toBe("denied");
-    expect(await updateGuide(id, { owner: 'x:1"),id.neq.("' }, guide)).toBe("denied");
-    expect(await updateGuide("a&id=neq.x", { token }, guide)).toBe("denied");
+    expect(await updateGuide(id, {}, guide, null)).toBeNull();
+    expect(await updateGuide(id, { owner: 'x:1"),id.neq.("' }, guide, null)).toBeNull();
+    expect(await updateGuide("a&id=neq.x", { token }, guide, null)).toBeNull();
     expect(await deleteGuide(id, { owner: null })).toBe(false);
     expect(await claimGuide(id, token, "bad owner")).toBe(false);
     expect(await listGuides("github:1&select=*")).toEqual([]);
@@ -188,11 +267,13 @@ describe("owners and updates", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("doesn't say more than 'denied' for a guide that is gone or a wrong key", async () => {
-    database([undefined]);
-    expect(await updateGuide(id, { token }, guide, null)).toBe("denied");
-    database([first], 0);
-    expect(await updateGuide(id, { token }, guide)).toBe("denied");
+  it("says nothing about a guide to somebody without its key, not even that it is there", async () => {
+    const [stored] = database([row(day(2))]);
+    const wrong = { token: KEY.replace("a", "b"), owner: "google:8" };
+    expect(await updateGuide(id, wrong, change("Mine", day(3)), day(2))).toBeNull();
+    expect(await updateGuide("gone777777", { token }, change("Mine", day(3)), null)).toBeNull();
+    expect(stored.data.title).toBe("T");
+    expect(sent("PATCH")).toHaveLength(0);
   });
 
   it("gives statistics only for the right key", async () => {
@@ -221,7 +302,7 @@ describe("owners and updates", () => {
   it("explains an old schema", async () => {
     fetchMock.mockImplementation(async () => json({ code: "42703", message: "column guides.owner_id does not exist" }, 400));
     await expect(listGuides("github:42")).rejects.toThrow(/supabase\.sql/);
-    await expect(updateGuide(id, { token }, guide)).rejects.toThrow(/supabase\.sql/);
+    await expect(updateGuide(id, { token }, guide, null)).rejects.toThrow(/supabase\.sql/);
     await expect(guideStats([{ id, token }])).rejects.toThrow(/supabase\.sql/);
   });
 
@@ -243,26 +324,44 @@ describe("owners and updates", () => {
     fetchMock.mockRejectedValueOnce(new Error("offline"));
     expect(await sharedRateHit("x", 1, 1)).toBeNull();
   });
+
+  it("doesn't wait for ever for an answer, and longer for a change than for a page", async () => {
+    const limits = vi.spyOn(AbortSignal, "timeout");
+    database([row()]);
+    await getScreenshot(id, 0, null);
+    await saveGuide(guide);
+    await sharedRateHit("x", 1, 1);
+    expect(limits.mock.calls.flat()).toEqual([10_000, 25_000, 1500]);
+    expect(fetchMock.mock.calls.every(([, init]) => init.signal instanceof AbortSignal)).toBe(true);
+  });
 });
 
 describe("getGuide", () => {
-  it("returns the stored guide", async () => {
-    fetchMock.mockResolvedValueOnce(json([{ data: guide }]));
-    expect(await getGuide("abc123def0")).toEqual(guide);
+  const id = "abc123def0";
+  it("reads the guide without its screenshots", async () => {
+    fetchMock.mockResolvedValueOnce(json(guide));
+    expect(await getGuide(id)).toEqual(guide);
+    expect(fetchMock.mock.calls[0][0]).toBe(`https://demo.supabase.co/rest/v1/rpc/guide_outline?p_id=${id}`);
+  });
+  it("reads all of it on a database without that function, and says how to change that", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    fetchMock.mockResolvedValueOnce(json({ code: "PGRST202" }, 404)).mockResolvedValueOnce(json([{ data: guide }]));
+    expect(await getGuide(id)).toEqual(guide);
+    expect(warn.mock.calls.flat().join(" ")).toMatch(/guide_outline.*supabase\.sql/);
   });
   it("leaves out the narration that the first version of StepCast stored", async () => {
-    fetchMock.mockResolvedValueOnce(json([{ data: { ...guide, transcript: "my code is 482913" } }]));
-    expect((await getGuide("abc123def0"))?.transcript).toBe("");
+    fetchMock.mockResolvedValueOnce(json({ ...guide, transcript: "my code is 482913" }));
+    expect((await getGuide(id))?.transcript).toBe("");
   });
   it("returns null for unknown or invalid ids", async () => {
-    fetchMock.mockResolvedValueOnce(json([]));
-    expect(await getGuide("abc123def0")).toBeNull();
+    fetchMock.mockResolvedValueOnce(json(null));
+    expect(await getGuide(id)).toBeNull();
     expect(await getGuide("NOT VALID")).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
   it("throws on outages so they are never cached as 'not found'", async () => {
     fetchMock.mockResolvedValueOnce(new Response("upstream down", { status: 503 }));
-    await expect(getGuide("abc123def0")).rejects.toThrow(/Supabase 503/);
+    await expect(getGuide(id)).rejects.toThrow(/Supabase 503/);
   });
 });
 
@@ -313,5 +412,28 @@ describe("pingStorage", () => {
     expect((await pingStorage()).ok).toBe(true);
     fetchMock.mockResolvedValueOnce(json([])).mockRejectedValueOnce(new Error("offline"));
     expect((await pingStorage()).ok).toBe(true);
+  });
+});
+
+describe("on your own computer, without a database", () => {
+  it("keeps guides in a folder, with the same rules", async () => {
+    vi.stubEnv("SUPABASE_URL", "");
+    const folder = mkdtempSync(path.join(tmpdir(), "stepcast-"));
+    vi.spyOn(process, "cwd").mockReturnValue(folder);
+    vi.resetModules();
+    const store = await import("@/lib/store");
+    const { id } = await store.saveGuide(guide, "github:42", KEY);
+    expect(await store.saveGuide(guide, "github:42", KEY)).toEqual({ id, deleteToken: KEY, updatedAt: null });
+    const change = { ...guide, title: "New", updatedAt: "2026-12-02" };
+    expect(await store.updateGuide(id, { token: KEY.replace("a", "b") }, change, null)).toBeNull();
+    expect(await store.updateGuide(id, { token: KEY }, change, "2026-12-01")).toEqual({ done: false, updatedAt: null });
+    expect(await store.updateGuide(id, { owner: "github:42" }, change, null)).toEqual({ done: true, updatedAt: "2026-12-02" });
+    expect(await store.getGuide(id)).toEqual(change);
+    await store.countEvent(id, "view");
+    expect(await store.listGuides("github:42")).toMatchObject([{ id, title: "New", views: 1 }]);
+    expect(await store.deletePublished(KEY)).toBe(true);
+    expect(await store.loadGuide(id)).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+    rmSync(folder, { recursive: true });
   });
 });

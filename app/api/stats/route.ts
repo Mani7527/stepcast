@@ -1,3 +1,4 @@
+import { KEYS_AT_ONCE } from "@/lib/limits";
 import { rateLimit } from "@/lib/ratelimit";
 import { fail } from "@/lib/respond";
 import { guideStats } from "@/lib/store";
@@ -8,7 +9,7 @@ export async function POST(req: Request) {
   if (limited) return limited;
   const body = await req.json().catch(() => null);
   if (!Array.isArray(body?.guides)) return fail("badRequest", 400);
-  const asked = (body.guides as unknown[]).slice(0, 50).flatMap((raw) => {
+  const asked = (body.guides as unknown[]).slice(0, KEYS_AT_ONCE).flatMap((raw) => {
     const { id, token } = (raw ?? {}) as Record<string, unknown>;
     return typeof id === "string" && typeof token === "string" ? [{ id, token }] : [];
   });

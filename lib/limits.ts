@@ -1,5 +1,5 @@
-// How big a guide can get. The editor stops at these, and the server refuses what goes over them: cutting a text short
-// without a word would lose someone's work.
+// How big a guide can get. What goes over is refused with a message, by the editor and by the server: cutting a text
+// short without a word would lose someone's work.
 
 import { AppError } from "./errors";
 import type { Step } from "./types";
@@ -12,6 +12,9 @@ export const LIMITS = {
   description: 3000,
   tip: 1000,
 };
+
+/** How many guides a browser can show the keys of in one request. */
+export const KEYS_AT_ONCE = 50;
 
 type StepText = Pick<Step, "title" | "description" | "tip">;
 

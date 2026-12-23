@@ -1,10 +1,20 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const store = vi.hoisted(() => ({ guideStats: vi.fn(), getScreenshot: vi.fn(), sharedRateHit: vi.fn(async () => null) }));
+const store = vi.hoisted(() => ({
+  guideStats: vi.fn(),
+  getScreenshot: vi.fn(),
+  claimGuide: vi.fn(),
+  listGuides: vi.fn(),
+  sharedRateHit: vi.fn(async () => null),
+}));
 vi.mock("@/lib/store", () => store);
+vi.mock("next/server", () => ({ connection: async () => {} }));
 
+import { GET as library, POST as claim } from "@/app/api/library/route";
 import { POST as stats } from "@/app/api/stats/route";
 import { GET as picture } from "@/app/g/[id]/img/[n]/route";
+import { seal } from "@/lib/auth";
+import { KEYS_AT_ONCE } from "@/lib/limits";
 
 const token = "abcdefghijkmnpqrstuvwxyz";
 beforeEach(() => {
@@ -30,6 +40,37 @@ describe("POST /api/stats", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     store.guideStats.mockRejectedValue(new Error("down"));
     expect((await ask({ guides: [] })).status).toBe(503);
+  });
+});
+
+describe("/api/library", () => {
+  const as = (id: string | null, body?: unknown) =>
+    new Request("http://localhost/api/library", {
+      method: body ? "POST" : "GET",
+      body: body ? JSON.stringify(body) : undefined,
+      headers: id ? { cookie: `stepcast_session=${seal("session", { id, name: "A", picture: null }, 60)}` } : {},
+    });
+  beforeEach(() => vi.stubEnv("SESSION_SECRET", "s"));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("answers with the signed-in person's own guides, and to nobody else", async () => {
+    store.listGuides.mockResolvedValue([{ id: "abc123def0" }]);
+    const res = await library(as("google:7"));
+    expect(await res.json()).toEqual({ guides: [{ id: "abc123def0" }] });
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(store.listGuides).toHaveBeenCalledWith("google:7");
+    expect((await library(as(null))).status).toBe(401);
+    expect((await claim(as(null, { guides: [] }))).status).toBe(401);
+  });
+
+  it("moves the guides whose keys are right into the account, as many at once as My guides sends", async () => {
+    store.claimGuide.mockImplementation(async (id: string) => id !== "guide1xyz");
+    const guides = Array.from({ length: KEYS_AT_ONCE + 5 }, (_, i) => ({ id: `guide${i}xyz`, token }));
+    const { claimed } = await (await claim(as("google:7", { guides }))).json();
+    expect(claimed).toHaveLength(KEYS_AT_ONCE - 1);
+    expect(claimed).not.toContain("guide1xyz");
+    expect(store.claimGuide).toHaveBeenCalledWith("guide0xyz", token, "google:7");
+    expect(await (await claim(as("google:7", { guides: [null, { id: 1, token }, { id: "abc123def0" }] }))).json()).toEqual({ claimed: [] });
   });
 });
 

@@ -18,13 +18,13 @@ export async function readGuide(req: Request): Promise<Guide | Response> {
   try {
     g = JSON.parse(raw);
   } catch {}
-  if (!g || typeof g.title !== "string" || !Array.isArray(g.steps) || g.steps.length === 0) {
+  if (!g || typeof g.title !== "string" || !g.title.trim() || !Array.isArray(g.steps) || g.steps.length === 0) {
     return fail("emptyGuide", 400);
   }
 
   const lang = guideLanguage(g.lang)?.code;
   const guide: Guide = {
-    title: g.title,
+    title: text(g.title),
     summary: text(g.summary),
     // Not stored: no page shows the narration, and it can contain things never meant to be published.
     transcript: "",

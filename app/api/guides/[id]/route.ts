@@ -1,4 +1,5 @@
 import { currentUser } from "@/lib/auth";
+import { AppError } from "@/lib/errors";
 import { readGuide } from "@/lib/publish";
 import { rateLimit, sharedRateLimit } from "@/lib/ratelimit";
 import { fail, failSaving, failWith } from "@/lib/respond";
@@ -18,8 +19,9 @@ export async function GET(req: Request, ctx: RouteContext<"/api/guides/[id]">) {
 }
 
 /**
- * Replace a published guide's content; its link stays the same. Headers go with the guide: X-Guide-Token, the key from
- * publishing it, and X-Guide-Version, the `updatedAt` of the version that was changed ("first" when it never was).
+ * Replace a published guide's content; its link stays the same. Two headers go with it: X-Guide-Token, the key it was
+ * published with, and X-Guide-Version, the `updatedAt` of the version that was changed ("first" when it never was updated).
+ * When another version is public by now, the answer is 409 with that one's `version`, and nothing changes.
  */
 export async function PUT(req: Request, ctx: RouteContext<"/api/guides/[id]">) {
   const limited = await sharedRateLimit(req, "publish", 20, 10 * 60_000);
@@ -27,15 +29,19 @@ export async function PUT(req: Request, ctx: RouteContext<"/api/guides/[id]">) {
   const { id } = await ctx.params;
   const access: Access = { token: req.headers.get("x-guide-token") ?? undefined, owner: currentUser(req)?.id };
   if (!access.token && !access.owner) return fail("notYours", 404);
+  const version = req.headers.get("x-guide-version");
+  if (!version) return fail("badRequest", 400);
 
   const guide = await readGuide(req);
   if (guide instanceof Response) return guide;
-  const version = req.headers.get("x-guide-version") ?? undefined;
-  const updatedAt = guide.createdAt;
   try {
-    const result = await updateGuide(id, access, { ...guide, updatedAt }, version === "first" ? null : version);
-    if (result === "changed") return fail("changedElsewhere", 409);
-    return result === "done" ? Response.json({ id, updatedAt }) : fail("notYours", 404);
+    // readGuide has just put the present time there. The guide keeps the date it was first published.
+    const changed = { ...guide, updatedAt: guide.createdAt };
+    const result = await updateGuide(id, access, changed, version === "first" ? null : version);
+    if (!result) return fail("notYours", 404);
+    const { done, updatedAt } = result;
+    if (!done) return failWith(new AppError("changedElsewhere", { version: updatedAt ?? "first" }), 409);
+    return Response.json({ id, updatedAt });
   } catch (e) {
     return failSaving(e);
   }

@@ -31,7 +31,7 @@ In `lib/capture.ts`.
 
 ## Narrated video
 
-`lib/video.ts` draws each frame on a canvas and encodes it with WebCodecs, packed into an MP4 by [Mediabunny](https://mediabunny.dev). Rendering doesn't depend on real time or on the tab being in front: a 39-second video took 8 seconds, voice included, on a Mac. Each step lasts as long as its voice-over, and every scene's sound is padded to exactly its number of frames, so the two can't drift apart. Text is wrapped with `Intl.Segmenter`, because Japanese, Chinese and Thai have no spaces to break at.
+`lib/video.ts` draws each frame on a canvas and encodes it with WebCodecs, packed into an MP4 by [Mediabunny](https://mediabunny.dev). Rendering doesn't depend on real time or on the tab being in front: a 39-second video took 8 seconds, voice included, on a Mac. Each step lasts as long as its voice-over, and every scene's sound is padded to exactly its number of frames, so the two can't drift apart. A long step is read in pieces of about half a minute and joined, which keeps each request inside the AI's time limit and Vercel's 4.5 MB for one answer: Japanese takes about three times as long to say as the same number of English letters. Text is wrapped with `Intl.Segmenter`, because Japanese, Chinese and Thai have no spaces to break at.
 
 ## Editing a published guide
 

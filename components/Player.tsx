@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { inlineMd } from "@/lib/format";
+import { inlineMd, segments } from "@/lib/format";
 import { langProps } from "@/lib/languages";
 import type { Guide } from "@/lib/types";
 import { cleanHighlight } from "@/lib/validate";
@@ -12,7 +12,7 @@ const never = () => () => {};
 
 /** Read one sentence at a time: some browser voices go silent after about 15 seconds of unbroken speech. */
 const sentences = (text: string, lang: string) =>
-  [...new Intl.Segmenter(lang, { granularity: "sentence" }).segment(text)].map((s) => s.segment.trim()).filter(Boolean);
+  segments(text, "sentence", lang).map((s) => s.trim()).filter(Boolean);
 
 /**
  * One step at a time: the screenshot zooms in on what to click. "Play" moves on by itself; "Read aloud" uses the

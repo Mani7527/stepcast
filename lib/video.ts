@@ -3,7 +3,7 @@
 // highlight, captions, and an optional AI voice-over. Rendered frame by frame with WebCodecs, so it runs faster
 // than real time, doesn't need the tab to stay in front, and the video never leaves the computer.
 
-import { plainText } from "./format";
+import { plainText, segments } from "./format";
 import { langProps } from "./languages";
 import type { Guide } from "./types";
 import { cleanHighlight } from "./validate";
@@ -24,15 +24,33 @@ export function sceneSeconds(text: string, voiceSeconds: number | null): number 
   return Math.min(16, Math.max(3.5, 1.5 + text.length / 15));
 }
 
-/**
- * Break text into lines no wider than `max`. Uses the browser's word rules, so Japanese, Chinese and Thai
- * (no spaces between words) wrap correctly too.
- */
+/** Most text to read in one request, about 35 seconds. More takes the AI too long, and outgrows Vercel's 4.5 MB answers. */
+const MAX_SPEECH = 600;
+/** Text length for the voice: a Japanese, Chinese or Korean character takes about three times as long as a letter. */
+const speechLength = (s: string) =>
+  s.length + 2 * (s.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu)?.length ?? 0);
+
+/** What the voice reads, in pieces it can manage: split between sentences, or between words in an endless one. */
+export function speechPieces(text: string): string[] {
+  const pieces: string[] = [];
+  let piece = "";
+  for (const s of segments(text, "sentence")) {
+    for (const part of speechLength(s) > MAX_SPEECH ? segments(s, "word") : [s]) {
+      if (piece && speechLength(piece + part) > MAX_SPEECH) {
+        pieces.push(piece.trim());
+        piece = "";
+      }
+      piece += part;
+    }
+  }
+  return [...pieces, piece.trim()].filter(Boolean);
+}
+
+/** Break text into lines no wider than `max`. */
 export function wrapLines(text: string, max: number, measure: (s: string) => number): string[] {
-  const words = [...new Intl.Segmenter(undefined, { granularity: "word" }).segment(text)].map((s) => s.segment);
   const lines: string[] = [];
   let line = "";
-  for (const w of words) {
+  for (const w of segments(text, "word")) {
     if (line.trim() && measure(line + w) > max && !/^[\s\p{P}]+$/u.test(w)) {
       lines.push(line.trim());
       line = w;
@@ -187,22 +205,37 @@ async function voiceOver(text: string, { voice, signal }: VideoOptions): Promise
   }
 }
 
-/** Every step's voice-over, fetched a few at a time. */
-async function fetchVoices(o: VideoOptions): Promise<AudioBuffer[]> {
+/** Pieces of speech as one recording, with a short pause in between. */
+function joinAudio(parts: AudioBuffer[]): AudioBuffer | undefined {
+  if (parts.length < 2) return parts[0];
+  const pause = 0.15 * 48000;
+  const length = parts.reduce((n, p) => n + p.length + pause, -pause);
+  const all = new AudioBuffer({ length, sampleRate: 48000, numberOfChannels: 1 });
+  let at = 0;
+  for (const p of parts) {
+    all.copyToChannel(p.getChannelData(0), 0, at);
+    at += p.length + pause;
+  }
+  return all;
+}
+
+/** Every step's voice-over, fetched a few at a time. A step without words has none. */
+async function fetchVoices(o: VideoOptions): Promise<(AudioBuffer | undefined)[]> {
   const decoder = new OfflineAudioContext(1, 1, 48000);
-  const out: AudioBuffer[] = [];
-  const texts = o.guide.steps.map(narration);
+  const steps = o.guide.steps.map((s) => speechPieces(narration(s)));
+  const parts: AudioBuffer[][] = steps.map(() => []);
+  const jobs = steps.flatMap((pieces, step) => pieces.map((text, i) => ({ step, i, text })));
   let next = 0;
   let done = 0;
   const worker = async () => {
-    while (next < texts.length) {
-      const i = next++;
-      if (texts[i]) out[i] = await decoder.decodeAudioData(await (await voiceOver(texts[i], o)).arrayBuffer());
-      o.onProgress("Recording the voice-over", ++done / texts.length);
+    while (next < jobs.length) {
+      const { step, i, text } = jobs[next++];
+      parts[step][i] = await decoder.decodeAudioData(await (await voiceOver(text, o)).arrayBuffer());
+      o.onProgress("Recording the voice-over", ++done / jobs.length);
     }
   };
   await Promise.all([worker(), worker(), worker()]);
-  return out;
+  return parts.map(joinAudio);
 }
 
 export async function makeVideo(o: VideoOptions): Promise<Blob> {

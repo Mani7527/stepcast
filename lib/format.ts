@@ -18,6 +18,10 @@ export function inlineMd(s: string) {
 /** The same text with no markdown marks: for captions, voice-over and anywhere HTML can't go. */
 export const plainText = (s: string) => s.replace(/\*\*(.+?)\*\*/g, "$1").replace(/`(.+?)`/g, "$1");
 
+/** Split text by the browser's rules for any language: Japanese, Chinese and Thai have no spaces between words. */
+export const segments = (text: string, by: "word" | "sentence", lang?: string) =>
+  [...new Intl.Segmenter(lang, { granularity: by }).segment(text)].map((s) => s.segment);
+
 export function slugify(s: string) {
   return (
     s

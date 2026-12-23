@@ -5,7 +5,7 @@ import { imageSize } from "@/lib/image";
 import { GUIDE_LANGUAGES, guideLanguage, langProps, matchLanguage, SPEECH_LANGUAGES } from "@/lib/languages";
 import { areaFrom, toPixels } from "@/lib/redact";
 import { emptyHistory, moveItem, record, redo, undo } from "@/lib/undo";
-import { narration, sceneSeconds, wrapLines } from "@/lib/video";
+import { narration, sceneSeconds, speechPieces, wrapLines } from "@/lib/video";
 import { pcmToWav, toWav } from "@/lib/voice";
 
 describe("languages", () => {
@@ -75,6 +75,24 @@ describe("video", () => {
     expect(sceneSeconds("x", 6)).toBeCloseTo(6.7);
     expect(sceneSeconds("x", null)).toBe(3.5);
     expect(sceneSeconds("x".repeat(5000), null)).toBe(16);
+  });
+  it("reads long steps in pieces of about half a minute, losing nothing", () => {
+    expect(speechPieces("")).toEqual([]);
+    expect(speechPieces("Click Save. It's done.")).toEqual(["Click Save. It's done."]);
+    const en = Array.from({ length: 40 }, (_, i) => `This is sentence number ${i}.`);
+    const pieces = speechPieces(en.join(" "));
+    expect(pieces.length).toBe(2);
+    expect(pieces.join(" ")).toBe(en.join(" "));
+    expect(pieces.every((p) => p.length <= 600 && p.endsWith("."))).toBe(true);
+    // Japanese takes about three times as long to say, so its pieces hold fewer characters.
+    const ja = "右上の新しいリポジトリをクリックします。".repeat(30);
+    expect(speechPieces(ja).join("")).toBe(ja);
+    expect(speechPieces(ja).every((p) => p.length <= 210 && p.endsWith("。"))).toBe(true);
+    // Thai marks neither words nor sentences.
+    const th = "คลิกปุ่มบันทึกเพื่อเก็บการเปลี่ยนแปลงทั้งหมดของคุณไว้".repeat(20);
+    expect(speechPieces(th).length).toBeGreaterThan(1);
+    expect(speechPieces(th).join("")).toBe(th);
+    expect(speechPieces(th).every((p) => p.length <= 600)).toBe(true);
   });
   it("wraps text with and without spaces, losing nothing", () => {
     const width = (s: string) => s.length;

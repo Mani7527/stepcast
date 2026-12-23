@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { slugify } from "@/lib/format";
 import { fill, percent } from "@/lib/i18n/format";
 import type { Guide } from "@/lib/types";
@@ -25,6 +25,20 @@ export default function VideoDialog({ guide, onClose }: { guide: Guide; onClose:
   const [url, setUrl] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
 
+  const dialog = useRef<HTMLDialogElement>(null);
+  const shown = useRef(false);
+  // Next.js hides this page when you leave it, and a hidden modal dialog would block the next page: close it then, and
+  // open it again on return. An export carries on meanwhile.
+  useLayoutEffect(() => {
+    const d = dialog.current!;
+    shown.current = true;
+    d.showModal();
+    return () => {
+      shown.current = false;
+      d.close();
+    };
+  }, []);
+
   async function start() {
     setError(null);
     abort.current = new AbortController();
@@ -46,11 +60,10 @@ export default function VideoDialog({ guide, onClose }: { guide: Guide; onClose:
 
   return (
     <dialog
-      ref={(d) => {
-        if (d && !d.open) d.showModal();
-      }}
+      ref={dialog}
       aria-labelledby="video-title"
-      onClose={() => {
+      onClose={(e) => {
+        if (!shown.current || e.currentTarget.open) return; // the page was left, not the dialog
         abort.current?.abort();
         if (url) URL.revokeObjectURL(url);
         onClose();

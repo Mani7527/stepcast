@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { inlineMd, segments } from "@/lib/format";
 import { fill as put, number } from "@/lib/i18n/format";
 import { langProps } from "@/lib/languages";
+import { canRead, say, stopSpeaking, subscribeVoices } from "@/lib/speech";
 import type { Guide } from "@/lib/types";
 import { cleanHighlight } from "@/lib/validate";
 import { narration, sceneSeconds } from "@/lib/video";
@@ -26,6 +27,8 @@ export default function Player({ guide, fill = false }: { guide: Guide; fill?: b
   const [i, setI] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [aloud, setAloud] = useState(false);
+  /** Paused or finished: say nothing more until the reader asks for something, even with "Read aloud" on. */
+  const [quiet, setQuiet] = useState(false);
   const canSpeak = useSyncExternalStore(never, () => "speechSynthesis" in window, () => false);
   const box = useRef<HTMLDivElement>(null);
   const steps = guide.steps;
@@ -33,44 +36,54 @@ export default function Player({ guide, fill = false }: { guide: Guide; fill?: b
   const step = steps[Math.min(i, last)];
   const at = cleanHighlight(step?.highlight);
   const { lang, dir } = langProps(guide.lang);
+  const voice = useSyncExternalStore(subscribeVoices, () => !canSpeak || canRead(lang), () => true);
 
-  const go = useCallback((to: number) => setI(Math.max(0, Math.min(last, to))), [last]);
+  const go = useCallback(
+    (to: number) => {
+      setQuiet(false);
+      setI(Math.max(0, Math.min(last, to)));
+    },
+    [last],
+  );
 
   // Reading and automatic advance. Leaving a step (or the page) always stops its speech and timer.
   useEffect(() => {
-    if (!step || (!playing && !aloud)) return;
+    if (!step || quiet || (!playing && !aloud)) return;
     const text = narration(step);
     let live = true;
     const done = () => {
       if (!live || !playing) return;
-      if (i >= last) setPlaying(false);
-      else setI(i + 1);
+      if (i < last) return setI(i + 1);
+      setPlaying(false);
+      setQuiet(true);
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
     // Held until the step ends: browsers can drop an utterance nothing refers to, and then never report its end.
     let speech: SpeechSynthesisUtterance[] = [];
-    if (aloud) {
+    let stop = () => {};
+    if (aloud && voice) {
       speech = sentences(text, lang).map((sentence, k, all) => {
         const u = new SpeechSynthesisUtterance(sentence);
         u.lang = lang === "hi-Latn" ? "hi-IN" : lang;
         if (k === all.length - 1) u.onend = () => (timer ??= setTimeout(done, 500));
-        // No voice for this language, or speech blocked: carry on at reading speed.
+        // The voice doesn't work, or speech is blocked: carry on at reading speed.
         u.onerror = () => {
           if (!live || timer) return;
           timer = setTimeout(done, sceneSeconds(text, null) * 1000);
-          speechSynthesis.cancel();
+          stopSpeaking();
         };
         return u;
       });
-      for (const u of speech) speechSynthesis.speak(u);
-    } else timer = setTimeout(done, sceneSeconds(text, null) * 1000);
+    }
+    if (speech.length > 0) stop = say(speech);
+    else timer = setTimeout(done, sceneSeconds(text, null) * 1000);
     return () => {
       live = false;
       speech = [];
       clearTimeout(timer);
-      if (aloud) speechSynthesis.cancel();
+      stop();
     };
-  }, [i, playing, aloud, step, last, lang]);
+  }, [i, playing, aloud, quiet, voice, step, last, lang]);
 
   if (!step) return null;
 
@@ -115,11 +128,18 @@ export default function Player({ guide, fill = false }: { guide: Guide; fill?: b
         <p className="mt-1 text-muted" dangerouslySetInnerHTML={{ __html: inlineMd(step.description) }} />
       </div>
       <div className="flex flex-wrap items-center gap-2 px-5 py-4 text-sm">
-        <button className="btn-primary min-w-20" onClick={() => (!playing && i === last && setI(0), setPlaying(!playing))}>
+        <button
+          className="btn-primary min-w-20"
+          onClick={() => {
+            if (!playing && i === last) setI(0);
+            setQuiet(playing);
+            setPlaying(!playing);
+          }}
+        >
           {playing ? t.pause : i === last ? t.replay : t.play}
         </button>
         {canSpeak && (
-          <button className="btn" aria-pressed={aloud} onClick={() => setAloud(!aloud)}>
+          <button className="btn" aria-pressed={aloud} onClick={() => (setQuiet(false), setAloud(!aloud))}>
             {aloud ? t.stopReading : t.readAloud}
           </button>
         )}
@@ -132,6 +152,11 @@ export default function Player({ guide, fill = false }: { guide: Guide; fill?: b
         <button className="btn" aria-disabled={i === last} onClick={() => go(i + 1)}>
           {t.next}
         </button>
+        <p role="status" className="w-full text-muted empty:hidden">
+          {aloud &&
+            !voice &&
+            put(t.noVoice, { language: new Intl.DisplayNames(site.lang, { type: "language" }).of(lang.split("-")[0]) ?? lang })}
+        </p>
       </div>
     </div>
   );

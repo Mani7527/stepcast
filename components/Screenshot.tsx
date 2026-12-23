@@ -53,7 +53,7 @@ export default function Screenshot({
         const move = (v: number, d: number) => +Math.min(100, Math.max(0, v + d * (e.shiftKey ? 5 : 1))).toFixed(2);
         onHighlight({ x: move(from.x, by[0]), y: move(from.y, by[1]) }, "ring");
       }}
-      className={`relative mt-4 cursor-crosshair overflow-hidden rounded-lg border select-none ${
+      className={`relative mx-auto mt-4 w-fit max-w-full cursor-crosshair overflow-hidden rounded-lg border select-none ${
         hiding ? "touch-none border-brand ring-2 ring-brand" : "border-line"
       }`}
       onClick={(e) => !hiding && onHighlight(at(e))}
@@ -75,7 +75,7 @@ export default function Screenshot({
       }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={step.image!} alt={fill(t.common.screenshot, { n })} draggable={false} className="block w-full" />
+      <img src={step.image!} alt={fill(t.common.screenshot, { n })} draggable={false} className="block max-h-[80svh] max-w-full" />
       <Highlight at={step.highlight} />
       {flags.map((f, i) => (
         <span key={i} className="pointer-events-none absolute border-2 border-dashed border-[#b07a00] bg-[#ffd34d55]" style={pos(f.area)} />

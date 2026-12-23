@@ -199,7 +199,10 @@ async function voiceOver(text: string, { voice, signal }: VideoOptions): Promise
       // 502: the voice models are overloaded, which usually passes. Anything else won't change by asking again.
       if (!(e instanceof AppError) || e.status !== 502 || attempt === 3) throw e;
     }
-    await new Promise((r) => setTimeout(r, attempt * 2500));
+    await new Promise((r) => {
+      setTimeout(r, attempt * 2500);
+      signal.addEventListener("abort", r, { once: true }); // then the next request fails at once
+    });
   }
 }
 
@@ -225,14 +228,15 @@ async function fetchVoices(o: VideoOptions): Promise<(AudioBuffer | undefined)[]
   const jobs = steps.flatMap((pieces, step) => pieces.map((text, i) => ({ step, i, text })));
   let next = 0;
   let done = 0;
+  let ended = false; // one failed, or Cancel: start nothing new, and report nothing more
   const worker = async () => {
-    while (next < jobs.length) {
+    while (!ended && next < jobs.length) {
       const { step, i, text } = jobs[next++];
       parts[step][i] = await decoder.decodeAudioData(await (await voiceOver(text, o)).arrayBuffer());
-      o.onProgress("recording", ++done / jobs.length);
+      if (!ended) o.onProgress("recording", ++done / jobs.length);
     }
   };
-  await Promise.all([worker(), worker(), worker()]);
+  await Promise.all([worker(), worker(), worker()]).finally(() => (ended = true));
   return parts.map(joinAudio);
 }
 

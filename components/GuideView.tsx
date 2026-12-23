@@ -51,9 +51,16 @@ export default function GuideView({ guide, lang, dir, t }: { guide: Guide; lang:
               />
             )}
             {s.image && (
-              <div className="relative mt-4 overflow-hidden rounded-lg border border-line">
+              <div className="relative mx-auto mt-4 w-fit max-w-full overflow-hidden rounded-lg border border-line">
+                {/* A screenshot of a phone is limited by its height: on the page to the window, on paper to one sheet. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={s.image} lang={lang} alt={fill(t.common.screenshot, { n: i + 1 })} loading={i > 1 ? "lazy" : undefined} className="block w-full" />
+                <img
+                  src={s.image}
+                  lang={lang}
+                  alt={fill(t.common.screenshot, { n: i + 1 })}
+                  loading={i > 1 ? "lazy" : undefined}
+                  className="block max-h-[80svh] max-w-full print:max-h-[17cm]"
+                />
                 <Highlight at={s.highlight} />
               </div>
             )}

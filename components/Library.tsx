@@ -125,38 +125,38 @@ export default function Library() {
                 const day = date(lang, g.updatedAt ?? g.createdAt, "medium");
                 const answers = g.helpful + g.unhelpful;
                 return (
-                <li key={g.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
-                  <div className="min-w-60 flex-1">
-                    <a href={`/g/${g.id}`} className="font-bold wrap-anywhere hover:underline">
-                      <bdi>{title}</bdi>
-                    </a>
-                    <p className="text-sm text-faint">
-                      {fill(g.updatedAt ? t.library.updated : t.library.published, { date: day })}
-                    </p>
-                  </div>
-                  <dl className="flex gap-5 text-sm tabular-nums">
-                    <div>
-                      <dt className="text-faint">{t.library.views}</dt>
-                      <dd className="font-bold">{number(lang, g.views)}</dd>
+                  <li key={g.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
+                    <div className="min-w-60 flex-1">
+                      <a href={`/g/${g.id}`} className="font-bold wrap-anywhere hover:underline">
+                        <bdi>{title}</bdi>
+                      </a>
+                      <p className="text-sm text-faint">
+                        {fill(g.updatedAt ? t.library.updated : t.library.published, { date: day })}
+                      </p>
                     </div>
-                    <div>
-                      <dt className="text-faint">{t.library.helpful}</dt>
-                      <dd className="font-bold">
-                        {answers === 0
-                          ? t.library.noAnswers
-                          : fill(t.library.share, { percent: percent(lang, g.helpful / answers), n: number(lang, answers) })}
-                      </dd>
+                    <dl className="flex gap-5 text-sm tabular-nums">
+                      <div>
+                        <dt className="text-faint">{t.library.views}</dt>
+                        <dd className="font-bold">{number(lang, g.views)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-faint">{t.library.helpful}</dt>
+                        <dd className="font-bold">
+                          {answers === 0
+                            ? t.library.noAnswers
+                            : fill(t.library.share, { percent: percent(lang, g.helpful / answers), n: number(lang, answers) })}
+                        </dd>
+                      </div>
+                    </dl>
+                    <div className="flex gap-2">
+                      <a className="btn" href={localPath(lang, `/studio?edit=${g.id}`)} aria-label={fill(t.common.editNamed, { title })}>
+                        {t.common.edit}
+                      </a>
+                      <button className="btn text-mark" disabled={busy} onClick={() => remove(g)} aria-label={fill(t.common.deleteNamed, { title })}>
+                        {t.common.delete}
+                      </button>
                     </div>
-                  </dl>
-                  <div className="flex gap-2">
-                    <a className="btn" href={localPath(lang, `/studio?edit=${g.id}`)} aria-label={fill(t.common.editNamed, { title })}>
-                      {t.common.edit}
-                    </a>
-                    <button className="btn text-mark" disabled={busy} onClick={() => remove(g)} aria-label={fill(t.common.deleteNamed, { title })}>
-                      {t.common.delete}
-                    </button>
-                  </div>
-                </li>
+                  </li>
                 );
               })}
             </ul>

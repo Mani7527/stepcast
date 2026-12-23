@@ -18,6 +18,6 @@ const FILES: Record<Locale, () => Promise<{ default: Dictionary }>> = {
 
 /**
  * Typed as the English texts, so the compiler knows which {placeholders} each one has.
- * tests/i18n.test.ts checks that the other languages have the same ones.
+ * tests/i18n.test.tsx checks that the other languages have the same ones.
  */
 export const dictionary = async (lang: Locale) => (await FILES[lang]()).default as unknown as English;

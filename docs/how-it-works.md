@@ -33,6 +33,18 @@ In `lib/capture.ts`.
 
 `lib/video.ts` draws each frame on a canvas and encodes it with WebCodecs, packed into an MP4 by [Mediabunny](https://mediabunny.dev). Rendering doesn't depend on real time or on the tab being in front: a 39-second video took 8 seconds, voice included, on a Mac. Each step lasts as long as its voice-over, and every scene's sound is padded to exactly its number of frames, so the two can't drift apart. A long step is read in pieces of about half a minute and joined, which keeps each request inside the AI's time limit and Vercel's 4.5 MB for one answer: Japanese takes about three times as long to say as the same number of English letters. Text is wrapped with `Intl.Segmenter`, because Japanese, Chinese and Thai have no spaces to break at.
 
+## Languages of the app
+
+The interface comes in nine languages, without a translation library. `lib/i18n/` has one file of texts per language, and a page sends the browser only the language it shows (4 to 6 KB compressed).
+
+- **Addresses:** English lives at `/studio`, the others at `/hi/studio`, `/ar/studio` and so on, all built ahead of time. Each has its own title, description and share card, and names the other versions with `hreflang` and in the sitemap, so that a search engine can offer people theirs. `proxy.ts` sends a visitor to the language their browser asks for. A language picked in the menu is remembered in a cookie for a year and comes first.
+- **Guides keep their own language.** A shared link is the same for everyone. The buttons around the guide follow the reader; its text keeps the language and direction it was written in.
+- **Right to left:** the layout says start and end instead of left and right, so Arabic mirrors without styles of its own. Screenshots, rings and hidden areas are not mirrored, because they are places in a picture.
+- **Counting:** `Intl.PluralRules` picks the wording for a number. English needs two ("1 step", "2 steps"), Japanese one and Arabic up to six.
+- **Errors:** the API answers with a code, such as `waitMinutes`, and the browser turns it into a sentence in the reader's language.
+- **Nothing gets forgotten:** a missing text is a type error. A lost placeholder, a text left in English, or a help text that calls a button by another name fails a test. Text typed straight into a component fails lint.
+- **To add a language,** add its code to `LOCALES` in `lib/i18n/config.ts`. The compiler then lists what else it needs.
+
 ## Editing a published guide
 
 Publishing returns a random 120-bit token that only the browser keeps; the database stores its SHA-256 hash. Updating or deleting needs that token, or the session of the account that owns the guide, and the check is part of the database query itself. Screenshots are cached by browsers for a year, so an update gives them new addresses.

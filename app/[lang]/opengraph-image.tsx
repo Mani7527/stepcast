@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { ImageResponse } from "next/og";
 import GuideCard, { LATIN } from "@/components/GuideCard";
@@ -19,7 +19,8 @@ export default async function Image({ params }: { params: Promise<{ lang: string
   if (!LATIN.test(card.line1)) {
     const guide = sampleGuide(lang, sample);
     const [first, ...others] = guide.steps;
-    const shot = await readFile(path.join(process.cwd(), "public", first.image!), "base64");
+    // Read at once, because Next leaves anything it has to wait for until a visit, and the deployed server has no public folder.
+    const shot = readFileSync(path.join(process.cwd(), "public", first.image!), "base64");
     const steps = [{ ...first, image: `data:image/jpeg;base64,${shot}` }, ...others];
     return new ImageResponse(<GuideCard guide={{ ...guide, steps }} />, size);
   }

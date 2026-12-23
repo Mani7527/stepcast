@@ -21,7 +21,10 @@ export function proxy(req: NextRequest) {
     // "/pt" and "/de-AT" move to "/pt-BR" and "/de". "/en/studio" becomes "/studio", an address that doesn't say
     // which language was asked for, so remember it: this is also how to get English in a browser set to Hindi.
     const res = NextResponse.redirect(at(proper));
-    if (!splitPath(proper).lang) res.cookies.set(LANG_COOKIE, named, { path: "/", maxAge: LANG_AGE_S, sameSite: "lax" });
+    if (!splitPath(proper).lang) {
+      const secure = req.nextUrl.protocol === "https:";
+      res.cookies.set(LANG_COOKIE, named, { path: "/", maxAge: LANG_AGE_S, sameSite: "lax", secure });
+    }
     return res;
   }
 

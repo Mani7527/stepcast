@@ -27,7 +27,7 @@ export default function LanguageMenu() {
         <span className="sr-only">{t.common.language}: </span>
         <span className="sr-only sm:not-sr-only">{LOCALE_NAMES[lang]}</span>
       </summary>
-      <ul className="absolute end-4 z-20 sm:end-0 mt-2 w-56 rounded-lg border border-line bg-surface p-1 shadow-lg">
+      <ul className="absolute end-4 z-20 mt-2 w-56 sm:end-0 rounded-lg border border-line bg-surface p-1 shadow-lg">
         {LOCALES.map((l) => (
           <li key={l}>
             <button

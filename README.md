@@ -14,7 +14,8 @@
 - **Records or takes a video.** The browser compares frames as you go and keeps only the moments the screen changed. The video is never uploaded.
 - **Writes the guide.** AI reads the screenshots with your narration, writes 3 to 12 steps with exact button names, and rings the element to click.
 - **Hides private details.** It points out emails, phone numbers and keys. Accept, or drag over anything else, and the pixels are replaced.
-- **Speaks 26 languages.** Narrate in one, write in another, translate a finished guide in one click. Right-to-left languages are laid out correctly.
+- **Writes guides in 26 languages.** Narrate in one, write in another, translate a finished guide in one click.
+- **Its own screens come in 9:** English, Hindi, Spanish, Brazilian Portuguese, French, German, Indonesian, Arabic (mirrored, right to left) and Japanese. It follows the browser, and the menu at the top of every page remembers another choice.
 - **Edits like a real editor.** Undo and redo, drag to reorder, swap screenshots, move the ring, AI rewrites, autosave.
 - **Stays up to date.** Edit a guide after publishing it; the link stays the same.
 - **Goes anywhere.** A share page with a guided walkthrough and read-aloud, an embed for other sites, an MP4 with an AI voice, PDF, HTML and Markdown.
@@ -83,7 +84,7 @@ A daily cron keeps a free Supabase project from pausing. `.env.example` lists ev
 - Recordings are up to 5 minutes. Recording needs a desktop browser; live captions need Chrome or Edge.
 - Video export needs a browser with WebCodecs: recent desktop Chrome, Edge or Safari.
 - Checked in Chrome and in WebKit, Safari's engine. Firefox is untested.
-- The app's own buttons are in English, whatever language a guide is in.
+- The app's eight translations were written with AI, and no native speaker has checked them yet. Corrections are welcome: each language is one file in `lib/i18n/`.
 - Hiding something by hand needs a mouse or a finger. The AI's suggestions can be accepted from the keyboard.
 - The free Gemini tier has daily limits, the AI voice most of all.
 - After a guide is deleted, cached screenshots can be served for up to 5 more minutes.

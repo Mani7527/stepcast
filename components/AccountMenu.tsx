@@ -27,7 +27,7 @@ export default function AccountMenu() {
           <span className="grid h-8 w-8 place-items-center rounded-full bg-brand-soft font-bold">{name.slice(0, 1)}</span>
         )}
       </summary>
-      <div className="absolute end-4 z-20 sm:end-0 mt-2 w-52 rounded-lg border border-line bg-surface p-2 shadow-lg">
+      <div className="absolute end-4 z-20 mt-2 w-52 sm:end-0 rounded-lg border border-line bg-surface p-2 shadow-lg">
         <p className="truncate px-2 py-1 text-muted">
           <bdi>{name}</bdi>
         </p>

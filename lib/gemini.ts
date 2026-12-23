@@ -4,7 +4,6 @@
 import { AppError, type ErrorCode } from "./errors";
 import type { English } from "./i18n/en";
 import { fill } from "./i18n/format";
-import { LIMITS } from "./limits";
 import type { AiGuide, RewriteMode, Step } from "./types";
 import { cleanBox, text } from "./validate";
 
@@ -205,11 +204,14 @@ export function cleanSensitive(v: unknown, frameCount: number): NonNullable<AiGu
     .slice(0, 30);
 }
 
-/** The AI's words, no longer than what can be published. */
-const withinLimits = (s: { title: string; description: string; tip?: string }) => ({
-  title: text(s.title, LIMITS.stepTitle),
-  description: text(s.description, LIMITS.description),
-  ...(s.tip ? { tip: text(s.tip, LIMITS.tip) } : {}),
+/**
+ * The AI's words for a step. They can be longer than what can be published, a translation above all: that is for the author
+ * to shorten, who hears about it when publishing.
+ */
+const words = (s: { title: string; description: string; tip?: string }) => ({
+  title: text(s.title),
+  description: text(s.description),
+  ...(s.tip ? { tip: text(s.tip) } : {}),
 });
 
 export async function generateGuide(input: {
@@ -272,11 +274,11 @@ Rules:
   const out = (await callGemini(parts, GUIDE_SCHEMA, deadline)) as AiGuide;
   const max = input.frames.length - 1;
   return {
-    title: text(out.title, LIMITS.title),
-    summary: text(out.summary, LIMITS.summary),
+    title: text(out.title),
+    summary: text(out.summary),
     transcript: text(out.transcript),
-    steps: (out.steps || []).slice(0, LIMITS.steps).map((s) => ({
-      ...withinLimits(s),
+    steps: (out.steps || []).map((s) => ({
+      ...words(s),
       frameIndex: Math.min(Math.max(0, Math.round(s.frameIndex ?? 0)), Math.max(0, max)),
       box_2d: cleanBox(s.box_2d),
     })),
@@ -344,7 +346,7 @@ ${JSON.stringify(guide)}`,
   if (out.steps?.length !== guide.steps.length) {
     throw new GeminiError("aiMixedUp", 502, `Asked to rewrite ${guide.steps.length} steps, the AI returned ${out.steps?.length ?? "none"}.`);
   }
-  return { title: text(out.title, LIMITS.title), summary: text(out.summary, LIMITS.summary), steps: out.steps.map(withinLimits) };
+  return { title: text(out.title), summary: text(out.summary), steps: out.steps.map(words) };
 }
 
 /** Used when no API key is configured, so the UI can still be demoed end-to-end. */

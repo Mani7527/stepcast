@@ -17,6 +17,7 @@ export default function Screenshot({
   step,
   n,
   hiding,
+  paused,
   flags,
   onHighlight,
   onHide,
@@ -24,6 +25,8 @@ export default function Screenshot({
   step: Step;
   n: number;
   hiding: boolean;
+  /** Something is being hidden already: one at a time. */
+  paused: boolean;
   flags: Flag[];
   /** `key` groups quick moves with the arrow keys into one undo step. */
   onHighlight: (at: { x: number; y: number }, key?: string) => void;
@@ -47,7 +50,7 @@ export default function Screenshot({
       aria-label={fill(t.editor.moveRing, { n })}
       onKeyDown={(e) => {
         const by = ARROWS[e.key];
-        if (!by || hiding) return;
+        if (!by || hiding || e.altKey || e.ctrlKey || e.metaKey) return; // with those, the browser or the computer has a use for them
         e.preventDefault();
         const from = cleanHighlight(step.highlight) ?? { x: 50, y: 50 };
         const move = (v: number, d: number) => +Math.min(100, Math.max(0, v + d * (e.shiftKey ? 5 : 1))).toFixed(2);
@@ -58,7 +61,7 @@ export default function Screenshot({
       }`}
       onClick={(e) => !hiding && onHighlight(at(e))}
       onPointerDown={(e) => {
-        if (!hiding) return;
+        if (!hiding || paused) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         start.current = at(e);
       }}

@@ -17,7 +17,7 @@ export async function call(path: string, init?: RequestInit): Promise<Response> 
   // Not every failure comes from our own code: the host answers with a page of its own when it times out.
   const json = await res.json().catch(() => null);
   throw typeof json?.code === "string"
-    ? new AppError(json.code, { n: json.n, status: res.status, detail: json.error })
+    ? new AppError(json.code, { n: json.n, version: json.version, status: res.status, detail: json.error })
     : new AppError("server", { n: res.status, status: res.status });
 }
 
@@ -28,5 +28,15 @@ export const send = (method: "POST" | "PUT" | "DELETE", path: string, body: unkn
 /** A published guide, for the editor. The screenshots to choose from are its own. */
 export async function fetchWork(id: string): Promise<Work> {
   const guide = (await (await call(`/api/guides/${id}`)).json()) as Guide;
-  return { guide, frames: guide.steps.flatMap((s, i) => (s.image ? [{ t: i, dataUrl: s.image }] : [])), flags: [] };
+  return { guide, frames: guide.steps.flatMap((s) => (s.image ? [{ dataUrl: s.image }] : [])), flags: [] };
+}
+
+/** Whether a key opens a guide: only then does the server say how the guide is doing. */
+export async function keyWorks(id: string, token: string): Promise<boolean> {
+  try {
+    const { stats } = await (await send("POST", "/api/stats", { guides: [{ id, token }] })).json();
+    return Object.hasOwn(stats, id);
+  } catch {
+    return false;
+  }
 }

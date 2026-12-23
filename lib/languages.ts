@@ -41,7 +41,7 @@ export const LANGUAGES: Language[] = [
 ];
 
 /** Written in Latin script; read aloud with a Hindi voice. */
-export const HINGLISH: Language = { code: "hi-Latn", name: "Hinglish (Hindi written in Latin script)", native: "Hinglish" };
+const HINGLISH: Language = { code: "hi-Latn", name: "Hinglish (Hindi written in Latin script)", native: "Hinglish" };
 
 /** What a guide can be written in or translated to. */
 export const GUIDE_LANGUAGES: Language[] = [...LANGUAGES.slice(0, 2), HINGLISH, ...LANGUAGES.slice(2)];
@@ -54,9 +54,14 @@ export const SPEECH_LANGUAGES: Language[] = [
   ...LANGUAGES.slice(1),
 ];
 
-/** Look up a guide language by code. Unknown codes return null, so nothing arbitrary reaches a prompt or an attribute. */
+/**
+ * Look up a guide language by code. Unknown codes return null, so nothing arbitrary reaches a prompt or an attribute.
+ * The first version of the site sent names, "Hindi" or "Hinglish (Hindi in Latin script)": a tab can still have it open.
+ */
 export function guideLanguage(code: unknown): Language | null {
-  return typeof code === "string" ? (GUIDE_LANGUAGES.find((l) => l.code === code) ?? null) : null;
+  if (typeof code !== "string") return null;
+  const name = code.split(" (")[0];
+  return GUIDE_LANGUAGES.find((l) => l.code === code || l.name.split(" (")[0] === name) ?? null;
 }
 
 /**

@@ -1,17 +1,18 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { call, fetchWork, send } from "@/lib/api";
-import { shrinkFrame } from "@/lib/capture";
+import { shrink } from "@/lib/capture";
 import { copyText } from "@/lib/clipboard";
 import { draftKey } from "@/lib/drafts";
 import { AppError } from "@/lib/errors";
-import { download, embedCode, slugify, toHtml, toMarkdown } from "@/lib/format";
+import { download, embedCode, plainText, slugify, toHtml, toMarkdown } from "@/lib/format";
 import { applyCoverings, byPicture, type Coverings, flagExposed, remember, type Target } from "@/lib/hiding";
 import { editLink, findPublished, rememberPublished } from "@/lib/history";
 import { count, date, fill, list, number, plural, seconds } from "@/lib/i18n/format";
 import { rich } from "@/lib/i18n/rich";
+import { newKey, uid } from "@/lib/keys";
 import { GUIDE_LANGUAGES, langProps } from "@/lib/languages";
 import { LIMITS } from "@/lib/limits";
 import { printGuide } from "@/lib/print";
@@ -23,13 +24,13 @@ import GrowingText from "./GrowingText";
 import GuideView from "./GuideView";
 import { useI18n } from "./I18n";
 import Screenshot from "./Screenshot";
+import { useMenu } from "./useMenu";
+import { useStatus } from "./useStatus";
 import VideoDialog from "./VideoDialog";
 
 const REWRITES = ["simplify", "concise", "detailed", "fix"] as const satisfies RewriteMode[];
 
-const uid = () => Math.random().toString(36).slice(2, 10);
-
-/** Publishing stores screenshots at most this big (keeps the database and share page light). */
+/** Above this many characters in all, screenshots are made smaller before they are sent (keeps the database and the share page light). */
 const PUBLISH_SHRINK_ABOVE = 1_500_000;
 
 interface Props {
@@ -40,23 +41,38 @@ interface Props {
   published: Guide | null;
   /** When it was last saved, for a draft that was picked up again. */
   savedAt: string | null;
+  /** The key of a new link that was sent, but not answered. */
+  sending: string | null;
   /** Menu names of the languages to translate to: see languageLabels. */
   languages: Record<string, string>;
-  /** Something the author has to know while editing, such as that this browser can't save the draft. */
-  warning: string | null;
-  onChange: (work: Work) => void;
+  /** This browser can't save the draft. */
+  unsaved: boolean;
+  /** Another editor has saved this guide since, so nothing is saved here until the author chooses one of the two. */
+  newer: boolean;
+  onTakeNewer: () => void;
+  onReplaceNewer: () => void;
+  /** Something that takes a while has begun, or has ended. */
+  onBusy: (on: boolean) => void;
+  /** `typing` when more of the same will follow. False when this guide isn't open any more. */
+  onChange: (work: Work, typing: boolean) => boolean;
+  /** Before anything is sent, with the key of a new link. False when it mustn't be. */
+  onSending: (key: string | null) => Promise<boolean>;
+  /** There is no new link, because the server refused it. */
+  onNotSent: () => void;
   /** Called with where the draft was, the exact guide object that is public now, and its link. */
   onPublished: (key: string, guide: Guide, editing: Editing) => Promise<void>;
-  onReset: () => void;
+  onReset: () => Promise<void>;
 }
 
 /**
- * Whether the publisher can take the link down later: yes, no (server issued no key), or only with the private edit
- * link, because this browser didn't store the key. These are the names of the texts that say so.
+ * How the author can change or delete the link later: with this browser's key, with their account, only with the private
+ * edit link (this browser didn't store the key), or not at all (the server issued no key). These are the names of the
+ * texts that say so.
  */
-type Deletable = "canChange" | "noKey" | "keyNotSaved";
+type Changeable = "canChange" | "inAccount" | "keyNotSaved" | "noKey";
 
-export default function Editor({ work, editing, published, savedAt, languages, warning, onChange, onPublished, onReset }: Props) {
+export default function Editor(props: Props) {
+  const { work, editing, published, savedAt, sending, languages, unsaved, newer } = props;
   const site = useI18n();
   const { explain } = site;
   const t = site.t.editor;
@@ -65,57 +81,113 @@ export default function Editor({ work, editing, published, savedAt, languages, w
   const ours = { lang: site.lang, dir: site.dir };
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
+  const { status, say } = useStatus();
   /** The link this editor has published or updated. */
-  const [link, setLink] = useState<{ id: string; url: string; isNew: boolean; deletable: Deletable; token: string | null } | null>(null);
-  /** The public version isn't the one these changes were made to. */
-  const [conflict, setConflict] = useState(false);
+  const [link, setLink] = useState<{ id: string; url: string; isNew: boolean; changeable: Changeable; token: string | null } | null>(null);
+  /** The public version isn't the one these changes were made to. This says which one it is. */
+  const [conflict, setConflict] = useState<string | null>(null);
   const [picker, setPicker] = useState<string | null>(null);
   const [history, setHistory] = useState(() => emptyHistory<Work>());
   const [hiding, setHiding] = useState<string | null>(null);
   const [video, setVideo] = useState(false);
+  const [target, setTarget] = useState("");
   const [dragged, setDragged] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
+  const { menu: rewriteMenu, close: closeRewrite } = useMenu();
+  const { menu: exportMenu, close: closeExport } = useMenu();
   const steps = useRef<HTMLOListElement>(null);
+  const firstStep = useRef<HTMLButtonElement>(null);
+
+  // A guide that opens takes the place of what had the focus, and a screen reader should hear about it.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus({ preventScroll: true }), []);
+
+  /** What stays at the top of the window: the bar with the buttons and messages, or on a phone only the messages. */
+  const bar = useRef<HTMLDivElement>(null);
+  const messages = useRef<HTMLDivElement>(null);
+  /** Nothing that the browser scrolls to, such as the field that Shift+Tab leads to, may end up behind it. */
+  const keepClear = useCallback(() => {
+    const covered = bar.current?.offsetHeight || messages.current?.offsetHeight || 0;
+    document.documentElement.style.scrollPaddingTop = `${covered + 8}px`;
+    return covered;
+  }, []);
+  useLayoutEffect(() => {
+    const watch = new ResizeObserver(() => void keepClear());
+    for (const el of [bar.current, messages.current]) if (el) watch.observe(el);
+    return () => {
+      watch.disconnect();
+      document.documentElement.style.scrollPaddingTop = "";
+    };
+  }, [keepClear]);
+
   /** The boxes above the guide. When one needs a look, bring it into view: the button can be pressed anywhere in a long guide. */
   const boxes = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (link?.isNew || conflict) boxes.current?.scrollIntoView({ block: "nearest" });
-  }, [link, conflict]);
+    if (!boxes.current || (!link?.isNew && !conflict)) return;
+    const { top, bottom } = boxes.current.getBoundingClientRect();
+    if (top < keepClear() || bottom > innerHeight) boxes.current.scrollIntoView({ block: "start" });
+  }, [link, conflict, keepClear]);
+  /** Once the button that was pressed is gone, the keyboard goes on from here and not from the top of the page. */
+  const holdFocus = () =>
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) boxes.current?.focus({ preventScroll: true });
+    });
+  /** The same in a row of buttons: the first one takes over. */
+  const passFocus = (row: Element | null) => requestAnimationFrame(() => row?.querySelector("button")?.focus({ preventScroll: true }));
+
+  /** Say what is going on until it is done, and then what went wrong. */
+  async function during(doing: string, job: () => Promise<void>) {
+    setBusy(doing);
+    props.onBusy(true);
+    say(null);
+    try {
+      await job();
+    } catch (e) {
+      say(explain(e));
+    } finally {
+      setBusy(null);
+      props.onBusy(false);
+      holdFocus();
+    }
+  }
 
   /** The work as it is now: AI and hiding take a while, and mustn't overwrite edits made meanwhile. */
   const latest = useRef(work);
-  const replace = (next: Work) => {
+  /** False when this guide isn't open any more. */
+  const replace = (next: Work, typing: boolean) => {
     latest.current = next;
-    onChange(next);
+    return props.onChange(next, typing);
   };
   /** Every change goes through here so it can be undone. `key` groups quick edits to one field. */
   const change = (next: Partial<Work>, key: string | null = null) => {
     const before = latest.current;
     setHistory((h) => record(h, before, key));
-    replace({ ...before, ...next });
-    setMsg(null); // "Updated" isn't true any more
+    say(null); // "Updated" isn't true any more
+    return replace({ ...before, ...next }, key !== null);
   };
   /** What was hidden in which picture, because Undo brings it back into view. */
   const coverings = useRef<Coverings>(new Map());
+  const canUndo = !busy && !preview && history.past.length > 0;
+  const canRedo = !busy && !preview && history.future.length > 0;
   const travel = (step: typeof undoStep) => {
     const to = step(history, work);
     if (!to) return;
     const next = flagExposed(to.value, coverings.current);
     setHistory(to.history);
-    replace(next);
-    setMsg(null);
+    replace(next, true);
+    say(null);
     // Bring the step that changed into view: in a long guide it can be far away.
     const before = new Set(guide.steps);
     const changed = next.guide.steps.flatMap((s, i) => (before.has(s) ? [] : i));
     if (changed.length === 1) requestAnimationFrame(() => steps.current?.children[changed[0]]?.scrollIntoView({ block: "nearest" }));
   };
-  const undo = () => travel(undoStep);
-  const redo = () => travel(redoStep);
+  const undo = () => canUndo && travel(undoStep);
+  const redo = () => canRedo && travel(redoStep);
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (busy || preview || video || !(e.metaKey || e.ctrlKey) || e.altKey) return;
-    const k = e.key.toLowerCase();
+    // On a keyboard for Arabic or Hindi, for example, the Z key types another letter.
+    const k = (/^[a-z]$/i.test(e.key) ? e.key : e.code.replace("Key", "")).toLowerCase();
     if (k !== "z" && k !== "y") return;
     e.preventDefault();
     if (k === "y" || e.shiftKey) redo();
@@ -135,46 +207,55 @@ export default function Editor({ work, editing, published, savedAt, languages, w
     const moved = moveItem(before, from, to);
     if (moved !== before) patch({ steps: moved });
   };
-  const remove = (id: string) => patch({ steps: latest.current.guide.steps.filter((s) => s.id !== id) });
+  const remove = (id: string, i: number) => {
+    patch({ steps: latest.current.guide.steps.filter((s) => s.id !== id) });
+    // The next step takes its place, for the keyboard too.
+    requestAnimationFrame(() => {
+      const left = steps.current?.children;
+      const next = left?.[Math.min(i, left.length - 1)]?.querySelector<HTMLElement>("[data-delete]");
+      (next ?? firstStep.current)?.focus();
+    });
+  };
   const addAfter = (i: number) => {
     const more = [...latest.current.guide.steps];
     more.splice(i + 1, 0, { id: uid(), title: t.newStep, description: "", image: null, highlight: null });
     patch({ steps: more });
+    requestAnimationFrame(() => {
+      const title = steps.current?.children[i + 1]?.querySelector("textarea");
+      title?.focus();
+      title?.select();
+    });
   };
   const full = guide.steps.length >= LIMITS.steps;
 
   /** Private details in the screenshots of the guide. There can be more in the ones that no step uses. */
   const inGuide = new Set(guide.steps.map((s) => s.image));
   const flags = work.flags.filter((f) => inGuide.has(f.image));
-  /** The author looked at them and wants them to stay. */
-  const accept = () => {
+  /** The author looked at them, and they can stay visible. */
+  const keepVisible = () => {
     for (const f of flags) coverings.current.delete(f.image);
     change({ flags: latest.current.flags.filter((f) => !flags.includes(f)) });
+    holdFocus();
   };
 
   /** Cover private details: the pixels are replaced in the picture itself, everywhere it is used. */
-  async function hide(targets: Target[]) {
-    setBusy(t.hiding);
-    setMsg(null);
-    try {
+  const hide = (targets: Target[]) =>
+    during(t.hiding, async () => {
       const made: Coverings = new Map();
-      for (const [image, items] of byPicture(targets)) {
-        made.set(image, { to: await redactImage(image, items.map((i) => i.area)), items });
+      try {
+        for (const [image, items] of byPicture(targets)) {
+          made.set(image, { to: await redactImage(image, items.map((i) => i.area)), items });
+        }
+      } catch {
+        return say(t.hideFailed);
       }
       remember(made, coverings.current);
       change(applyCoverings(latest.current, made));
-      setMsg(t.hidden);
-    } catch {
-      setMsg(t.hideFailed);
-    } finally {
-      setBusy(null);
-    }
-  }
+      say(t.hidden);
+    });
 
-  async function rewrite(mode: RewriteMode, language?: string) {
-    setBusy(language ? t.translating : t.rewriting);
-    setMsg(null);
-    try {
+  const rewrite = (mode: RewriteMode, language?: string) =>
+    during(language ? t.translating : t.rewriting, async () => {
       const res = await send("POST", "/api/rewrite", {
         mode,
         language,
@@ -203,121 +284,117 @@ export default function Editor({ work, editing, published, savedAt, languages, w
           };
         }),
       });
-      setMsg(t.rewritten);
-    } catch (e) {
-      setMsg(explain(e));
-    } finally {
-      setBusy(null);
-    }
-  }
+      say(t.rewritten);
+    });
 
-  /** Publish a new link, or save changes to the link being edited. `anyway`: also over changes made somewhere else. */
-  async function publish(update: Editing | null, anyway = false) {
+  /**
+   * Publish a new link, or save changes to the link being edited. The server refuses changes when another version is
+   * public than the one they were made to. `over` is the one that the author agreed to replace after all.
+   */
+  async function publish(update: Editing | null, over: string | null = null) {
     if (flags.length > 0) {
       if (!confirm(count(site.lang, t.confirmFlags, flags.length))) return;
-      accept();
+      keepVisible();
     }
-    setBusy(update ? t.updating : t.publishing);
-    setMsg(null);
-    setConflict(false);
-    const key = draftKey(guide, editing);
-    try {
+    setConflict(null);
+    const draft = draftKey(guide, editing);
+    /** What a new link can be changed with. Sent again after a lost answer, it leads to the same link. */
+    const key = update ? null : (sending ?? newKey());
+    const known = update ? findPublished(update.id) : null;
+    await during(update ? t.updating : t.publishing, async () => {
+      if (!(await props.onSending(key))) return;
       // The narration transcript is never sent (the server drops it too).
       const shared = { ...guide, transcript: "" };
       let body = JSON.stringify(shared);
       if (body.length > PUBLISH_SHRINK_ABOVE) {
         // Shrink screenshots: keeps the request under serverless limits and the share page fast.
         const small = await Promise.all(
-          guide.steps.map(async (s) =>
-            s.image ? { ...s, image: (await shrinkFrame({ t: 0, dataUrl: s.image }, 1024, 0.6)).dataUrl } : s,
-          ),
+          guide.steps.map(async (s) => (s.image ? { ...s, image: await shrink(s.image, 1024, 0.6) } : s)),
         );
         body = JSON.stringify({ ...shared, steps: small });
       }
-      const known = update ? findPublished(update.id) : null;
-      const res = await call(update ? `/api/guides/${update.id}` : "/api/guides", {
-        method: update ? "PUT" : "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(known?.deleteToken ? { "X-Guide-Token": known.deleteToken } : {}),
-          ...(update && update.base !== undefined && !anyway ? { "X-Guide-Version": update.base ?? "first" } : {}),
-        },
-        body,
-      });
-      const json = await res.json();
-      const id: string = json.id;
+      let answer: { id: string; deleteToken?: string | null; updatedAt: string | null };
+      try {
+        const token = key ?? known?.deleteToken;
+        const res = await call(update ? `/api/guides/${update.id}` : "/api/guides", {
+          method: update ? "PUT" : "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { "X-Guide-Token": token } : {}),
+            ...(update ? { "X-Guide-Version": over ?? update.base ?? "first" } : {}),
+          },
+          body,
+        });
+        answer = await res.json();
+      } catch (e) {
+        if (e instanceof AppError) {
+          if (e.version) setConflict(e.version);
+          // Without a clear no, there can be a link: this one, or one from an earlier try with the same key.
+          if (key && !sending && e.status && e.status < 500) props.onNotSent();
+        }
+        throw e;
+      }
+      const { id } = answer;
       const url = `${shareBase()}/g/${id}`;
-      let token = known?.deleteToken ?? null;
-      let deletable: Deletable = "canChange";
-      if (!update) {
-        token = typeof json.deleteToken === "string" ? json.deleteToken : null;
-        const stored = rememberPublished({ id, title: guide.title, url, at: new Date().toISOString(), deleteToken: token });
-        deletable = !token ? "noKey" : stored ? "canChange" : "keyNotSaved";
-      } else if (known && !rememberPublished({ ...known, title: guide.title })) deletable = "keyNotSaved";
+      const token = (update ? known?.deleteToken : answer.deleteToken) ?? null;
+      const entry = update ? known : { id, url, at: new Date().toISOString(), deleteToken: token };
+      const stored = !entry || rememberPublished({ ...entry, title: guide.title });
+      const changeable = !token ? (update ? "inAccount" : "noKey") : stored ? "canChange" : "keyNotSaved";
       const copied = await copyText(url);
-      setLink({ id, url, isNew: !update, deletable, token });
-      await onPublished(key, guide, { id, base: update ? json.updatedAt : null });
-      setMsg(update ? (copied ? t.updatedCopied : t.updated) : copied ? t.publishedCopied : t.published);
-    } catch (e) {
-      if (e instanceof AppError && e.code === "changedElsewhere") setConflict(true);
-      else setMsg(explain(e));
-    } finally {
-      setBusy(null);
-    }
+      setLink({ id, url, isNew: !update, changeable, token });
+      await props.onPublished(draft, guide, { id, base: answer.updatedAt });
+      const done = update ? (copied ? t.updatedCopied : t.updated) : copied ? t.publishedCopied : t.published;
+      say(changeable === "noKey" || changeable === "keyNotSaved" ? `${done} ${t[changeable]}` : done);
+    });
   }
 
   /** Put the public version in place of these changes. Undo brings them back. */
-  async function takePublic({ id }: Editing) {
-    setBusy(site.t.studio.opening);
-    setMsg(null);
-    try {
+  const takePublic = ({ id }: Editing) =>
+    during(site.t.studio.opening, async () => {
       const theirs = await fetchWork(id);
       const now = latest.current;
       const have = new Set(now.frames.map((f) => f.dataUrl));
-      change({ guide: theirs.guide, frames: [...now.frames, ...theirs.frames.filter((f) => !have.has(f.dataUrl))] });
-      setConflict(false);
-      await onPublished(draftKey(theirs.guide, editing), theirs.guide, { id, base: theirs.guide.updatedAt ?? null });
-      setMsg(t.usingPublic);
-    } catch (e) {
-      setMsg(explain(e));
-    } finally {
-      setBusy(null);
-    }
-  }
+      const mixed = { ...now, guide: theirs.guide, frames: [...now.frames, ...theirs.frames.filter((f) => !have.has(f.dataUrl))] };
+      // It can show something again that was hidden here.
+      if (!change(flagExposed(mixed, coverings.current))) return;
+      setConflict(null);
+      await props.onPublished(draftKey(theirs.guide, editing), theirs.guide, { id, base: theirs.guide.updatedAt ?? null });
+      say(t.usingPublic);
+    });
 
   function printPdf() {
     flushSync(() => setPreview(true)); // what gets printed is the preview
-    printGuide((n) => confirm(count(site.lang, site.t.share.missing, n)));
+    printGuide(plainText(guide.title), (n) => confirm(count(site.lang, site.t.share.missing, n)));
   }
 
   const { lang, dir } = langProps(guide.lang);
-  /** Close the menu the clicked item is in, and give focus back to its button. */
-  const closeMenu = (e: React.SyntheticEvent<HTMLElement>) => {
-    const menu = e.currentTarget.closest("details") as HTMLDetailsElement;
-    menu.open = false;
-    menu.querySelector("summary")?.focus();
-  };
   // On a phone a menu spans the toolbar, because next to its button it could run off the screen.
   const menuBox = "absolute inset-x-4 z-20 mt-1 rounded-lg sm:inset-x-auto sm:w-64 border border-line bg-surface p-1 shadow-lg";
   const menuItem = "block w-full rounded px-3 py-2 text-start text-sm hover:bg-sunken disabled:opacity-50";
 
   return (
     <div>
-      {video && <VideoDialog guide={guide} onClose={() => setVideo(false)} />}
+      {!preview && (
+        <h1 ref={heading} tabIndex={-1} className="sr-only">
+          {t.heading}
+        </h1>
+      )}
+      {video && <VideoDialog guide={guide} onBusy={props.onBusy} onClose={() => setVideo(false)} />}
       {/* The buttons, and what came of them. Both stay in view in a long guide. On a phone the buttons take up too much
           room for that, so there it's only the second part. */}
-      <div className="z-20 max-sm:contents sm:sticky sm:top-0">
+      <div ref={bar} className="z-20 max-sm:contents sm:sticky sm:top-0">
         <div className="relative z-20 -mx-4 flex flex-wrap items-center gap-2 border-b border-line bg-canvas px-4 py-3 print:hidden">
-          <button className="btn" aria-pressed={preview} onClick={() => setPreview(!preview)}>
+          <button className="btn" onClick={() => setPreview(!preview)}>
             {preview ? t.back : t.preview}
           </button>
-          <button className="btn" disabled={!!busy || preview || history.past.length === 0} onClick={undo}>
+          {/* aria-disabled (not disabled), so a button keeps the keyboard's focus when it has nothing more to do. */}
+          <button className="btn" aria-disabled={!canUndo} onClick={undo}>
             {t.undo}
           </button>
-          <button className="btn" disabled={!!busy || preview || history.future.length === 0} onClick={redo}>
+          <button className="btn" aria-disabled={!canRedo} onClick={redo}>
             {t.redo}
           </button>
-          <details className="sm:relative">
+          <details ref={rewriteMenu} className="sm:relative">
             <summary className="btn list-none">{t.rewrite}</summary>
             <div className={menuBox}>
               {REWRITES.map((mode) => (
@@ -325,40 +402,45 @@ export default function Editor({ work, editing, published, savedAt, languages, w
                   key={mode}
                   disabled={!!busy}
                   className={menuItem}
-                  onClick={(e) => {
-                    closeMenu(e);
+                  onClick={() => {
+                    closeRewrite();
                     rewrite(mode);
                   }}
                 >
                   {t[mode]}
                 </button>
               ))}
-              <label className="block px-3 py-2 text-sm">
-                {t.translate}
-                <select
-                  className="field mt-1"
-                  value=""
-                  disabled={!!busy}
-                  onChange={(e) => {
-                    const code = e.target.value;
-                    closeMenu(e);
-                    rewrite("translate", code);
-                  }}
-                >
-                  <option value="" disabled>
-                    {t.chooseLanguage}
-                  </option>
-                  {GUIDE_LANGUAGES.filter((l) => l.code !== guide.lang).map((l) => (
-                    <option key={l.code} value={l.code}>
-                      {languages[l.native]}
+              {/* Choosing a language isn't enough: with the keyboard, its first letter already chooses one. */}
+              <form
+                className="space-y-2 px-3 py-2 text-sm"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  closeRewrite();
+                  setTarget("");
+                  rewrite("translate", target);
+                }}
+              >
+                <label className="block">
+                  {t.translate}
+                  <select className="field mt-1" value={target} disabled={!!busy} onChange={(e) => setTarget(e.target.value)}>
+                    <option value="" disabled>
+                      {t.chooseLanguage}
                     </option>
-                  ))}
-                </select>
-              </label>
+                    {GUIDE_LANGUAGES.filter((l) => l.code !== guide.lang).map((l) => (
+                      <option key={l.code} value={l.code}>
+                        {languages[l.native]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button className="btn w-full" disabled={!!busy || !target}>
+                  {t.translateNow}
+                </button>
+              </form>
             </div>
           </details>
           <div className="ms-auto flex flex-wrap gap-2">
-            <details className="sm:relative">
+            <details ref={exportMenu} className="sm:relative">
               <summary className="btn list-none">{t.export}</summary>
               <div className={`${menuBox} sm:end-0`}>
                 {(
@@ -372,8 +454,8 @@ export default function Editor({ work, editing, published, savedAt, languages, w
                   <button
                     key={label}
                     className={menuItem}
-                    onClick={(e) => {
-                      closeMenu(e);
+                    onClick={() => {
+                      closeExport();
                       run();
                     }}
                   >
@@ -382,7 +464,7 @@ export default function Editor({ work, editing, published, savedAt, languages, w
                 ))}
               </div>
             </details>
-            <button className="btn" onClick={onReset}>
+            <button className="btn" aria-disabled={!!busy} onClick={() => !busy && props.onReset().catch((e) => say(explain(e)))}>
               {t.startOver}
             </button>
             {editing && (
@@ -390,22 +472,33 @@ export default function Editor({ work, editing, published, savedAt, languages, w
                 {t.publishNew}
               </button>
             )}
-            {/* aria-disabled (not disabled) so keyboard focus stays on the button while publishing. */}
             <button className="btn-primary" aria-disabled={!!busy} onClick={() => !busy && publish(editing)}>
               {editing ? t.update : t.publish}
             </button>
           </div>
         </div>
-        <div className="mb-6 max-sm:sticky max-sm:top-0 max-sm:z-10 print:hidden">
-          {warning && (
-            <p role="alert" className="-mx-4 border-b border-mark bg-mark-soft px-4 py-2 text-sm text-ink">
-              {warning}
-            </p>
+        <div ref={messages} className="mb-6 max-sm:sticky max-sm:top-0 max-sm:z-10 print:hidden">
+          {(unsaved || newer) && (
+            <div className="-mx-4 flex flex-wrap items-center gap-2 border-b border-mark bg-mark-soft px-4 py-2 text-sm text-ink">
+              <p role="alert" className="min-w-56 flex-1">
+                {newer ? site.t.errors.changedElsewhere : site.t.studio.notKept}
+              </p>
+              {newer && (
+                <>
+                  <button className="btn" disabled={!!busy} onClick={props.onTakeNewer}>
+                    {t.useNewer}
+                  </button>
+                  <button className="btn" disabled={!!busy} onClick={props.onReplaceNewer}>
+                    {t.replace}
+                  </button>
+                </>
+              )}
+            </div>
           )}
           {/* Always mounted, so screen readers announce progress, results and errors as they appear. */}
           <div role="status" className="-mx-4 bg-canvas px-4 text-sm not-empty:border-b not-empty:border-line not-empty:py-2">
             {busy && <p className="text-brand">{busy}</p>}
-            {msg && <p className="wrap-anywhere text-ink">{msg}</p>}
+            {status && <p className="wrap-anywhere text-ink">{status}</p>}
           </div>
         </div>
       </div>
@@ -423,14 +516,13 @@ export default function Editor({ work, editing, published, savedAt, languages, w
           <button className="btn-primary" disabled={!!busy} onClick={() => hide(work.flags)}>
             {t.hideAll}
           </button>
-          <button className="btn" disabled={!!busy} onClick={accept}>
+          <button className="btn" disabled={!!busy} onClick={keepVisible}>
             {t.keepAll}
           </button>
         </div>
       )}
 
-      {/* Always mounted too. Not atomic: only what changed is read out, not the whole box again. */}
-      <div ref={boxes} role="status" aria-atomic="false" className="mb-6 scroll-mt-32 space-y-2 empty:mb-0 print:hidden">
+      <div ref={boxes} tabIndex={-1} className="mb-6 space-y-2 outline-none empty:mb-0 print:hidden">
         {editing && (conflict || (savedAt && history.past.length === 0)) && (
           <div className="flex flex-wrap items-center gap-2 rounded-lg bg-tip px-4 py-3 text-sm text-tip-ink">
             <p className="min-w-56 flex-1">
@@ -440,7 +532,7 @@ export default function Editor({ work, editing, published, savedAt, languages, w
               {t.seePublic}
             </a>
             {conflict && (
-              <button className="btn" disabled={!!busy} onClick={() => publish(editing, true)}>
+              <button className="btn" disabled={!!busy} onClick={() => publish(editing, conflict)}>
                 {t.replace}
               </button>
             )}
@@ -457,7 +549,7 @@ export default function Editor({ work, editing, published, savedAt, languages, w
               </a>
               <button
                 className="btn"
-                onClick={async () => setMsg((await copyText(link.url)) ? site.t.share.copied : t.copyFailed)}
+                onClick={async () => say((await copyText(link.url)) ? site.t.share.copied : site.t.common.copyFailed)}
               >
                 {site.t.common.copyLink}
               </button>
@@ -465,7 +557,7 @@ export default function Editor({ work, editing, published, savedAt, languages, w
                 className="btn"
                 onClick={async () => {
                   const code = embedCode(shareBase(), link.id, (published ?? guide).title);
-                  setMsg((await copyText(code)) ? t.embedCopied : code);
+                  say((await copyText(code)) ? t.embedCopied : `${t.embedNotCopied} ${code}`);
                 }}
               >
                 {t.copyEmbed}
@@ -475,7 +567,7 @@ export default function Editor({ work, editing, published, savedAt, languages, w
                   className="btn"
                   onClick={async () => {
                     const address = editLink(shareBase(), site.lang, link.id, link.token!);
-                    setMsg((await copyText(address)) ? site.t.common.editLinkCopied : address);
+                    say((await copyText(address)) ? site.t.common.editLinkCopied : `${site.t.common.editLinkNotCopied} ${address}`);
                   }}
                 >
                   {site.t.common.copyEditLink}
@@ -483,7 +575,7 @@ export default function Editor({ work, editing, published, savedAt, languages, w
               )}
             </div>
             <p className="mt-2 text-muted">
-              {t.anyone} {t[link.deletable]}
+              {t.anyone} {t[link.changeable]}
             </p>
             {published !== guide && <p className="mt-2 text-muted">{t.changed}</p>}
           </div>
@@ -491,23 +583,19 @@ export default function Editor({ work, editing, published, savedAt, languages, w
       </div>
 
       {preview ? (
-        <GuideView guide={guide} lang={site.lang} dir={site.dir} t={site.t} />
+        // Without a link there is no day it was published on.
+        <GuideView guide={editing ? guide : { ...guide, createdAt: "" }} lang={site.lang} dir={site.dir} t={site.t} />
       ) : (
         <div className="mx-auto max-w-3xl" lang={lang} dir={dir}>
-          <h1 {...ours} className="sr-only">
-            {t.heading}
-          </h1>
           <GrowingText
             single
             value={guide.title}
-            maxLength={LIMITS.title}
             aria-label={t.title}
             onChange={(title) => patch({ title }, "title")}
             className="rounded-lg text-3xl font-bold tracking-tight focus-within:bg-surface hover:bg-surface"
           />
           <GrowingText
             value={guide.summary}
-            maxLength={LIMITS.summary}
             aria-label={t.summary}
             onChange={(summary) => patch({ summary }, "summary")}
             className="mt-1 rounded-lg text-lg text-muted focus-within:bg-surface hover:bg-surface"
@@ -531,7 +619,7 @@ export default function Editor({ work, editing, published, savedAt, languages, w
                   setDragged(null);
                   setOver(null);
                 }}
-                className={`scroll-mt-20 rounded-xl border bg-surface p-5 ${
+                className={`rounded-xl border bg-surface p-5 ${
                   over === i && dragged !== null && dragged !== i ? "border-brand ring-2 ring-brand" : "border-line"
                 } ${dragged === i ? "opacity-50" : ""}`}
               >
@@ -556,14 +644,12 @@ export default function Editor({ work, editing, published, savedAt, languages, w
                     <GrowingText
                       single
                       value={s.title}
-                      maxLength={LIMITS.stepTitle}
                       onChange={(title) => patchStep(s.id, { title }, "title")}
                       aria-label={fill(t.stepTitle, { n: i + 1 })}
                       className="rounded font-semibold hover:bg-sunken"
                     />
                     <GrowingText
                       value={s.description}
-                      maxLength={LIMITS.description}
                       onChange={(description) => patchStep(s.id, { description }, "description")}
                       aria-label={fill(t.stepText, { n: i + 1 })}
                       placeholder={t.describe}
@@ -572,7 +658,6 @@ export default function Editor({ work, editing, published, savedAt, languages, w
                     <GrowingText
                       single
                       value={s.tip ?? ""}
-                      maxLength={LIMITS.tip}
                       onChange={(tip) => patchStep(s.id, { tip: tip || undefined }, "tip")}
                       aria-label={fill(t.stepTip, { n: i + 1 })}
                       placeholder={t.addTip}
@@ -591,9 +676,10 @@ export default function Editor({ work, editing, published, savedAt, languages, w
                         key={label}
                         title={label}
                         aria-label={fill(named, { n: i + 1 })}
-                        disabled={off}
-                        onClick={() => (to === null ? remove(s.id) : move(i, to))}
-                        className="grid h-7 w-7 place-items-center rounded hover:bg-sunken disabled:opacity-30"
+                        aria-disabled={off}
+                        data-delete={to === null || undefined}
+                        onClick={() => (to === null ? remove(s.id, i) : move(i, to))}
+                        className="grid h-7 w-7 place-items-center rounded hover:bg-sunken aria-disabled:opacity-30"
                       >
                         {icon}
                       </button>
@@ -606,30 +692,43 @@ export default function Editor({ work, editing, published, savedAt, languages, w
                     step={s}
                     n={i + 1}
                     hiding={hiding === s.id}
+                    paused={!!busy}
                     flags={flags.filter((f) => f.image === s.image)}
                     onHighlight={(highlight, key) => patchStep(s.id, { highlight }, key)}
-                    onHide={(area) => !busy && hide([{ image: s.image!, area, what: "" }])}
+                    onHide={(area) => hide([{ image: s.image!, area, what: "" }])}
                   />
                 )}
 
-                <div {...ours} className="mt-3 flex flex-wrap items-center gap-2">
+                <div {...ours} data-tools className="mt-3 flex flex-wrap items-center gap-2">
                   {frames.length > 0 && (
-                    <button className="btn" onClick={() => setPicker(picker === s.id ? null : s.id)}>
+                    <button className="btn" aria-expanded={picker === s.id} onClick={() => setPicker(picker === s.id ? null : s.id)}>
                       {s.image ? t.changeScreenshot : t.addScreenshot}
                     </button>
                   )}
                   {s.image && (
-                    <button className="btn" aria-pressed={hiding === s.id} onClick={() => setHiding(hiding === s.id ? null : s.id)}>
+                    <button className="btn" onClick={() => setHiding(hiding === s.id ? null : s.id)}>
                       {hiding === s.id ? t.doneHiding : t.hide}
                     </button>
                   )}
                   {s.highlight && (
-                    <button className="btn" onClick={() => patchStep(s.id, { highlight: null })}>
+                    <button
+                      className="btn"
+                      onClick={(e) => {
+                        patchStep(s.id, { highlight: null });
+                        passFocus(e.currentTarget.parentElement);
+                      }}
+                    >
                       {t.removeRing}
                     </button>
                   )}
                   {s.image && (
-                    <button className="btn" onClick={() => patchStep(s.id, { image: null, highlight: null })}>
+                    <button
+                      className="btn"
+                      onClick={(e) => {
+                        patchStep(s.id, { image: null, highlight: null });
+                        passFocus(e.currentTarget.parentElement);
+                      }}
+                    >
                       {t.removeScreenshot}
                     </button>
                   )}
@@ -653,14 +752,15 @@ export default function Editor({ work, editing, published, savedAt, languages, w
                     {frames.map((f, k) => (
                       <button
                         key={k}
-                        onClick={() => {
+                        onClick={(e) => {
                           patchStep(s.id, { image: f.dataUrl, highlight: null });
                           setPicker(null);
+                          passFocus(e.currentTarget.closest("li")!.querySelector("[data-tools]"));
                         }}
                         className={`shrink-0 overflow-hidden rounded border-2 ${
                           f.dataUrl === s.image ? "border-brand" : "border-transparent hover:border-line"
                         }`}
-                        title={seconds(site.lang, f.t)}
+                        title={f.t === undefined ? number(site.lang, k + 1) : seconds(site.lang, f.t)}
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={f.dataUrl} alt="" className="h-20 w-auto" />
@@ -673,7 +773,7 @@ export default function Editor({ work, editing, published, savedAt, languages, w
           </ol>
 
           {guide.steps.length === 0 && (
-            <button {...ours} className="btn mt-6" onClick={() => addAfter(-1)}>
+            <button {...ours} ref={firstStep} className="btn mt-6" onClick={() => addAfter(-1)}>
               {t.addStep}
             </button>
           )}

@@ -40,6 +40,7 @@ export function applyCoverings(work: Work, made: Coverings): Work {
 /** What can be seen in a picture that was hidden in the ones made from it. */
 function exposed(image: string, coverings: Coverings): Target[] {
   const out: Target[] = [];
+  // The limit is for the day when covering a picture gives back exactly an earlier one: this would go round for ever.
   for (let m = coverings.get(image); m && out.length < 1000; m = coverings.get(m.to)) out.push(...m.items);
   return out;
 }

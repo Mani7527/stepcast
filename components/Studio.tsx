@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { fetchWork, send } from "@/lib/api";
-import { blobToBase64, FrameSampler, pickFrames, sampleVideoFile, shrinkFrame, startTicker } from "@/lib/capture";
+import { call, fetchWork, keyWorks, send } from "@/lib/api";
+import { blobToBase64, FrameSampler, pickFrames, sampleVideoFile, shrink, startTicker } from "@/lib/capture";
 import {
   type Draft,
   type DraftInfo,
@@ -10,13 +10,21 @@ import {
   editKey,
   listDrafts,
   loadDraft,
+  newerDraft,
+  newWriter,
+  onReturn,
   removeDraft,
   saveDraft,
   subscribeDrafts,
+  type Writer,
 } from "@/lib/drafts";
+import { AppError } from "@/lib/errors";
+import { focusNext } from "@/lib/focus";
+import { plainText } from "@/lib/format";
 import { findPublished, readEditLink, rememberPublished } from "@/lib/history";
 import { count, date, fill, number, plural } from "@/lib/i18n/format";
 import { rich } from "@/lib/i18n/rich";
+import { uid } from "@/lib/keys";
 import { GUIDE_LANGUAGES, matchLanguage, SPEECH_LANGUAGES } from "@/lib/languages";
 import { onNewGuide } from "@/lib/new-guide";
 import { areaFrom } from "@/lib/redact";
@@ -27,6 +35,7 @@ import Editor from "./Editor";
 import Forgets from "./Forgets";
 import { useI18n } from "./I18n";
 import Link from "./Link";
+import { useBrowserValue } from "./useBrowserValue";
 
 /** The guide in the editor. A changed one is always a new object. */
 interface Open {
@@ -39,9 +48,16 @@ interface Open {
   published: Guide | null;
   /** When it was last saved, for a draft that was picked up again. */
   savedAt: string | null;
+  /** The key of a new link, from just before it is sent until the answer is here. */
+  sending: string | null;
   /** Made without the AI, because the server has no key for it. */
   demo: boolean;
+  /** Who this editor is to the drafts. */
+  me: Writer;
 }
+
+/** Why the guide in the editor isn't saved: this browser refused, or another editor has saved the guide since (and when). */
+type Unsaved = "refused" | { newer: string };
 
 type Phase =
   | { kind: "idle" }
@@ -87,8 +103,6 @@ function getSpeechRecognition(): (new () => SpeechRec) | null {
   return (w.SpeechRecognition || w.webkitSpeechRecognition || null) as (new () => SpeechRec) | null;
 }
 
-const noopSubscribe = () => () => {};
-const uid = () => Math.random().toString(36).slice(2, 10);
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /** A finished recording or upload. */
@@ -100,9 +114,9 @@ interface Capture {
 }
 
 /**
- * Ask before the tab is closed or reloaded while something would be lost: a recording that isn't a guide yet, or
- * changes that this browser refused to save. Not set from Effects: Next.js keeps this page alive in the background
- * when you go to another one, with its Effects paused, and a guide can still be generating there.
+ * Ask before the tab is closed or reloaded while something would be lost: a recording that isn't a guide yet, changes
+ * that aren't saved, or a guide that is being published. This outlives the component's Effects: Next.js keeps this page
+ * alive in the background when you go to another one, with its Effects paused, and a guide can still be generating there.
  */
 const reasons = new Set<unknown>();
 const warnBeforeLeaving = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -129,18 +143,21 @@ function subscribeWaiting(onChange: () => void) {
   return () => void waitingListeners.delete(onChange);
 }
 
+/** What it takes to put a guide in the editor. */
+type Opened = Pick<Open, "work" | "editing"> & Partial<Pick<Open, "published" | "savedAt" | "sending" | "demo">>;
+
 /** A draft, back in the editor. */
-const resumed = ({ guide, frames, flags, editing, savedAt }: Draft): Omit<Open, "session"> => ({
-  work: { guide, frames, flags },
-  editing,
-  published: null,
-  savedAt,
-  demo: false,
-});
+const resumed = ({ guide, frames, flags, ...rest }: Draft): Opened => ({ work: { guide, frames, flags }, ...rest });
+
+/** A private edit link in the address is done with: from here, a reload shows the start page with the draft on it. */
+function forgetEditLink() {
+  if (readEditLink(location)) window.history.replaceState(null, "", location.pathname);
+}
 
 let sessions = 0;
-/** How long after the last change a draft is saved. */
-const SAVE_MS = 600;
+/** Typing is saved after a pause of this long, and without a pause after a few seconds. Other changes are saved at once. */
+const PAUSE_MS = 600;
+const NO_PAUSE_MS = 3000;
 /** Drafts shown before "Show all". */
 const FEW_DRAFTS = 3;
 
@@ -151,7 +168,7 @@ export default function Studio({ languages }: { languages: Record<string, string
   const t = site.t.studio;
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
-  const retry = useSyncExternalStore(subscribeWaiting, () => waiting, () => null);
+  const waitingCapture = useSyncExternalStore(subscribeWaiting, () => waiting, () => null);
   const [hint, setHint] = useState(() => waiting?.hint ?? "");
   const [speechLang, setSpeechLang] = useState("en-US");
   const [guideLang, setGuideLang] = useState("en-US");
@@ -161,13 +178,8 @@ export default function Studio({ languages }: { languages: Record<string, string
   const [caption, setCaption] = useState("");
   const [drafts, setDrafts] = useState<DraftInfo[]>([]);
   const [allDrafts, setAllDrafts] = useState(false);
-  /** This browser refused to save the changes in the editor. */
-  const [notKept, setNotKept] = useState(false);
-  const speechSupported = useSyncExternalStore(
-    noopSubscribe,
-    () => Boolean(getSpeechRecognition()),
-    () => true,
-  );
+  const [unsaved, setUnsaved] = useState<Unsaved | null>(null);
+  const speechSupported = useBrowserValue(() => Boolean(getSpeechRecognition()), true);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const rec = useRef<{
@@ -187,30 +199,47 @@ export default function Studio({ languages }: { languages: Record<string, string
     shown: boolean;
   }>({ chunks: [], segments: [], start: 0, active: false, shown: false });
 
+  /** What was saved last, or is being saved. */
+  const saving = useRef<{ open: Open; done: Promise<Unsaved | null> } | null>(null);
+  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** When the first change was made that isn't saved yet. */
+  const changedAt = useRef<number | null>(null);
+
   /** The phase as it is now, for work that outlives a render: recording, the AI, saving, publishing. */
   const now = useRef<Phase>(phase);
   const go = useCallback((next: Phase) => {
     now.current = next;
     setPhase(next);
     guardLeaving(rec, next.kind === "recording" || next.kind === "working");
-    if (next.kind !== "editing") guardLeaving("unsaved", false);
+    if (next.kind !== "editing") guardLeaving(saving, false);
+    if (rec.current.shown && next.kind !== "idle" && next.kind !== "opening") forgetEditLink();
   }, []);
 
-  /** What was saved last, or is being saved. */
-  const saving = useRef<{ open: Open; done: Promise<boolean> } | null>(null);
-  /** Save the guide in the editor as a draft, or remove its draft once all of it is published. False if that failed. */
-  const keep = useCallback((open: Open): Promise<boolean> => {
+  /** Save the guide in the editor as a draft, or remove its draft once all of it is published. Null when that worked. */
+  const keep = useCallback((open: Open): Promise<Unsaved | null> => {
     if (saving.current?.open === open) return saving.current.done;
-    const { work, editing, published } = open;
+    clearTimeout(saveTimer.current);
+    changedAt.current = null;
+    const { work, editing, published, sending, me } = open;
     const key = draftKey(work.guide, editing);
-    const done = (work.guide === published ? removeDraft(key).then(() => true) : saveDraft(key, work, editing)).then((ok) => {
-      if (!ok && saving.current?.open === open) saving.current = null; // so that the next attempt isn't skipped
-      if (now.current.kind === "editing" && now.current.open.session === open.session) {
-        setNotKept(!ok);
-        guardLeaving("unsaved", !ok);
-      }
-      return ok;
-    });
+    const allPublished = work.guide === published && !sending;
+    const done = (allPublished ? removeDraft(key, me) : saveDraft(key, { ...work, editing, sending }, me))
+      .then(
+        (newer): Unsaved | null => (newer === null ? null : { newer }),
+        (e): Unsaved => {
+          console.warn("Couldn't save the draft", e);
+          return "refused";
+        },
+      )
+      .then((problem) => {
+        if (problem && saving.current?.open === open) saving.current = null; // so that the next attempt isn't skipped
+        const at = now.current;
+        if (at.kind === "editing" && at.open.session === open.session) {
+          setUnsaved(problem);
+          if (at.open === open) guardLeaving(saving, problem !== null); // otherwise there is more to save by now
+        }
+        return problem;
+      });
     saving.current = { open, done };
     return done;
   }, []);
@@ -220,48 +249,110 @@ export default function Studio({ languages }: { languages: Record<string, string
 
   /** Put a guide in the editor. */
   const show = useCallback(
-    (opened: Omit<Open, "session">): Open => {
-      const open = { ...opened, session: ++sessions };
-      saving.current = { open, done: Promise.resolve(true) }; // there is nothing to save until it changes
+    (opened: Opened): Open => {
+      const open: Open = {
+        published: null,
+        savedAt: null,
+        sending: null,
+        demo: false,
+        ...opened,
+        session: ++sessions,
+        me: newWriter(opened.savedAt ?? null),
+      };
+      saving.current = { open, done: Promise.resolve(null) }; // there is nothing to save until it changes
       setError(null);
-      setNotKept(false);
+      setUnsaved(null);
       setDrafts([]); // read again when it is shown again
       setAllDrafts(false);
       go({ kind: "editing", open });
+      guardLeaving(saving, false);
       return open;
     },
     [go],
   );
 
-  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  function change(session: number, work: Work) {
+  /** False when that guide isn't in the editor any more: it was closed while the AI was at it. */
+  function change(session: number, work: Work, typing: boolean): boolean {
     const at = now.current;
-    if (at.kind !== "editing" || at.open.session !== session) return; // closed while the AI was at it
+    if (at.kind !== "editing" || at.open.session !== session) return false;
     go({ kind: "editing", open: { ...at.open, work } });
+    guardLeaving(saving, true);
     clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(saveNow, SAVE_MS);
+    if (typing) {
+      changedAt.current ??= Date.now();
+      saveTimer.current = setTimeout(saveNow, Math.min(PAUSE_MS, changedAt.current + NO_PAUSE_MS - Date.now()));
+    } else saveNow();
+    return true;
   }
+
+  /** How many things that take a while the editor is at, such as publishing. */
+  const busy = useRef(0);
+  /** The guide in the editor can be older than its draft: another tab changed it, or the Back button brought out an old page. */
+  const catchUp = useCallback(async () => {
+    await saving.current?.done; // what this editor is saving isn't news to it
+    const at = now.current;
+    if (at.kind !== "editing") return;
+    const key = draftKey(at.open.work.guide, at.open.editing);
+    const newer = await newerDraft(key, at.open.me);
+    const draft = newer && (await loadDraft(key).catch(() => null));
+    const then = now.current;
+    if (!newer || !draft || then.kind !== "editing" || then.open.session !== at.open.session) return;
+    // With nothing here that would be lost, simply go on with the newer one.
+    if (saving.current?.open === then.open && busy.current === 0) show(resumed(draft));
+    else setUnsaved({ newer });
+  }, [show]);
   useEffect(() => {
+    void catchUp(); // this page can be back from the background, after the guide was changed on another page of this site
+    const stop = onReturn(catchUp);
     const onHide = () => document.visibilityState === "hidden" && saveNow();
     document.addEventListener("visibilitychange", onHide);
     return () => {
+      stop();
       document.removeEventListener("visibilitychange", onHide);
       saveNow(); // you went to another page of this site, where the same guide can be opened again
     };
-  }, [saveNow]);
+  }, [catchUp, saveNow]);
+
+  /** Leave what is in the editor, and go on with the newer draft. */
+  async function takeNewer() {
+    const at = now.current;
+    if (at.kind !== "editing") return;
+    try {
+      const draft = await loadDraft(draftKey(at.open.work.guide, at.open.editing));
+      const then = now.current;
+      if (then.kind !== "editing" || then.open.session !== at.open.session) return;
+      if (draft) return void show(resumed(draft));
+      setUnsaved(null); // it was published or discarded in the meantime, so there is nothing newer any more
+      void keep(then.open);
+    } catch (e) {
+      setError(explain(e));
+    }
+  }
+
+  /** Put what is in the editor in place of the newer draft. */
+  function replaceNewer() {
+    const at = now.current;
+    if (at.kind !== "editing" || !unsaved || unsaved === "refused") return;
+    const open = { ...at.open, me: { ...at.open.me, from: unsaved.newer } };
+    go({ kind: "editing", open });
+    void keep(open);
+  }
 
   /** Back to the start page, with the guide that was open among the drafts. */
   const close = useCallback(async () => {
     const at = now.current;
+    if (at.kind === "opening") go({ kind: "idle" }); // what is being loaded isn't wanted any more
     if (at.kind !== "editing") return;
     go({ kind: "idle" });
+    guardLeaving(saving, true); // until it is saved
     setError(null);
-    if (await keep(at.open)) return;
+    const problem = await keep(at.open);
+    if (now.current.kind !== "editing") guardLeaving(saving, false);
+    if (!problem || now.current.kind !== "idle") return;
     // It is nowhere else, so bring it back.
-    if (now.current.kind !== "idle") return;
     go(at);
-    setNotKept(true);
-    guardLeaving("unsaved", true);
+    setUnsaved(problem);
+    guardLeaving(saving, true);
   }, [go, keep]);
   // Before the page is painted, so the guide that was open doesn't flash by.
   useLayoutEffect(() => onNewGuide(close), [close]);
@@ -302,25 +393,25 @@ export default function Studio({ languages }: { languages: Record<string, string
     const link = readEditLink(location);
     if (!link || now.current.kind !== "idle") return;
     let alive = true;
-    // Done with the address: from here, a reload shows the start page with the draft on it.
-    const finish = () => window.history.replaceState(null, "", location.pathname);
+    /** Not when this page was left, or "New guide" was pressed. */
+    const wanted = () => alive && now.current.kind === "opening";
     (async () => {
       go({ kind: "opening" });
       try {
-        const draft = await loadDraft(editKey(link.id));
-        const work = draft ?? (await fetchWork(link.id));
-        if (!alive) return;
-        finish();
-        // A private edit link gives this browser the key. It never replaces one that is already here.
-        if (link.token && !findPublished(link.id)?.deleteToken) {
-          const { title, createdAt } = work.guide;
-          rememberPublished({ id: link.id, title, url: `${shareBase()}/g/${link.id}`, at: createdAt, deleteToken: link.token });
-        }
-        if (draft) show(resumed(draft));
-        else show({ work, editing: { id: link.id, base: work.guide.updatedAt ?? null }, published: work.guide, savedAt: null, demo: false });
+        const { id, token } = link;
+        const draft = await loadDraft(editKey(id));
+        const work: Work = draft ?? (await fetchWork(id));
+        // A private edit link gives this browser its key. One that is here already stays, unless only the new one works.
+        const known = findPublished(id)?.deleteToken;
+        const take = token && token !== known && (!known || (await keyWorks(id, token)));
+        if (!wanted()) return;
+        const { title, createdAt, updatedAt } = work.guide;
+        if (take) rememberPublished({ id, title, url: `${shareBase()}/g/${id}`, at: createdAt, deleteToken: token });
+        show(draft ? resumed(draft) : { work, editing: { id, base: updatedAt ?? null }, published: work.guide });
       } catch (e) {
-        if (!alive) return;
-        finish();
+        if (!wanted()) return;
+        // Otherwise the link stays in the address, for a reload to try again.
+        if (e instanceof AppError && e.code === "notFound") forgetEditLink();
         setError(explain(e));
         go({ kind: "idle" });
       }
@@ -330,6 +421,16 @@ export default function Studio({ languages }: { languages: Record<string, string
       if (now.current.kind === "opening") go({ kind: "idle" });
     };
   }, [explain, go, show]);
+
+  // When what had the focus is gone, as after "Start over", the keyboard goes on from what came in its place.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const stopButton = useRef<HTMLButtonElement>(null);
+  const kindBefore = useRef(phase.kind);
+  useEffect(() => {
+    const next = heading.current ?? stopButton.current;
+    if (kindBefore.current !== phase.kind && document.activeElement === document.body) next?.focus({ preventScroll: true });
+    kindBefore.current = phase.kind;
+  }, [phase.kind]);
 
   // The guides in progress, on the start page.
   const idle = phase.kind === "idle";
@@ -344,6 +445,15 @@ export default function Studio({ languages }: { languages: Record<string, string
       stop();
     };
   }, [idle]);
+  const draftList = useRef<HTMLUListElement>(null);
+  /** The draft that was discarded. The next one takes its place, for the keyboard too. */
+  const discarded = useRef<{ key: string; i: number } | null>(null);
+  useEffect(() => {
+    const gone = discarded.current;
+    if (!gone || drafts.some((d) => d.key === gone.key)) return;
+    discarded.current = null;
+    focusNext(draftList.current, gone.i, heading.current);
+  }, [drafts]);
 
   /** A new recording takes the place of one that is still waiting for the AI, so ask first. */
   const okToReplace = () => !waiting || confirm(t.confirmReplace);
@@ -523,9 +633,11 @@ export default function Studio({ languages }: { languages: Record<string, string
     setWaiting(null);
     try {
       const picked = pickFrames(all, MAX_AI_FRAMES);
-      let small = await Promise.all(picked.map((f) => shrinkFrame(f, 960, 0.6)));
-      const bytes = (fs: Frame[]) => fs.reduce((n, f) => n + f.dataUrl.length, 0);
-      if (bytes(small) > MAX_REQUEST_BYTES - 500_000) small = await Promise.all(picked.map((f) => shrinkFrame(f, 640, 0.5)));
+      const smaller = (maxW: number, quality: number) =>
+        Promise.all(picked.map(async ({ t, dataUrl }) => ({ t, dataUrl: await shrink(dataUrl, maxW, quality) })));
+      let small = await smaller(960, 0.6);
+      const bytes = small.reduce((n, f) => n + f.dataUrl.length, 0);
+      if (bytes > MAX_REQUEST_BYTES - 500_000) small = await smaller(640, 0.5);
 
       // Only ship raw audio when browser speech-to-text produced nothing.
       let audioPart: { mime: string; data: string } | null = null;
@@ -569,7 +681,7 @@ export default function Studio({ languages }: { languages: Record<string, string
       });
       setHint(""); // the next guide is about something else
       const work = { guide, frames: pickFrames(all, 60), flags };
-      const open = show({ work, editing: null, published: null, savedAt: null, demo: Boolean(json.demo) });
+      const open = show({ work, editing: null, demo: Boolean(json.demo) });
       saving.current = null;
       void keep(open);
     } catch (e) {
@@ -580,47 +692,102 @@ export default function Studio({ languages }: { languages: Record<string, string
     }
   }
 
+  /**
+   * A new link that was sent, but never answered, can be there all the same. Nobody knows it, so when the guide goes, or
+   * its author decides otherwise, it has to go too.
+   */
+  const withdraw = async (key: string | null) => {
+    if (key) await call("/api/guides", { method: "DELETE", headers: { "X-Guide-Token": key } });
+  };
+
   /** "Start over": leave the guide in the editor, and drop what isn't published of it. */
-  function reset() {
+  async function reset() {
     const at = now.current;
     if (at.kind !== "editing") return;
-    const { work, editing, published } = at.open;
+    const { work, editing, published, sending, me, session } = at.open;
     if (work.guide !== published && !confirm(editing ? t.confirmStop : t.confirmDiscard)) return;
+    await withdraw(sending);
+    if (now.current.kind !== "editing" || now.current.open.session !== session) return;
     go({ kind: "idle" });
     setError(null);
-    removeDraft(draftKey(work.guide, editing));
+    await saving.current?.done;
+    void removeDraft(draftKey(work.guide, editing), me);
+  }
+
+  /**
+   * Save before anything is sent. `key` is the one that a new link will have: with it in the draft, trying again after a
+   * lost answer reaches the same link. False when another editor has saved the guide since: that comes first.
+   */
+  async function beforeSending(session: number, key: string | null): Promise<boolean> {
+    const open = () => (now.current.kind === "editing" && now.current.open.session === session ? now.current.open : null);
+    const was = open()?.sending;
+    if (was && was !== key) await withdraw(was); // a new link went unanswered, and now it is an update after all
+    let sent = open();
+    if (!sent) return false;
+    if (sent.sending !== key) {
+      sent = { ...sent, sending: key };
+      go({ kind: "editing", open: sent });
+    }
+    const problem = await keep(sent);
+    if (problem) return problem === "refused"; // then a link is all the more welcome
+    const newer = await newerDraft(draftKey(sent.work.guide, sent.editing), sent.me);
+    if (newer) setUnsaved({ newer });
+    return !newer;
+  }
+
+  /** The server said no, so there is no new link. */
+  function notSent(session: number) {
+    const at = now.current;
+    if (at.kind !== "editing" || at.open.session !== session) return;
+    const open = { ...at.open, sending: null };
+    go({ kind: "editing", open });
+    void keep(open);
   }
 
   /** `guide`, whose draft is at `key`, is at a link now. It can have been changed or closed while it was being sent. */
   async function onPublished(key: string, guide: Guide, editing: Editing) {
     const same = (g: Guide) => g === guide || JSON.stringify(g) === JSON.stringify(guide);
+    const moved = key !== editKey(editing.id);
     const at = now.current;
     if (at.kind === "editing" && draftKey(at.open.work.guide, at.open.editing) === key) {
       const mine = at.open.work.guide;
-      const open = { ...at.open, editing, published: same(mine) ? mine : guide, savedAt: null };
+      const open = { ...at.open, editing, published: same(mine) ? mine : guide, savedAt: null, sending: null };
       go({ kind: "editing", open }); // from now on, saving updates this link
-      if ((await keep(open)) && key !== editKey(editing.id)) await removeDraft(key);
+      if (!(await keep(open)) && moved) await removeDraft(key, open.me);
       return;
     }
-    const draft = await loadDraft(key);
+    const draft = await loadDraft(key).catch(() => null);
     if (!draft) return;
-    const { guide: g, frames, flags } = draft;
-    if (same(g) || ((await saveDraft(editKey(editing.id), { guide: g, frames, flags }, editing)) && key !== editKey(editing.id))) {
-      await removeDraft(key);
+    const { savedAt, ...rest } = draft;
+    const me = newWriter(savedAt);
+    if (!same(draft.guide)) {
+      // What wasn't published stays a draft, now of the guide at that link.
+      const problem = await saveDraft(editKey(editing.id), { ...rest, editing, sending: null }, me).catch(() => "refused");
+      if (problem || !moved) return;
     }
+    await removeDraft(key, me);
   }
 
   async function resume(key: string) {
     go({ kind: "opening" });
-    const draft = await loadDraft(key);
-    if (now.current.kind !== "opening") return; // the page was left in the meantime
-    if (draft) show(resumed(draft));
-    else go({ kind: "idle" }); // gone, in another tab: this also reads the list again
+    const draft = await loadDraft(key).catch((e) => explain(e));
+    if (now.current.kind !== "opening") return; // the page was left, or "New guide" was pressed
+    if (draft && typeof draft !== "string") return void show(resumed(draft));
+    setError(draft);
+    go({ kind: "idle" }); // it can't be read now, or it is gone, in another tab: this also reads the list again
   }
 
-  function discard(d: DraftInfo) {
-    const title = d.title || site.t.common.untitled;
-    if (confirm(fill(d.published ? t.confirmDropChanges : t.confirmDrop, { title }))) removeDraft(d.key);
+  async function discard(d: DraftInfo, i: number) {
+    const title = plainText(d.title) || site.t.common.untitled;
+    if (!confirm(fill(d.published ? t.confirmDropChanges : t.confirmDrop, { title }))) return;
+    setError(null);
+    try {
+      await withdraw(d.sending);
+      discarded.current = { key: d.key, i };
+      await removeDraft(d.key, newWriter(d.savedAt));
+    } catch (e) {
+      setError(explain(e));
+    }
   }
 
   return (
@@ -635,11 +802,11 @@ export default function Studio({ languages }: { languages: Record<string, string
 
       {phase.kind === "idle" && (
         <div className="mx-auto max-w-2xl">
-          {retry && (
+          {waitingCapture && (
             <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-tip px-4 py-3 text-sm text-tip-ink">
-              <span className="min-w-56 flex-1">{count(lang, t.retry, retry.all.length)}</span>
+              <span className="min-w-56 flex-1">{count(lang, t.retry, waitingCapture.all.length)}</span>
               <button
-                onClick={() => processCapture(retry.all, retry.audio, retry.transcript)}
+                onClick={() => processCapture(waitingCapture.all, waitingCapture.audio, waitingCapture.transcript)}
                 className="btn-primary"
               >
                 {site.t.common.tryAgain}
@@ -658,9 +825,9 @@ export default function Studio({ languages }: { languages: Record<string, string
           {drafts.length > 0 && (
             <section className="mb-12">
               <h2 className="text-xl font-bold">{t.continue}</h2>
-              <ul className="mt-3 divide-y divide-line rounded-xl border border-line bg-surface">
-                {(allDrafts ? drafts : drafts.slice(0, FEW_DRAFTS)).map((d) => {
-                  const title = d.title || site.t.common.untitled;
+              <ul ref={draftList} className="mt-3 divide-y divide-line rounded-xl border border-line bg-surface">
+                {(allDrafts ? drafts : drafts.slice(0, FEW_DRAFTS)).map((d, i) => {
+                  const title = plainText(d.title) || site.t.common.untitled;
                   const about = { steps: count(lang, site.t.guide.steps, d.steps), date: date(lang, d.savedAt, "medium") };
                   return (
                     <li key={d.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
@@ -674,7 +841,7 @@ export default function Studio({ languages }: { languages: Record<string, string
                         <button className="btn" onClick={() => resume(d.key)} aria-label={fill(t.resumeNamed, { title })}>
                           {t.resume}
                         </button>
-                        <button className="btn text-mark" onClick={() => discard(d)} aria-label={fill(t.discardNamed, { title })}>
+                        <button className="btn text-mark" onClick={() => discard(d, i)} aria-label={fill(t.discardNamed, { title })}>
                           {t.discard}
                         </button>
                       </div>
@@ -683,7 +850,13 @@ export default function Studio({ languages }: { languages: Record<string, string
                 })}
               </ul>
               {!allDrafts && drafts.length > FEW_DRAFTS && (
-                <button className="btn mt-3" onClick={() => setAllDrafts(true)}>
+                <button
+                  className="btn mt-3"
+                  onClick={() => {
+                    setAllDrafts(true);
+                    requestAnimationFrame(() => focusNext(draftList.current, FEW_DRAFTS, heading.current));
+                  }}
+                >
                   {fill(t.showAll, { n: number(lang, drafts.length) })}
                 </button>
               )}
@@ -693,7 +866,9 @@ export default function Studio({ languages }: { languages: Record<string, string
               </p>
             </section>
           )}
-          <h1 className="text-3xl font-bold tracking-tight">{site.t.common.newGuide}</h1>
+          <h1 ref={heading} tabIndex={-1} className="text-3xl font-bold tracking-tight outline-none">
+            {site.t.common.newGuide}
+          </h1>
           <p className="mt-2 text-muted">{t.intro}</p>
 
           <div className="mt-8 space-y-5 rounded-xl border border-line bg-surface p-6">
@@ -793,6 +968,7 @@ export default function Studio({ languages }: { languages: Record<string, string
             </p>
           )}
           <button
+            ref={stopButton}
             onClick={stopRecording}
             className="btn-primary mt-6 px-5 py-2.5 text-base"
           >
@@ -829,9 +1005,19 @@ export default function Studio({ languages }: { languages: Record<string, string
             editing={phase.open.editing}
             published={phase.open.published}
             savedAt={phase.open.savedAt}
+            sending={phase.open.sending}
             languages={languages}
-            warning={notKept ? t.notKept : null}
-            onChange={(work) => change(phase.open.session, work)}
+            unsaved={unsaved === "refused"}
+            newer={unsaved !== null && unsaved !== "refused"}
+            onTakeNewer={takeNewer}
+            onReplaceNewer={replaceNewer}
+            onBusy={(on) => {
+              busy.current += on ? 1 : -1;
+              guardLeaving(busy, busy.current > 0);
+            }}
+            onChange={(work, typing) => change(phase.open.session, work, typing)}
+            onSending={(key) => beforeSending(phase.open.session, key)}
+            onNotSent={() => notSent(phase.open.session)}
             onPublished={onPublished}
             onReset={reset}
           />

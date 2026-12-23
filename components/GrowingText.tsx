@@ -21,7 +21,7 @@ export default function GrowingText({ value, onChange, single, className, placeh
         onKeyDown={(e) => {
           if (single && e.key === "Enter" && !e.nativeEvent.isComposing) e.preventDefault();
         }}
-        className="col-start-1 row-start-1 resize-none overflow-hidden px-2 py-1 wrap-anywhere outline-none placeholder:text-faint"
+        className="col-start-1 row-start-1 resize-none overflow-hidden px-2 py-1 wrap-anywhere placeholder:text-faint focus:outline-hidden"
         {...rest}
       />
     </div>

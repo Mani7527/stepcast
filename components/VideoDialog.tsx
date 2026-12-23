@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { slugify } from "@/lib/format";
 import { fill, percent } from "@/lib/i18n/format";
 import type { Guide } from "@/lib/types";
@@ -16,8 +16,15 @@ const VOICES = [
   ["", "silent"],
 ] as const;
 
+interface Props {
+  guide: Guide;
+  /** Making a video has begun, or has ended. */
+  onBusy: (on: boolean) => void;
+  onClose: () => void;
+}
+
 /** Export as a narrated MP4. Mount it to open it. */
-export default function VideoDialog({ guide, onClose }: { guide: Guide; onClose: () => void }) {
+export default function VideoDialog({ guide, onBusy, onClose }: Props) {
   const { lang, t, explain } = useI18n();
   const [voice, setVoice] = useState("Kore");
   const [progress, setProgress] = useState<{ stage: VideoStage; fraction: number } | null>(null);
@@ -39,7 +46,13 @@ export default function VideoDialog({ guide, onClose }: { guide: Guide; onClose:
     };
   }, []);
 
+  // The button that made it is gone by now, and this is what comes next.
+  const save = useRef<HTMLAnchorElement>(null);
+  useEffect(() => save.current?.focus(), [url]);
+
   async function start() {
+    if (progress) return;
+    onBusy(true);
     setError(null);
     abort.current = new AbortController();
     setProgress({ stage: "starting", fraction: 0 });
@@ -55,6 +68,7 @@ export default function VideoDialog({ guide, onClose }: { guide: Guide; onClose:
       if ((e as Error).name !== "AbortError") setError(explain(e));
     } finally {
       setProgress(null);
+      onBusy(false);
     }
   }
 
@@ -73,6 +87,10 @@ export default function VideoDialog({ guide, onClose }: { guide: Guide; onClose:
       <h2 id="video-title" className="text-xl font-bold">
         {t.video.title}
       </h2>
+      {/* Always mounted. Every percent would be too much to listen to. */}
+      <p role="status" className="sr-only">
+        {url ? t.video.ready : progress && t.video[progress.stage]}
+      </p>
       {url ? (
         <>
           <video src={url} controls className="mt-4 w-full rounded-lg border border-line" />
@@ -80,7 +98,7 @@ export default function VideoDialog({ guide, onClose }: { guide: Guide; onClose:
             <button className="btn" onClick={(e) => e.currentTarget.closest("dialog")?.close()}>
               {t.common.close}
             </button>
-            <a className="btn-primary" href={url} download={`${slugify(guide.title)}.mp4`}>
+            <a ref={save} className="btn-primary" href={url} download={`${slugify(guide.title)}.mp4`}>
               {t.video.download}
             </a>
           </div>
@@ -98,23 +116,32 @@ export default function VideoDialog({ guide, onClose }: { guide: Guide; onClose:
               ))}
             </select>
           </label>
-          <div role="status" className="mt-4 min-h-10 text-sm">
+          <div className="mt-4 min-h-10 text-sm">
             {progress && (
               <>
                 <p>{fill(t.video.progress, { doing: t.video[progress.stage], percent: percent(lang, progress.fraction) })}</p>
-                <div className="mt-2 h-2 overflow-hidden rounded bg-sunken">
+                <div
+                  role="progressbar"
+                  aria-label={t.video[progress.stage]}
+                  aria-valuenow={Math.round(progress.fraction * 100)}
+                  className="mt-2 h-2 overflow-hidden rounded bg-sunken"
+                >
                   <div className="h-full bg-brand" style={{ width: `${progress.fraction * 100}%` }} />
                 </div>
               </>
             )}
-            {error && <p className="text-mark">{error}</p>}
+            {error && (
+              <p role="alert" className="text-mark">
+                {error}
+              </p>
+            )}
             {!canMakeVideo() && <p className="text-mark">{t.errors.cantMakeVideo}</p>}
           </div>
           <div className="mt-3 flex justify-end gap-2">
             <button className="btn" onClick={(e) => (progress ? abort.current?.abort() : e.currentTarget.closest("dialog")?.close())}>
               {t.common.cancel}
             </button>
-            <button className="btn-primary" disabled={!!progress || !canMakeVideo()} onClick={start}>
+            <button className="btn-primary" aria-disabled={!!progress} disabled={!canMakeVideo()} onClick={start}>
               {t.video.make}
             </button>
           </div>

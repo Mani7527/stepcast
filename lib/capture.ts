@@ -148,12 +148,6 @@ function groupRegions(): Region[] {
   return out;
 }
 
-/** The regions that differ between two signatures (for tests and tuning). */
-export function changedRegions(a: Signature, b: Signature, ignore?: Uint8Array): Region[] {
-  markChanges(a, b, ignore);
-  return groupRegions();
-}
-
 /**
  * How two signatures differ. Counts *locally* changed pixels rather than averaging the whole frame (on
  * mostly-white app UIs an average hides text typed into a field), then ignores changes no bigger than a
@@ -458,10 +452,10 @@ export function pickFrames(frames: Frame[], max = 24): Frame[] {
   return [frames[0], ...chosen, frames[frames.length - 1]];
 }
 
-/** Re-encode a frame smaller, to keep the AI request under serverless body limits. */
-export async function shrinkFrame(f: Frame, maxW: number, quality: number): Promise<Frame> {
+/** Re-encode a picture smaller, to keep requests under serverless body limits. */
+export async function shrink(dataUrl: string, maxW: number, quality: number): Promise<string> {
   const img = new Image();
-  img.src = f.dataUrl;
+  img.src = dataUrl;
   await img.decode();
   const scale = Math.min(1, maxW / img.naturalWidth);
   const c = document.createElement("canvas");
@@ -470,7 +464,7 @@ export async function shrinkFrame(f: Frame, maxW: number, quality: number): Prom
   const ctx = c.getContext("2d")!;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, 0, 0, c.width, c.height);
-  return { t: f.t, dataUrl: c.toDataURL("image/jpeg", quality) };
+  return c.toDataURL("image/jpeg", quality);
 }
 
 export function blobToBase64(blob: Blob): Promise<string> {

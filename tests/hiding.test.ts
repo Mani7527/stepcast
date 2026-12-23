@@ -85,6 +85,15 @@ describe("taking it back", () => {
     expect(flagExposed(start, done).flags).toHaveLength(2);
   });
 
+  it("ends when covering a picture gave back an earlier one", () => {
+    const items = [{ image: "A", area: box(10, 10), what: "" }];
+    const done: Coverings = new Map([
+      ["A", { to: "B", items }],
+      ["B", { to: "A", items }],
+    ]);
+    expect(flagExposed(work([]), done).flags.map((f) => f.image)).toEqual(["A", "B"]);
+  });
+
   it("changes nothing when everything is still hidden", () => {
     const done: Coverings = new Map();
     const after = hide(work([flag("A")]), [flag("A")], done);

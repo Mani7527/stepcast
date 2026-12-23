@@ -2,17 +2,18 @@
 // "My published guides": a small list kept in this browser's localStorage.
 
 import { type Locale, localPath } from "./i18n/config";
+import { ID, KEY } from "./keys";
 
 export interface PublishedEntry {
   id: string;
   title: string;
   url: string;
   at: string;
-  /** Secret that lets this browser delete the guide (null if the server couldn't issue one). */
+  /** The guide's key: it lets this browser change it, delete it and see its numbers. Null when the server has none for it. */
   deleteToken?: string | null;
 }
 
-const KEY = "stepcast:published";
+const STORED = "stepcast:published";
 const EVENT = "stepcast:published-changed";
 /** Entries without a delete key are only a convenience, so keep just the newest ones. */
 const MAX_WITHOUT_TOKEN = 50;
@@ -43,8 +44,8 @@ export function capList(list: PublishedEntry[]): PublishedEntry[] {
 export function rememberPublished(entry: PublishedEntry): boolean {
   let stored = true;
   try {
-    const list = capList([entry, ...parse(localStorage.getItem(KEY)).filter((e) => e.id !== entry.id)]);
-    localStorage.setItem(KEY, JSON.stringify(list));
+    const list = capList([entry, ...parse(localStorage.getItem(STORED)).filter((e) => e.id !== entry.id)]);
+    localStorage.setItem(STORED, JSON.stringify(list));
     unsaved.delete(entry.id);
   } catch {
     unsaved.set(entry.id, entry);
@@ -61,7 +62,7 @@ export const findPublished = (id: string): PublishedEntry | null =>
 export function forgetPublished(id: string) {
   unsaved.delete(id);
   try {
-    localStorage.setItem(KEY, JSON.stringify(parse(localStorage.getItem(KEY)).filter((e) => e.id !== id)));
+    localStorage.setItem(STORED, JSON.stringify(parse(localStorage.getItem(STORED)).filter((e) => e.id !== id)));
   } catch {}
   window.dispatchEvent(new Event(EVENT));
 }
@@ -76,8 +77,9 @@ export const editLink = (site: string, lang: Locale, id: string, token: string) 
 /** Which guide an address opens for editing, and the key it brings along when it is a private edit link. */
 export function readEditLink({ search, hash }: Pick<Location, "search" | "hash">): { id: string; token: string | null } | null {
   const id = new URLSearchParams(search).get("edit");
-  if (!id || !/^[a-z0-9]{6,32}$/.test(id)) return null;
-  return { id, token: /^#key=([a-z0-9]{24})$/.exec(hash)?.[1] ?? null };
+  if (!id || !ID.test(id)) return null;
+  const token = /^#key=(.*)$/.exec(hash)?.[1] ?? "";
+  return { id, token: KEY.test(token) ? token : null };
 }
 
 // useSyncExternalStore helpers: the snapshot is the raw string, which is stable between renders.
@@ -93,7 +95,7 @@ export function subscribePublished(onChange: () => void) {
 export function publishedSnapshot(): string | null {
   let raw: string | null = null;
   try {
-    raw = localStorage.getItem(KEY);
+    raw = localStorage.getItem(STORED);
   } catch {}
   if (unsaved.size === 0) return raw;
   return JSON.stringify([...unsaved.values(), ...parse(raw).filter((e) => !unsaved.has(e.id))]);

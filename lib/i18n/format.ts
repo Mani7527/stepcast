@@ -16,7 +16,8 @@ const intl = (lang: Locale) => (lang === "en" ? "en-GB" : `${lang}-u-nu-latn`);
 const RTL = /[\u0591-\u08ff\ufb1d-\ufdfd\ufe70-\ufefc]/;
 
 /** Keeps an English title inside an Arabic sentence (or the other way round) from changing the order of the words around it. */
-const isolate = (value: string, text: string) => (RTL.test(value) === RTL.test(text) ? value : `\u2068${value}\u2069`);
+const isolate = (value: string, text: string) =>
+  !/\p{L}/u.test(value) || RTL.test(value) === RTL.test(text) ? value : `\u2068${value}\u2069`;
 
 /** `Delete "{title}"?` with the title filled in. The compiler checks the names against the English text. */
 export function fill<S extends string>(text: S, values: Record<Vars<S>, Value>): string {

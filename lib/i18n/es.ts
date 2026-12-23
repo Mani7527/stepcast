@@ -258,7 +258,7 @@ const es: Dictionary = {
       chooseLanguage: "Elige el idioma al que quieres traducir.",
       cantMakeVideo:
         "Este navegador no puede crear archivos de video. Usa una versión reciente de Chrome, Edge o Safari para escritorio.",
-      cantAddSound: "Este navegador no puede añadir sonido a un video. Elige solo subtítulos.",
+      cantAddSound: "Este navegador no puede añadir sonido a un video. Elige “Sin voz, solo subtítulos”.",
       noVoiceKey: "Para la voz con IA, el servidor necesita la clave GEMINI_API_KEY.",
       nothingToRead: "No hay nada que leer en voz alta.",
       voiceLimit: "La voz con IA llegó a su límite por ahora. Inténtalo más tarde o crea el video solo con subtítulos.",

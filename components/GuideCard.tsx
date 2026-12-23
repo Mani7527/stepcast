@@ -58,7 +58,7 @@ export default function GuideCard({ guide }: { guide: Guide | null }) {
   );
   const picture = shot && px && (
     <div style={{ display: "flex", position: "relative", width: px.w * k, height: px.h * k, borderRadius: 16, overflow: "hidden" }}>
-      {/* eslint-disable-next-line jsx-a11y/alt-text */}
+      {/* eslint-disable-next-line jsx-a11y/alt-text, @next/next/no-img-element */}
       <img src={shot} width={px.w * k} height={px.h * k} />
       {ring && (
         <div

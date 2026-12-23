@@ -269,7 +269,7 @@ export const en = {
       chooseLanguage: "Choose a language to translate to.",
       // Video export
       cantMakeVideo: "This browser can't make video files. Use a recent desktop Chrome, Edge or Safari.",
-      cantAddSound: "This browser can't add sound to a video. Choose captions only.",
+      cantAddSound: "This browser can't add sound to a video. Choose “No voice, captions only”.",
       noVoiceKey: "The AI voice needs GEMINI_API_KEY to be set on the server.",
       nothingToRead: "There's nothing to read out.",
       voiceLimit: "The AI voice has reached its limit for now. Try again later, or make the video with captions only.",

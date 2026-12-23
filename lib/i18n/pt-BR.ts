@@ -257,7 +257,7 @@ const ptBR: Dictionary = {
       chooseLanguage: "Escolha um idioma para a tradução.",
       cantMakeVideo:
         "Este navegador não consegue criar arquivos de vídeo. Use uma versão recente do Chrome, do Edge ou do Safari no computador.",
-      cantAddSound: "Este navegador não consegue adicionar som a um vídeo. Escolha só legendas.",
+      cantAddSound: "Este navegador não consegue adicionar som a um vídeo. Escolha “Sem voz, só legendas”.",
       noVoiceKey: "Para a voz de IA, a chave GEMINI_API_KEY precisa estar configurada no servidor.",
       nothingToRead: "Não há nada para ler em voz alta.",
       voiceLimit: "A voz de IA atingiu o limite por enquanto. Tente mais tarde ou crie o vídeo só com legendas.",

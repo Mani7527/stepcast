@@ -261,7 +261,7 @@ const fr: Dictionary = {
       chooseLanguage: "Choisissez une langue pour la traduction.",
       cantMakeVideo:
         "Ce navigateur ne peut pas créer de fichiers vidéo. Utilisez une version récente de Chrome, Edge ou Safari sur ordinateur.",
-      cantAddSound: "Ce navigateur ne peut pas ajouter de son à une vidéo. Choisissez les sous-titres seulement.",
+      cantAddSound: "Ce navigateur ne peut pas ajouter de son à une vidéo. Choisissez « Sans voix, sous-titres seulement ».",
       noVoiceKey: "Pour la voix par IA, la clé GEMINI_API_KEY doit être configurée sur le serveur.",
       nothingToRead: "Il n’y a rien à lire à voix haute.",
       voiceLimit:

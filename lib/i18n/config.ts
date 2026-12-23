@@ -63,6 +63,6 @@ export function localPath(lang: Locale, path: string): string {
 /** Splits "/hi/studio" into Hindi and "/studio". Also reads other spellings, such as "/pt/studio" and "/de-AT". */
 export function splitPath(pathname: string): { lang: Locale | null; path: string } {
   const [, first = "", rest = ""] = /^\/([^/]*)(.*)$/.exec(pathname) ?? [];
-  const lang = /^[a-z]{2}(?:-(?:[a-z]{2}|[a-z]{4}|\d{3}))?$/i.test(first) ? toLocale(first) : null;
+  const lang = /^[a-z]{2}(?:-(?:[a-z]{2}|\d{3}))?$/i.test(first) ? toLocale(first) : null;
   return lang ? { lang, path: rest || "/" } : { lang: null, path: pathname };
 }

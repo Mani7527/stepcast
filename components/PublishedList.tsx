@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { send } from "@/lib/api";
+import { copyText } from "@/lib/clipboard";
 import {
+  editLink,
   forgetPublished,
   parsePublished,
   type PublishedEntry,
@@ -11,7 +13,14 @@ import {
 } from "@/lib/history";
 import { localPath } from "@/lib/i18n/config";
 import { date, fill } from "@/lib/i18n/format";
+import { shareBase } from "@/lib/site";
+import type { GuideStats } from "@/lib/types";
+import Forgets from "./Forgets";
 import { useI18n } from "./I18n";
+import Stats from "./Stats";
+
+/** How many guides /api/stats answers for at a time. */
+const STATS_AT_ONCE = 50;
 
 /** "Your published guides": links this browser has published, newest first. */
 export default function PublishedList() {
@@ -23,6 +32,20 @@ export default function PublishedList() {
   /** Each message is a new node, so screen readers announce it even when it repeats the last one. */
   const say = (text: string | null) => setMsg((m) => (text === null ? null : { text, n: (m?.n ?? 0) + 1 }));
   const heading = useRef<HTMLHeadingElement>(null);
+  const [stats, setStats] = useState<Record<string, GuideStats>>({});
+  useEffect(() => {
+    let live = true;
+    const guides = list.flatMap((e) => (e.deleteToken ? { id: e.id, token: e.deleteToken } : []));
+    for (let i = 0; i < guides.length; i += STATS_AT_ONCE) {
+      send("POST", "/api/stats", { guides: guides.slice(i, i + STATS_AT_ONCE) })
+        .then((res) => res.json())
+        .then((json) => live && setStats((all) => ({ ...all, ...json.stats })))
+        .catch(() => {}); // the list is just as useful without
+    }
+    return () => {
+      live = false;
+    };
+  }, [list]);
   if (list.length === 0 && !msg) return null;
 
   const named = (e: PublishedEntry) => ({ title: e.title || t.common.untitled });
@@ -44,6 +67,11 @@ export default function PublishedList() {
     }
   }
 
+  async function share(e: PublishedEntry) {
+    const link = editLink(shareBase(), lang, e.id, e.deleteToken!);
+    say((await copyText(link)) ? t.common.editLinkCopied : link);
+  }
+
   function hide(e: PublishedEntry) {
     if (e.deleteToken && !confirm(fill(t.published.confirmRemove, named(e)))) return;
     forgetPublished(e.id);
@@ -63,46 +91,59 @@ export default function PublishedList() {
       {list.length > 0 && (
         <ul className="mt-3 divide-y divide-line rounded-xl border border-line bg-surface">
           {list.map((e) => (
-            <li key={e.id} className="flex items-center gap-3 px-4 py-3 text-sm">
-              <a href={e.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate font-medium hover:underline">
-                <bdi>{named(e).title}</bdi>
-              </a>
-              <time className="shrink-0 text-faint" dateTime={e.at}>
-                {date(lang, e.at, "short")}
-              </time>
-              {e.deleteToken && (
-                <a
-                  href={localPath(lang, `/studio?edit=${e.id}`)}
-                  aria-label={fill(t.common.editNamed, named(e))}
-                  className="shrink-0 rounded px-2 py-0.5 font-bold text-brand hover:bg-sunken"
-                >
-                  {t.common.edit}
+            <li key={e.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
+              <div className="min-w-60 flex-1">
+                <a href={e.url} target="_blank" rel="noreferrer" className="font-bold wrap-anywhere hover:underline">
+                  <bdi>{named(e).title}</bdi>
                 </a>
-              )}
-              {e.deleteToken && (
+                <p className="flex flex-wrap gap-x-3 text-sm text-faint">
+                  <span>{fill(t.library.published, { date: date(lang, e.at, "medium") })}</span>
+                  {e.deleteToken && (
+                    <button
+                      aria-label={fill(t.published.copyEditNamed, named(e))}
+                      onClick={() => share(e)}
+                      className="font-medium text-brand hover:underline"
+                    >
+                      {t.common.copyEditLink}
+                    </button>
+                  )}
+                </p>
+              </div>
+              {stats[e.id] && <Stats {...stats[e.id]} />}
+              <div className="flex items-center gap-2">
+                {e.deleteToken && (
+                  <>
+                    <a className="btn" href={localPath(lang, `/studio?edit=${e.id}`)} aria-label={fill(t.common.editNamed, named(e))}>
+                      {t.common.edit}
+                    </a>
+                    <button
+                      className="btn text-mark"
+                      aria-label={fill(t.common.deleteNamed, named(e))}
+                      onClick={() => remove(e)}
+                      disabled={busy !== null}
+                    >
+                      {busy === e.id ? t.published.deleting : t.common.delete}
+                    </button>
+                  </>
+                )}
                 <button
-                  aria-label={fill(t.common.deleteNamed, named(e))}
-                  onClick={() => remove(e)}
+                  onClick={() => hide(e)}
                   disabled={busy !== null}
-                  className="shrink-0 rounded px-2 py-0.5 font-bold text-mark hover:bg-mark-soft disabled:opacity-50"
+                  title={t.published.remove}
+                  aria-label={fill(t.published.removeNamed, named(e))}
+                  className="shrink-0 rounded px-1.5 text-faint hover:bg-sunken hover:text-ink disabled:opacity-50"
                 >
-                  {busy === e.id ? t.published.deleting : t.common.delete}
+                  ✕
                 </button>
-              )}
-              <button
-                onClick={() => hide(e)}
-                disabled={busy !== null}
-                title={t.published.remove}
-                aria-label={fill(t.published.removeNamed, named(e))}
-                className="shrink-0 rounded px-1.5 text-faint hover:bg-sunken hover:text-ink disabled:opacity-50"
-              >
-                ✕
-              </button>
+              </div>
             </li>
           ))}
         </ul>
       )}
-      <p className="mt-2 text-sm text-faint">{t.published.note}</p>
+      <p className="mt-2 text-sm text-faint">
+        {t.published.note}
+        <Forgets />
+      </p>
     </section>
   );
 }

@@ -6,11 +6,12 @@ import { call, send } from "@/lib/api";
 import { AppError } from "@/lib/errors";
 import { forgetPublished, parsePublished, publishedSnapshot, subscribePublished } from "@/lib/history";
 import { localPath } from "@/lib/i18n/config";
-import { count, date, fill, number, percent } from "@/lib/i18n/format";
+import { count, date, fill } from "@/lib/i18n/format";
 import type { GuideListItem } from "@/lib/types";
 import { useI18n } from "./I18n";
 import Link from "./Link";
 import PublishedList from "./PublishedList";
+import Stats from "./Stats";
 
 const never = () => () => {};
 
@@ -123,7 +124,6 @@ export default function Library() {
               {guides.map((g) => {
                 const title = g.title || t.common.untitled;
                 const day = date(lang, g.updatedAt ?? g.createdAt, "medium");
-                const answers = g.helpful + g.unhelpful;
                 return (
                   <li key={g.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
                     <div className="min-w-60 flex-1">
@@ -134,20 +134,7 @@ export default function Library() {
                         {fill(g.updatedAt ? t.library.updated : t.library.published, { date: day })}
                       </p>
                     </div>
-                    <dl className="flex gap-5 text-sm tabular-nums">
-                      <div>
-                        <dt className="text-faint">{t.library.views}</dt>
-                        <dd className="font-bold">{number(lang, g.views)}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-faint">{t.library.helpful}</dt>
-                        <dd className="font-bold">
-                          {answers === 0
-                            ? t.library.noAnswers
-                            : fill(t.library.share, { percent: percent(lang, g.helpful / answers), n: number(lang, answers) })}
-                        </dd>
-                      </div>
-                    </dl>
+                    <Stats {...g} />
                     <div className="flex gap-2">
                       <a className="btn" href={localPath(lang, `/studio?edit=${g.id}`)} aria-label={fill(t.common.editNamed, { title })}>
                         {t.common.edit}

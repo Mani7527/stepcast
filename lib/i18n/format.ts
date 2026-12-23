@@ -63,5 +63,6 @@ const DATES = {
   short: { day: "numeric", month: "short" },
 } satisfies Record<string, Intl.DateTimeFormatOptions>;
 
+/** Empty when there is no such date: this browser's saved list can hold anything, and Intl throws on it. */
 export const date = (lang: Locale, iso: string, style: keyof typeof DATES) =>
-  new Intl.DateTimeFormat(intl(lang), DATES[style]).format(new Date(iso));
+  Number.isNaN(Date.parse(iso)) ? "" : new Intl.DateTimeFormat(intl(lang), DATES[style]).format(new Date(iso));

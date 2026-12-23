@@ -161,6 +161,7 @@ describe("words around values", () => {
     expect(date("en", "2026-12-23T00:00:00Z", "long")).toBe("23 December 2026");
     expect(date("de", "2026-12-23T00:00:00Z", "long")).toBe("23. Dezember 2026");
     expect(date("ar", "2026-12-23T00:00:00Z", "long")).toMatch(/^23 .* 2026$/);
+    expect(date("en", "", "short")).toBe(""); // not an error, which would take the whole page down
     expect(percent("de", 0.45)).toBe("45\u00a0%");
     expect(list("es", ["a", "b"])).toBe("a y b");
   });

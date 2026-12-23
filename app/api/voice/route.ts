@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   const limited = await sharedRateLimit(req, "voice", 80, 10 * 60_000);
   if (limited) return limited;
   const body = await req.json().catch(() => null);
-  const input = text(body?.text, 1200);
+  const input = text(body?.text, 1200).trim();
   if (!input) return fail("nothingToRead", 400);
   try {
     const wav = await speak(input, VOICES.find((v) => v === body.voice) ?? "Kore", deadline);

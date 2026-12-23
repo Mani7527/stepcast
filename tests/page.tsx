@@ -59,9 +59,9 @@ export function close() {
 }
 
 /** Waits until `look` finds something. */
-export const until = <T,>(look: () => T) =>
-  vi.waitFor(() => {
-    const found = look();
+export const until = <T,>(look: () => T | Promise<T>) =>
+  vi.waitFor(async () => {
+    const found = await look();
     if (!found) throw new Error(`Not there: ${look}\n${document.body.textContent}`);
     return found as NonNullable<T>;
   });

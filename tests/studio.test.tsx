@@ -499,6 +499,21 @@ describe("a new recording", () => {
   });
 });
 
+describe("choosing another screenshot", () => {
+  it("names them by number when there is no recording to give them a time, and lets go of the ring", async () => {
+    const steps = ["data:shot", "data:other"].map((image, i) => ({ id: String(i), title: "", description: "", image, highlight: { x: 1, y: 2 } }));
+    server(() => answer(guide("Public", { steps })));
+    visit(`/studio?edit=${ID}`);
+    await press(t.changeScreenshot);
+    const choices = () => [...document.querySelectorAll<HTMLElement>("button[title] > img[alt='']")].map((img) => img.parentElement!);
+    await until(() => choices().length > 0);
+    expect(choices().map((b) => b.title)).toEqual(["1", "2"]);
+    choices()[1].click();
+    const draft = await until(() => loadDraft(editKey(ID)));
+    expect(draft.guide.steps.map((s) => [s.image, s.highlight])).toEqual([["data:other", null], ["data:other", { x: 1, y: 2 }]]);
+  });
+});
+
 describe("Undo on the keyboard", () => {
   const key = (k: string, more = {}) => {
     const e = new KeyboardEvent("keydown", { key: k, code: "KeyZ", ctrlKey: true, cancelable: true, ...more });

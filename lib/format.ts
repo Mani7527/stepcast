@@ -1,7 +1,9 @@
 // Formatting + export helpers shared by the editor, the share page and downloads.
 
-import type { Guide } from "./types";
+import { type Locale, toLocale } from "./i18n/config";
+import { fill } from "./i18n/format";
 import { langProps } from "./languages";
+import type { Guide } from "./types";
 import { cleanHighlight } from "./validate";
 
 export function escapeHtml(s: string) {
@@ -33,14 +35,32 @@ export function slugify(s: string) {
   );
 }
 
+/** What an exported file adds to the guide, in the guide's own language (English if it is one the site isn't in). */
+const WORDS: Record<Locale, { step: string; colon: string; madeWith: string }> = {
+  en: { step: "Step {n}", colon: ": ", madeWith: "Made with StepCast" },
+  hi: { step: "चरण {n}", colon: ": ", madeWith: "StepCast से बनी" },
+  es: { step: "Paso {n}", colon: ": ", madeWith: "Hecha con StepCast" },
+  "pt-BR": { step: "Passo {n}", colon: ": ", madeWith: "Feito com o StepCast" },
+  fr: { step: "Étape {n}", colon: "\u00a0: ", madeWith: "Créé avec StepCast" },
+  de: { step: "Schritt {n}", colon: ": ", madeWith: "Erstellt mit StepCast" },
+  id: { step: "Langkah {n}", colon: ": ", madeWith: "Dibuat dengan StepCast" },
+  ar: { step: "الخطوة {n}", colon: ": ", madeWith: "أُنشئ باستخدام StepCast" },
+  ja: { step: "ステップ{n}", colon: "：", madeWith: "StepCastで作成" },
+};
+const words = (g: Guide) => {
+  const { step, colon, madeWith } = WORDS[toLocale(langProps(g.lang).lang) ?? "en"];
+  return { step: (i: number) => fill(step, { n: i + 1 }), colon, madeWith };
+};
+
 export function toMarkdown(g: Guide, withImages: boolean) {
+  const { step, colon, madeWith } = words(g);
   const lines = [`# ${g.title}`, "", g.summary, ""];
   g.steps.forEach((s, i) => {
-    lines.push(`## Step ${i + 1}: ${s.title}`, "", s.description, "");
+    lines.push(`## ${step(i)}${colon}${s.title}`, "", s.description, "");
     if (s.tip) lines.push(`> 💡 ${s.tip}`, "");
-    if (withImages && s.image) lines.push(`![Step ${i + 1}](${s.image})`, "");
+    if (withImages && s.image) lines.push(`![${step(i)}](${s.image})`, "");
   });
-  lines.push("---", "_Made with StepCast_");
+  lines.push("---", `_${madeWith}_`);
   return lines.join("\n");
 }
 
@@ -65,6 +85,7 @@ function highlightHtml(at: unknown) {
 
 /** A single self-contained HTML file (images inlined) that looks like the share page. */
 export function toHtml(g: Guide) {
+  const { step, madeWith } = words(g);
   const steps = g.steps
     .map(
       (s, i) => `
@@ -74,7 +95,7 @@ export function toHtml(g: Guide) {
     ${s.tip ? `<p class="tip">💡 ${inlineMd(s.tip)}</p>` : ""}
     ${
       s.image
-        ? `<div class="shot"><img src="${escapeHtml(s.image)}" alt="Step ${i + 1}">${highlightHtml(s.highlight)}</div>`
+        ? `<div class="shot"><img src="${escapeHtml(s.image)}" alt="${step(i)}">${highlightHtml(s.highlight)}</div>`
         : ""
     }
   </section>`,
@@ -96,7 +117,7 @@ code{background:#f4f4f5;padding:1px 5px;border-radius:4px}footer{color:#a1a1aa;f
 <h1>${escapeHtml(g.title)}</h1>
 <p class="summary">${inlineMd(g.summary)}</p>
 ${steps}
-<footer>Made with StepCast</footer>
+<footer>${madeWith}</footer>
 </body></html>`;
 }
 

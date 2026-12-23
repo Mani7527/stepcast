@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import { getI18n } from "@/lib/i18n/server";
+
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getI18n()).pages.guide.notFoundTitle });
 
 /** Shown inside someone else's page, so no site header or links. */
 export default async function EmbedNotFound() {

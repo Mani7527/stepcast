@@ -41,7 +41,7 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
     env: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
     async profile(t) {
       const p = await getJson("https://openidconnect.googleapis.com/v1/userinfo", t);
-      return { sub: String(p.sub), name: p.name || "You", picture: p.picture ?? null };
+      return { sub: String(p.sub), name: p.name || "Google", picture: p.picture ?? null };
     },
   },
   github: {
@@ -52,7 +52,7 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
     env: ["GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET"],
     async profile(t) {
       const p = await getJson("https://api.github.com/user", t);
-      return { sub: String(p.id), name: p.name || p.login || "You", picture: p.avatar_url ?? null };
+      return { sub: String(p.id), name: p.name || p.login || "GitHub", picture: p.avatar_url ?? null };
     },
   },
 };

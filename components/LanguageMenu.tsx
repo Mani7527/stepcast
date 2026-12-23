@@ -17,8 +17,9 @@ function choose(lang: Locale) {
 export default function LanguageMenu() {
   const { lang, t } = useI18n();
   return (
-    <details className="relative">
-      <summary className="btn list-none">
+    // On a phone the list hangs from the header's edge: its button can be anywhere, because the header wraps.
+    <details className="sm:relative">
+      <summary className="btn list-none px-2 sm:px-3">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
           <circle cx="12" cy="12" r="9.5" />
           <path d="M2.5 12h19M12 2.5c3.2 3 4.6 6.2 4.6 9.5s-1.4 6.5-4.6 9.5c-3.2-3-4.6-6.2-4.6-9.5s1.4-6.5 4.6-9.5Z" />
@@ -26,7 +27,7 @@ export default function LanguageMenu() {
         <span className="sr-only">{t.common.language}: </span>
         <span className="sr-only sm:not-sr-only">{LOCALE_NAMES[lang]}</span>
       </summary>
-      <ul className="absolute end-0 z-20 mt-2 w-56 rounded-lg border border-line bg-surface p-1 shadow-lg">
+      <ul className="absolute end-4 z-20 sm:end-0 mt-2 w-56 rounded-lg border border-line bg-surface p-1 shadow-lg">
         {LOCALES.map((l) => (
           <li key={l}>
             <button

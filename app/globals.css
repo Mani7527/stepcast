@@ -91,6 +91,11 @@
   --leading-hero: 1.25;
 }
 
+/* Break Japanese headings between phrases, not in the middle of a word (browsers that can't, ignore this). */
+:is(h1, h2):lang(ja) {
+  word-break: auto-phrase;
+}
+
 @theme inline {
   --font-sans: var(--font-atkinson), "Noto Sans", system-ui, sans-serif;
   --color-canvas: var(--canvas);

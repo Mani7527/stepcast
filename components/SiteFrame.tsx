@@ -14,7 +14,7 @@ export default async function SiteFrame({ children }: { children: React.ReactNod
         {pages.site.skip}
       </a>
       <header className="border-b border-line bg-surface print:hidden">
-        <nav aria-label={pages.site.nav} className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 text-sm">
+        <nav aria-label={pages.site.nav} className="relative mx-auto flex max-w-6xl flex-wrap items-center justify-end gap-x-3 gap-y-2 px-4 py-3 text-sm sm:gap-x-5">
           <Link href="/" className="me-auto flex items-center gap-2 text-base font-bold">
             <Logo /> StepCast
           </Link>

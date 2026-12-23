@@ -455,7 +455,7 @@ const ptBR: Dictionary = {
         {
           title: "Prevenção de abusos",
           text: [
-            "Para limitar quantas vezes o serviço pode ser usado, contamos as solicitações com uma versão do seu endereço de rede embaralhada com uma chave secreta, e apagamos essas contagens em cerca de um dia. Nossa hospedagem também mantém registros técnicos por pouco tempo.",
+            "Para limitar quantas vezes o serviço pode ser usado, contamos as solicitações com uma versão do seu endereço de rede (ou do número da sua conta, se você tiver entrado) embaralhada com uma chave secreta, e apagamos essas contagens em cerca de um dia. Nossa hospedagem também mantém registros técnicos por pouco tempo.",
           ],
         },
         {

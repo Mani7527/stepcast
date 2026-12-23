@@ -457,7 +457,7 @@ export const en = {
         {
           title: "Preventing abuse",
           text: [
-            "To limit how often the service can be used, we count requests against a form of your network address scrambled with a secret key, and delete those counts within about a day. Our host also keeps short-lived technical logs.",
+            "To limit how often the service can be used, we count requests against a form of your network address, or of your account number when you're signed in, that is scrambled with a secret key, and delete those counts within about a day. Our host also keeps short-lived technical logs.",
           ],
         },
         {

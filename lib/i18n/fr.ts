@@ -465,7 +465,7 @@ const fr: Dictionary = {
         {
           title: "Prévention des abus",
           text: [
-            "Pour limiter l’utilisation du service, nous comptons les demandes à partir d’une version de votre adresse réseau brouillée avec une clé secrète, et nous effaçons ces compteurs au bout d’un jour environ. Notre hébergeur garde aussi des journaux techniques pendant une courte durée.",
+            "Pour limiter l’utilisation du service, nous comptons les demandes à partir d’une version de votre adresse réseau (ou de votre numéro de compte si vous êtes connecté) brouillée avec une clé secrète, et nous effaçons ces compteurs au bout d’un jour environ. Notre hébergeur garde aussi des journaux techniques pendant une courte durée.",
           ],
         },
         {

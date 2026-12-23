@@ -456,7 +456,7 @@ const es: Dictionary = {
         {
           title: "Prevención de abusos",
           text: [
-            "Para limitar cuántas veces se puede usar el servicio, contamos las solicitudes con una versión irreconocible de tu dirección de red, codificada con una clave secreta, y borramos esos recuentos en un día aproximadamente. Nuestro proveedor de alojamiento también guarda registros técnicos durante poco tiempo.",
+            "Para limitar cuántas veces se puede usar el servicio, contamos las solicitudes con una versión irreconocible de tu dirección de red (o de tu número de cuenta, si has iniciado sesión), codificada con una clave secreta, y borramos esos recuentos en un día aproximadamente. Nuestro proveedor de alojamiento también guarda registros técnicos durante poco tiempo.",
           ],
         },
         {

@@ -13,7 +13,7 @@
 
 - **Records or takes a video.** The browser compares frames as you go and keeps only the moments the screen changed. The video is never uploaded.
 - **Writes the guide.** AI reads the screenshots with your narration, writes 3 to 12 steps with exact button names, and rings the element to click.
-- **Hides private details.** It points out emails, phone numbers and keys. Accept, or drag over anything else, and the pixels are replaced.
+- **Hides private details.** It points out emails, phone numbers and keys. Hide them all at once, or drag over anything else, and the pixels are replaced.
 - **Writes guides in 26 languages.** Narrate in one, write in another, translate a finished guide in one click.
 - **Its own screens come in 9:** English, Hindi, Spanish, Brazilian Portuguese, French, German, Indonesian, Arabic (mirrored, right to left) and Japanese. It follows the browser, and the menu at the top of every page remembers another choice.
 - **Edits like a real editor.** Undo and redo, drag to reorder, swap screenshots, move the ring, AI rewrites. Every unfinished guide is saved as you type.
@@ -59,7 +59,7 @@ Without a key, the whole flow works with placeholder steps. Without Supabase, gu
 npm test && npm run lint && npm run typecheck
 ```
 
-GitHub Actions runs those and a production build on every push.
+GitHub Actions runs those and a production build on every pull request and every push to `main`.
 
 ## Deploy
 
@@ -76,7 +76,7 @@ A daily cron keeps a free Supabase project from pausing. `.env.example` lists ev
 - Every API validates and caps its input, and the renderers check stored data again before it reaches HTML.
 - A content security policy covers every page, and only the embed can be framed by other sites.
 - Keys stay on the server. The database has row-level security with no policies, so its public key can read nothing.
-- Rate limits are kept in Postgres and shared by all server instances. They store keyed hashes instead of IP addresses, deleted daily once they run out.
+- The limits on using the AI and on publishing are counted in Postgres, so they hold across all server instances. They store keyed hashes instead of IP addresses and account numbers, deleted daily once they run out.
 - Published guides ask search engines not to index them. The [privacy page](https://stepcast.manikesh.online/privacy) says what is stored and sent.
 
 ## Limits
@@ -85,8 +85,8 @@ A daily cron keeps a free Supabase project from pausing. `.env.example` lists ev
 - Video export needs a browser with WebCodecs: recent desktop Chrome, Edge or Safari.
 - Checked in Chrome and in WebKit, Safari's engine. Firefox is untested.
 - The app's eight translations were written with AI, and no native speaker has checked them yet. Corrections are welcome: each language is one file in `lib/i18n/`.
-- Hiding something by hand needs a mouse or a finger. The AI's suggestions can be accepted from the keyboard.
-- The free Gemini tier has daily limits, the AI voice most of all.
+- Hiding something by hand needs a mouse or a finger. What the AI points out can be hidden from the keyboard.
+- In ten minutes, one account or, without one, one network address can have 12 guides written, 30 texts rewritten and 80 pieces of voice-over made, and can publish or update 20 times. The free Gemini tier has daily limits of its own, the AI voice most of all.
 - After a guide is deleted, cached screenshots can be served for up to 5 more minutes.
 
 ## Background

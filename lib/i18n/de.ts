@@ -476,7 +476,7 @@ const de: Dictionary = {
         {
           title: "Schutz vor Missbrauch",
           text: [
-            "Um zu begrenzen, wie oft der Dienst genutzt werden kann, zählen wir Anfragen anhand einer mit einem geheimen Schlüssel unkenntlich gemachten Form deiner Netzwerkadresse und löschen diese Zählungen nach etwa einem Tag. Auch unser Hoster speichert für kurze Zeit technische Protokolle.",
+            "Um zu begrenzen, wie oft der Dienst genutzt werden kann, zählen wir Anfragen anhand einer mit einem geheimen Schlüssel unkenntlich gemachten Form deiner Netzwerkadresse oder, wenn du angemeldet bist, deiner Kontonummer und löschen diese Zählungen nach etwa einem Tag. Auch unser Hoster speichert für kurze Zeit technische Protokolle.",
           ],
         },
         {

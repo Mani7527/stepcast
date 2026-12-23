@@ -27,7 +27,7 @@ In `lib/capture.ts`.
 - **Auto-highlight:** `box_2d` uses Gemini's native object-detection format (`[ymin, xmin, ymax, xmax]`, normalised to 0–1000). Its centre becomes the ring position. The prompt asks for the screenshot *before* each click, so the target is still visible. In a check with three made-up apps (11 clicks, repeated three times with `gemini-3.5-flash-lite`, December 2026), all 33 rings were on the element their step names, with a median distance of 1.3 px from its centre on a 1280 px screen.
 - **Rewrite without hallucinating:** rewrite prompts say that the model can't see the screen, must not invent UI details, and must keep `**labels**` intact.
 - **Reliability:** a model fallback chain (for retired models, 429s and 503s), per-model timeouts, and one time budget per request that stays under Vercel's function limit. When every model is overloaded, it goes round again while there is time. If Gemini rejects a browser audio format, the request is retried without audio. If generation still fails (a rate limit, a busy AI), the recording stays in the page and **Try again** re-runs only the AI step.
-- **Private details:** the same request returns boxes around emails, phone numbers and keys it notices. They are only suggestions, shown to the author; accepting one replaces the pixels in the screenshot (`lib/redact.ts`).
+- **Private details:** the same request returns boxes around emails, phone numbers and keys it notices. They are only suggestions, shown to the author; hiding one replaces the pixels in the screenshot (`lib/redact.ts`).
 
 ## Narrated video
 
@@ -49,16 +49,20 @@ The interface comes in nine languages, without a translation library. `lib/i18n/
 
 The editor saves as you work, in the browser's own database (IndexedDB): 0.6 s after the last change, and when you leave the page. Every guide has a draft of its own, so opening one never touches another, and unpublished changes to a published guide are a draft too. The list on the start page reads small records kept next to the drafts, because one draft can be many megabytes. If the browser refuses to save, the editor says so and stays open, and the browser asks before the tab is closed.
 
+One guide can still be open twice: in two tabs, or on a page that the Back button brings out again. So a draft names the editor that saved it, and an editor only writes over a draft that it has seen. Coming back to a tab with nothing unsaved in it shows the newer draft. With unsaved changes on both sides, the author chooses which one to keep.
+
 Hiding a private detail replaces its pixels, but Undo can still bring them back, because the picture from before is part of the undo history. So after an undo the detail is pointed out again, and publishing asks first (`lib/hiding.ts`).
 
 ## Editing a published guide
 
-Publishing returns a random 120-bit key that only the browser keeps; the database stores its SHA-256 hash. Updating or deleting needs that key, or the session of the account that owns the guide, and the check is part of the database query itself.
+Every published guide has a random 120-bit key. The browser makes it up and keeps it; the database stores only its SHA-256 hash. Updating or deleting needs that key, or the session of the account that owns the guide, and the check is part of the database query itself.
 
+- **When the answer gets lost:** the key is in the draft before the guide is sent, and the server works out the guide's address from the key and a secret of its own. So sending the guide again, even after the browser was closed in between, leads to the same link instead of a second one, and a link that never reached its author can be taken back.
 - **In another browser:** the private edit link carries the key after the `#`, a part of the address that browsers don't send to a server. Whoever has that link can edit or delete the guide.
 - **In two places at once:** an update names the version it started from, and the database changes the guide only while that is still the public one. Otherwise the author chooses: look at the public version, use it, or replace it.
-- **Screenshots** have addresses of their own, and each is read from the database without the rest of the guide. Browsers keep them for a year, so an update gives them new addresses. An address also names its step, because an update can move steps while someone is reading.
+- **Screenshots** have addresses of their own. Each is read from the database without the rest of the guide, and a page reads the guide without its screenshots, which are nearly all of its size. Browsers keep them for a year, so an update gives them new addresses. An address also names its step, because an update can move steps while someone is reading.
 - **Changes show at once:** a server keeps nothing of a guide in memory between requests, because an edit handled by one server can't reach the memory of the others.
+- **A slow database** gets 10 seconds to answer (25 for a change), and then people are told to try again.
 
 ## Accounts
 

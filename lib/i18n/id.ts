@@ -440,7 +440,7 @@ const id: Dictionary = {
         {
           title: "Mencegah penyalahgunaan",
           text: [
-            "Untuk membatasi seberapa sering layanan ini bisa dipakai, kami menghitung permintaan berdasarkan bentuk alamat jaringan Anda yang diacak dengan kunci rahasia, lalu menghapus hitungan itu dalam waktu sekitar satu hari. Layanan hosting kami juga menyimpan log teknis untuk waktu singkat.",
+            "Untuk membatasi seberapa sering layanan ini bisa dipakai, kami menghitung permintaan berdasarkan bentuk alamat jaringan Anda (atau nomor akun Anda jika Anda sudah masuk) yang diacak dengan kunci rahasia, lalu menghapus hitungan itu dalam waktu sekitar satu hari. Layanan hosting kami juga menyimpan log teknis untuk waktu singkat.",
           ],
         },
         {

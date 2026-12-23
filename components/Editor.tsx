@@ -514,7 +514,7 @@ export default function Editor({ work, editing, published, savedAt, languages, w
             onChange={(summary) => patch({ summary }, "summary")}
             className="mt-1 rounded-lg text-lg text-muted focus-within:bg-surface hover:bg-surface"
           />
-          <p {...ours} className="px-2 text-sm text-faint">
+          <p {...ours} className="mt-2 px-2 text-sm text-faint">
             {t.hint}
           </p>
 
@@ -578,7 +578,7 @@ export default function Editor({ work, editing, published, savedAt, languages, w
                       onChange={(tip) => patchStep(s.id, { tip: tip || undefined }, "tip")}
                       aria-label={fill(t.stepTip, { n: i + 1 })}
                       placeholder={t.addTip}
-                      className={`mt-1 rounded text-sm ${s.tip ? "bg-tip text-tip-ink" : "hover:bg-sunken"}`}
+                      className={`mt-2 rounded text-sm ${s.tip ? "bg-tip text-tip-ink" : "hover:bg-sunken"}`}
                     />
                   </div>
                   <div lang={site.lang} className="flex shrink-0 flex-col text-muted">

@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { getI18n } from "@/lib/i18n/server";
+
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getI18n()).pages.notFound.title });
 
 export default async function NotFound() {
   const { pages } = await getI18n();

@@ -1,5 +1,499 @@
-import type { Dictionary } from "./en";
-import en from "./en";
+// Brazilian Portuguese: "você". A browser tab is "aba", because "guia" is our word for a guide. What each text is for: en.ts.
 
-const texts: Dictionary = en;
-export default texts;
+import type { Dictionary } from "./en";
+
+const ptBR: Dictionary = {
+  ui: {
+    common: {
+      language: "Idioma",
+      close: "Fechar",
+      cancel: "Cancelar",
+      edit: "Editar",
+      delete: "Excluir",
+      tryAgain: "Tentar novamente",
+      copyLink: "Copiar link",
+      newGuide: "Novo guia",
+      myGuides: "Meus guias",
+      untitled: "Guia sem título",
+      screenshot: "Captura de tela do passo {n}",
+      editNamed: "Editar “{title}”",
+      deleteNamed: "Excluir “{title}”",
+      confirmDelete: "Excluir “{title}”? O link público vai parar de funcionar para todo mundo.",
+    },
+    account: {
+      signIn: "Entrar",
+      signOut: "Sair",
+      menu: "Conta: {name}",
+    },
+    guide: {
+      steps: { one: "{n} passo", other: "{n} passos" },
+      published: "{steps}, publicado em {date}",
+      updated: "{steps}, atualizado em {date}",
+      failed: "Não foi possível carregar este guia",
+      failedText: "Algo deu errado do nosso lado. Tente novamente daqui a pouco.",
+      home: "Início",
+    },
+    player: {
+      role: "passo a passo guiado",
+      noScreenshot: "Este passo não tem captura de tela.",
+      play: "Reproduzir",
+      pause: "Pausar",
+      replay: "Repetir",
+      readAloud: "Ler em voz alta",
+      stopReading: "Parar de ler",
+      position: "{n} de {total}",
+      back: "Anterior",
+      next: "Próximo",
+    },
+    reactions: {
+      question: "Este guia ajudou você?",
+      yes: "Sim",
+      no: "Não",
+      thanks: "Agradecemos a resposta. Quem publicou o guia pode ver quantas pessoas ele ajudou.",
+    },
+    share: {
+      open: "Mostrar passo a passo",
+      walkthrough: "Passo a passo guiado",
+      pdf: "Salvar como PDF",
+      loadingPdf: "Carregando capturas de tela…",
+      copied: "Link copiado",
+    },
+    video: {
+      title: "Exportar como vídeo",
+      intro:
+        "Cada passo vira uma cena que se aproxima do lugar do clique, com legendas. O vídeo é criado no seu computador; para a voz, o texto dos passos é enviado ao Google Gemini.",
+      voice: "Voz",
+      kore: "Kore (clara, firme)",
+      aoede: "Aoede (leve, descontraída)",
+      puck: "Puck (animada)",
+      charon: "Charon (grave, informativa)",
+      silent: "Sem voz, só legendas",
+      progress: "{doing}: {percent}",
+      starting: "Começando",
+      recording: "Gravando a voz",
+      making: "Criando o vídeo",
+      make: "Criar vídeo",
+      download: "Baixar vídeo",
+    },
+    library: {
+      signInFailed: "Não foi possível entrar. Tente novamente.",
+      signInCancelled: "O login foi cancelado.",
+      signInWhy:
+        "Entre para ter seus guias em todos os seus dispositivos e ver quantas pessoas leem cada um. Você não precisa de uma conta para publicar.",
+      continueWith: "Continuar com {provider}",
+      loading: "Carregando seus guias…",
+      emptyTitle: "Ainda não há guias",
+      emptyText: "Os guias que você publicar aparecem aqui, para você editar ou tirar do ar.",
+      toAdd: {
+        one: "Este navegador tem {n} guia que ainda não está na sua conta.",
+        other: "Este navegador tem {n} guias que ainda não estão na sua conta.",
+      },
+      add: "Adicionar à minha conta",
+      added: { one: "{n} guia adicionado à sua conta.", other: "{n} guias adicionados à sua conta." },
+      nothingToAdd: "Nada para adicionar: esses guias foram excluídos ou estão em outra conta.",
+      deleted: "“{title}” foi excluído. O link não funciona mais.",
+      published: "Publicado em {date}",
+      updated: "Atualizado em {date}",
+      views: "Visualizações",
+      helpful: "Útil",
+      noAnswers: "Sem respostas",
+      share: "{percent} de {n}",
+    },
+    published: {
+      title: "Publicados neste navegador",
+      deleting: "Excluindo…",
+      deleted:
+        "“{title}” foi excluído. O link não funciona mais. Cópias das capturas de tela podem ficar em cache por até 5 minutos, e no navegador de quem já abriu o guia.",
+      remove: "Remover desta lista (o link continua no ar)",
+      removeNamed: "Remover “{title}” desta lista",
+      confirmRemove:
+        "Remover “{title}” desta lista? O link continua no ar, e este navegador esquece a chave de exclusão. Depois disso, você não vai poder alterar nem excluir o guia.",
+      removed: "“{title}” foi removido desta lista. O link continua no ar.",
+      note: "A lista fica salva só neste navegador, junto com as chaves que permitem editar ou excluir cada link. Se você limpar os dados deste site, perde esse controle. “Excluir” tira o link do ar; ✕ só remove o guia desta lista.",
+    },
+    studio: {
+      intro:
+        "Compartilhe uma aba ou janela, faça a tarefa uma vez explicando em voz alta e pare a gravação. O StepCast escolhe as capturas de tela mais importantes e escreve o guia.",
+      topic: "O que você vai mostrar? (opcional)",
+      topicExample: "Por exemplo: Como criar um repositório no GitHub",
+      speak: "Vou falar em",
+      write: "Escrever o guia em",
+      narrate: "Gravar minha voz",
+      captions: "(as legendas ao vivo precisam do Chrome ou do Edge)",
+      start: "Iniciar gravação",
+      or: "ou",
+      upload: "Enviar um vídeo",
+      note: "Até 5 minutos. A gravação fica no seu navegador; as capturas de tela mais importantes e a sua narração são enviadas ao Google Gemini para escrever o guia, então não grave senhas nem dados privados.",
+      earlier: "Procurando algo que você já fez? <link>Abrir Meus guias</link>",
+      confirmNew: "Começar um novo guia? O guia em andamento, “{title}”, será substituído quando o novo estiver pronto.",
+      recording: "Gravando",
+      captured: { one: "captura importante salva", other: "capturas importantes salvas" },
+      talk: "Comece a falar. Suas palavras aparecem aqui.",
+      audioOnly: "Gravando o áudio…",
+      stop: "Parar e escrever o guia",
+      tip: "Dica: vá para a aba compartilhada e faça a tarefa. Volte aqui para parar a gravação.",
+      opening: "Abrindo seu guia…",
+      reading: "Lendo seu vídeo…",
+      finding: "Procurando os momentos mais importantes do vídeo…",
+      preparing: { one: "Preparando {n} captura de tela…", other: "Preparando {n} capturas de tela…" },
+      writing: "Escrevendo seu guia…",
+      retry: {
+        one: "Sua gravação continua aqui ({n} captura de tela). Você pode tentar novamente sem gravar de novo.",
+        other: "Sua gravação continua aqui ({n} capturas de tela). Você pode tentar novamente sem gravar de novo.",
+      },
+      discardRecording: "Descartar gravação",
+      draft: {
+        one: "Continue de onde parou: {title} ({n} passo, não publicado desde a última edição)",
+        other: "Continue de onde parou: {title} ({n} passos, não publicado desde a última edição)",
+      },
+      resume: "Continuar editando",
+      discard: "Descartar",
+      confirmStop:
+        "Parar de editar este guia? As alterações feitas desde a última atualização serão perdidas; o link publicado continua como está.",
+      confirmDiscard: "Descartar este guia e começar uma nova gravação? Se quiser guardá-lo, publique ou exporte antes.",
+      demo: "Modo de demonstração: a chave <code>GEMINI_API_KEY</code> não está configurada no servidor, então estes passos são só um exemplo.",
+    },
+    editor: {
+      heading: "Editar guia",
+      preview: "Visualizar",
+      back: "Voltar a editar",
+      undo: "Desfazer",
+      redo: "Refazer",
+      rewrite: "Reescrever com IA",
+      simplify: "Simplificar para iniciantes",
+      concise: "Deixar mais curto",
+      detailed: "Adicionar detalhes",
+      fix: "Corrigir a gramática",
+      translate: "Traduzir para",
+      chooseLanguage: "Escolha um idioma",
+      export: "Exportar",
+      exportVideo: "Vídeo com voz (MP4)",
+      exportHtml: "Página da web (HTML)",
+      startOver: "Começar de novo",
+      publish: "Publicar link",
+      publishNew: "Publicar com um novo link",
+      update: "Atualizar link",
+      rewriting: "Reescrevendo com IA…",
+      translating: "Traduzindo…",
+      rewritten: "Pronto. Use Desfazer se preferia a versão anterior.",
+      publishing: "Publicando…",
+      updating: "Atualizando…",
+      hiding: "Ocultando…",
+      hidden: "Ocultado. Esses pixels foram apagados da captura de tela, não só cobertos.",
+      hideFailed: "Não foi possível alterar essa captura de tela. Remova-a ou escolha outra.",
+      flags: {
+        one: "<b>{n} dado privado pode estar visível:</b> {details}. Ele está marcado nas capturas de tela abaixo. A IA pode deixar algo passar, então confira você também.",
+        other:
+          "<b>{n} dados privados podem estar visíveis:</b> {details}. Eles estão marcados nas capturas de tela abaixo. A IA pode deixar algo passar, então confira você também.",
+      },
+      privateDetail: "dado privado",
+      hideAll: "Ocultar tudo",
+      keepAll: "Deixar como está",
+      publishedAt: "Publicado:",
+      publishedCopied: "Publicado, link copiado:",
+      updatedAt: "Atualizado:",
+      updatedCopied: "Atualizado, link copiado:",
+      copyFailed: "Não foi possível copiar automaticamente. Selecione o link e copie.",
+      copyEmbed: "Copiar código de incorporação",
+      embedCopied: "Código copiado. Cole no HTML do seu site.",
+      anyone: "Qualquer pessoa com o link pode ver o guia.",
+      canChange: "Para alterar ou tirar do ar depois, abra Meus guias.",
+      keyNotSaved:
+        "Este navegador não conseguiu salvar a chave de exclusão, então você não vai poder alterar nem excluir este link depois.",
+      noKey:
+        "Este link não poderá ser alterado nem excluído depois: o banco de dados do site precisa de uma atualização (se o site é seu, execute supabase.sql novamente).",
+      changed: "Você editou o guia depois de publicar. Escolha Atualizar link para compartilhar a versão mais recente.",
+      title: "Título do guia",
+      summary: "Resumo",
+      hint: "Coloque **dois asteriscos** antes e depois do nome de um botão para deixá-lo em negrito. Clique em uma captura de tela para mover o círculo vermelho, ou use as teclas de seta.",
+      drag: "Arraste para mudar a ordem",
+      stepTitle: "Título do passo {n}",
+      stepText: "Descrição do passo {n}",
+      stepTip: "Dica para o passo {n}",
+      describe: "Descreva este passo…",
+      addTip: "Adicione uma dica (opcional)",
+      moveUp: "Mover para cima",
+      moveDown: "Mover para baixo",
+      moveUpStep: "Mover o passo {n} para cima",
+      moveDownStep: "Mover o passo {n} para baixo",
+      deleteStep: "Excluir o passo {n}",
+      moveRing: "Captura de tela do passo {n}. Use as teclas de seta para mover o círculo vermelho.",
+      changeScreenshot: "Trocar captura de tela",
+      addScreenshot: "Adicionar captura de tela",
+      removeScreenshot: "Remover captura de tela",
+      removeRing: "Remover círculo",
+      hide: "Ocultar dados privados",
+      doneHiding: "Concluir",
+      hideHint: "Arraste sobre um nome, e-mail ou número na captura de tela para apagá-lo.",
+      addBelow: "Adicionar passo abaixo",
+      addStep: "Adicionar um passo",
+      newStep: "Novo passo",
+      transcript: "Transcrição da narração",
+    },
+    errors: {
+      unknown: "Algo deu errado. Tente novamente.",
+      offline: "Não foi possível conectar ao StepCast. Verifique sua conexão e tente novamente.",
+      server: { other: "Erro no servidor ({n}). Tente novamente daqui a pouco." },
+      waitMinutes: {
+        one: "Muitas solicitações. Espere {n} minuto e tente novamente.",
+        other: "Muitas solicitações. Espere {n} minutos e tente novamente.",
+      },
+      waitSeconds: {
+        one: "Muitas solicitações. Espere {n} segundo e tente novamente.",
+        other: "Muitas solicitações. Espere {n} segundos e tente novamente.",
+      },
+      badRequest: "Essa solicitação não era válida. Recarregue a página e tente novamente.",
+      cantRecord:
+        "Este navegador não permite gravar a tela. Use o Chrome, o Edge, o Firefox ou o Safari no computador, ou envie um vídeo.",
+      sharingStopped: "O compartilhamento de tela parou antes de a gravação começar. Comece de novo quando quiser.",
+      micBlocked: "O microfone está bloqueado, então esta gravação não tem narração.",
+      noPicture: "Não foi possível mostrar a tela compartilhada. Comece de novo.",
+      noScreenshots: "Nenhuma captura de tela foi salva. Tente gravar por mais alguns segundos.",
+      videoFormat: "Seu navegador não consegue ler este formato de vídeo.",
+      aiBusy: "O serviço de IA está ocupado agora. Tente novamente em um minuto.",
+      aiEmpty: "A IA não respondeu nada. Talvez ela tenha recusado o que aparece na tela.",
+      aiRefused: "O serviço de IA não conseguiu processar isto. Tente novamente com uma gravação mais curta.",
+      noAiKey: "Para reescrever com IA, a chave GEMINI_API_KEY precisa estar configurada no servidor.",
+      chooseLanguage: "Escolha um idioma para a tradução.",
+      cantMakeVideo:
+        "Este navegador não consegue criar arquivos de vídeo. Use uma versão recente do Chrome, do Edge ou do Safari no computador.",
+      cantAddSound: "Este navegador não consegue adicionar som a um vídeo. Escolha só legendas.",
+      noVoiceKey: "Para a voz de IA, a chave GEMINI_API_KEY precisa estar configurada no servidor.",
+      nothingToRead: "Não há nada para ler em voz alta.",
+      voiceLimit: "A voz de IA atingiu o limite por enquanto. Tente mais tarde ou crie o vídeo só com legendas.",
+      voiceBusy: "A voz de IA não está respondendo. Tente novamente em um minuto ou crie o vídeo só com legendas.",
+      emptyGuide: "O guia está vazio. Adicione um título e pelo menos um passo.",
+      tooLarge: "Este guia é grande demais para publicar. Remova algumas capturas de tela e tente novamente.",
+      notFound: "Guia não encontrado.",
+      notYours: "O guia não foi encontrado, ou foi publicado em outro navegador ou outra conta.",
+      cantLoad: "Não foi possível carregar o guia. Tente novamente daqui a pouco.",
+      storageFull: "O armazenamento está cheio, então não é possível publicar novos guias agora.",
+      storageSetup:
+        "O armazenamento de guias deste site não está configurado corretamente. Se o site é seu, o log do servidor mostra o que corrigir.",
+      signInFirst: "Entre para usar sua biblioteca.",
+      noProvider: "Esta opção de login não está disponível.",
+    },
+  },
+
+  pages: {
+    site: {
+      title: "StepCast: transforme uma gravação de tela em um guia passo a passo",
+      description:
+        "Grave sua tela uma vez enquanto explica. O StepCast escolhe as capturas de tela mais importantes e escreve um guia que você pode editar, traduzir, compartilhar e exportar como vídeo narrado.",
+      skip: "Ir para o conteúdo",
+      nav: "Principal",
+      example: "Exemplo",
+      tagline: "StepCast. Mostre uma vez, compartilhe o guia.",
+      privacy: "Privacidade",
+      terms: "Termos",
+      source: "Código-fonte",
+    },
+    home: {
+      title: "Mostre uma vez. Compartilhe o guia.",
+      intro:
+        "Grave sua tela enquanto explica uma tarefa. O StepCast transforma a gravação em um guia passo a passo com capturas de tela, pronto para editar, traduzir e compartilhar.",
+      record: "Gravar um guia",
+      example: "Ver o exemplo",
+      free: "Grátis e sem precisar de conta. A gravação funciona em navegadores de computador.",
+      abilitiesTitle: "Menos tempo com capturas de tela, mais tempo explicando",
+      abilities: [
+        {
+          title: "Guarda as capturas que importam",
+          text: "Seu navegador compara as imagens durante a gravação e guarda os momentos em que a tela mudou. O vídeo em si nunca é enviado.",
+        },
+        {
+          title: "Escreve os passos e encontra o botão",
+          text: "A IA lê as capturas de tela junto com a sua narração, escreve cada passo com o nome exato do botão e coloca o círculo vermelho onde clicar.",
+        },
+        {
+          title: "Apaga dados privados de vez",
+          text: "Ela aponta e-mails, telefones e chaves que encontra. Arraste sobre qualquer outra coisa. Os pixels são substituídos, então não fica nada por baixo para recuperar.",
+        },
+        {
+          title: "Fica sempre atualizado",
+          text: "Quando uma tela mudar, edite o guia que você já publicou. O link, o guia incorporado e a prévia mostram a nova versão.",
+        },
+      ],
+      languagesTitle: "Fale em um idioma, publique em outro",
+      languages: {
+        other: "Narre e escreva em qualquer um dos {n} idiomas e depois traduza o guia pronto sem gravar de novo.",
+      },
+      outputsTitle: "Coloque onde as pessoas perguntam",
+      outputs: [
+        {
+          title: "Link",
+          text: "Uma página rápida com cartão de prévia, um passo a passo guiado e a pergunta “este guia ajudou?”.",
+        },
+        {
+          title: "Incorporado",
+          text: "Cole uma linha de código para colocar o passo a passo em uma central de ajuda, wiki ou curso.",
+        },
+        {
+          title: "Vídeo narrado",
+          text: "Um MP4 que se aproxima de cada clique, com legendas e uma voz de IA no idioma do guia.",
+        },
+        { title: "PDF, HTML ou Markdown", text: "Para imprimir, arquivar ou juntar à documentação que você já tem." },
+      ],
+      closingTitle: "O que as pessoas sempre perguntam a você?",
+      closing: "Grave a resposta agora. A próxima pessoa recebe um link.",
+    },
+    card: {
+      alt: "StepCast: mostre uma vez, compartilhe o guia",
+      line1: "Mostre uma vez.",
+      line2: "Compartilhe o guia.",
+      text: "Transforme uma gravação de tela em um guia passo a passo",
+    },
+    example: { title: "Guia de exemplo", description: "Veja como fica um guia publicado no StepCast." },
+    studio: { description: "Grave sua tela ou envie um vídeo e receba um guia passo a passo que você pode editar." },
+    notFound: {
+      title: "Página não encontrada",
+      text: "Não há nada neste endereço.",
+      home: "Ir para a página inicial",
+    },
+    guide: {
+      notFoundTitle: "Guia não encontrado",
+      notFound: "Este guia não está aqui",
+      notFoundText: "O link pode ter sido digitado errado, ou quem publicou o guia o excluiu.",
+      make: "Crie seu próprio guia",
+      what: "O que é o StepCast?",
+      madeWith: "Feito com o <link>StepCast</link>",
+      cardAlt: "Prévia de um guia passo a passo feito com o StepCast",
+    },
+    embed: {
+      title: "Guia",
+      open: "Abrir o guia completo no StepCast",
+      notFoundText: "Quem publicou o guia pode tê-lo excluído.",
+    },
+    updated: "Última atualização: {date}",
+    privacy: {
+      title: "Privacidade",
+      description: "O que o StepCast armazena, o que envia a terceiros e como excluir.",
+      sections: [
+        {
+          title: "Enquanto você grava",
+          text: [
+            "A gravação fica no seu navegador. O StepCast nunca envia o vídeo.",
+            "Para escrever o guia, até 24 capturas de tela e a sua narração são enviadas, pelo nosso servidor, à API Gemini do Google. Nosso servidor só repassa esses dados e não os armazena. O Google os trata de acordo com os <gemini>termos da API Gemini</gemini>, que no uso gratuito podem incluir analisá-los e aprender com eles. Não grave senhas nem nada confidencial.",
+            "No Chrome e no Edge, as legendas ao vivo usam o reconhecimento de fala do próprio navegador, que pode enviar áudio ao Google ou à Microsoft.",
+          ],
+        },
+        {
+          title: "Enquanto você edita",
+          text: [
+            "Os rascunhos ficam salvos só no seu navegador. Reescrever, traduzir e criar um vídeo com voz de IA enviam o texto do guia ao Gemini. Ao ocultar uma área, esses pixels são substituídos no seu computador antes que qualquer coisa seja publicada.",
+          ],
+        },
+        {
+          title: "Quando você publica",
+          text: [
+            "O texto e as capturas de tela do guia são armazenados no nosso banco de dados (Supabase) e entregues pela nossa hospedagem (Vercel). Qualquer pessoa com o link pode vê-los. Pedimos aos buscadores que não listem os guias publicados. Sua narração não é publicada.",
+            "Você pode excluir um guia em Meus guias a qualquer momento. Cópias das capturas de tela podem ficar na nossa rede de distribuição por até 5 minutos, e no navegador de quem já abriu o guia.",
+          ],
+        },
+        {
+          title: "Quando você lê um guia",
+          text: [
+            "Contamos as visualizações e as respostas a “este guia ajudou?” só como totais. Nada sobre quem você é fica armazenado com elas, e não há cookies de publicidade nem de rastreamento.",
+          ],
+        },
+        {
+          title: "Se você escolher um idioma",
+          text: [
+            "O idioma que você escolhe para o site fica em um cookie no seu navegador por até um ano. Ele não contém mais nada.",
+          ],
+        },
+        {
+          title: "Se você entrar com uma conta",
+          text: [
+            "Recebemos do Google ou do GitHub seu nome, sua foto e o número da sua conta, não seu e-mail nem sua senha. Seu nome e sua foto ficam em um cookie no seu navegador por até 60 dias. O número da sua conta é armazenado com os guias que você publica, para que eles apareçam na sua lista.",
+          ],
+        },
+        {
+          title: "Prevenção de abusos",
+          text: [
+            "Para limitar quantas vezes o serviço pode ser usado, contamos as solicitações com uma versão embaralhada do seu endereço de rede. Nossa hospedagem também mantém registros técnicos por pouco tempo.",
+          ],
+        },
+        {
+          title: "Dúvidas",
+          text: [
+            "Pergunte no <issues>GitHub</issues>. O que é escrito lá é público, então não inclua dados pessoais.",
+          ],
+        },
+      ],
+    },
+    terms: {
+      title: "Termos",
+      description: "As regras para usar o StepCast.",
+      sections: [
+        {
+          title: "Seus guias são seus",
+          text: [
+            "Você mantém todos os direitos sobre o que cria. Ao publicar um guia, você permite que o StepCast o armazene e o mostre a qualquer pessoa que abrir o link, até você excluí-lo.",
+          ],
+        },
+        {
+          title: "O que não publicar",
+          list: [
+            "Informações privadas de outras pessoas ou telas que você não tem permissão para compartilhar",
+            "Nada ilegal, de ódio ou feito para enganar, como instruções falsas de login",
+            "Conteúdo que viole os direitos de outra pessoa",
+          ],
+        },
+        {
+          title: "Confira o que a IA escreve",
+          text: [
+            "Os passos, as traduções e as sugestões de privacidade são feitos por IA e podem estar errados ou incompletos. Leia o guia antes de publicar.",
+          ],
+        },
+        {
+          title: "O serviço",
+          text: [
+            "O StepCast é grátis e oferecido como está, sem garantias. Ele tem limites de uso, pode mudar ou parar de funcionar, e pode remover guias que violem estas regras. Exporte tudo o que você não pode perder.",
+          ],
+        },
+        {
+          title: "Denunciar um guia",
+          text: ["Abra uma issue no <issues>GitHub</issues> com o link do guia. As issues são públicas."],
+        },
+      ],
+    },
+    sample: {
+      title: "Crie seu primeiro guia com o StepCast",
+      summary: "Grave uma tarefa uma vez, confira o que a IA escreveu e compartilhe com um link.",
+      steps: [
+        {
+          title: "Comece um novo guia",
+          text: "Escolha **Novo guia** no topo de qualquer página. Você não precisa de uma conta.",
+        },
+        {
+          title: "Grave a tarefa",
+          text: "Escolha o idioma em que você vai falar e o idioma do guia, depois **Iniciar gravação**. Faça a tarefa uma vez enquanto explica.",
+          tip: "Já tem um vídeo? Escolha **Enviar um vídeo**.",
+        },
+        {
+          title: "Confira os passos",
+          text: "Você pode mudar cada frase e cada captura de tela. Clique em uma captura para mover o círculo vermelho, ou escolha **Ocultar dados privados** e arraste sobre o que ninguém deve ver.",
+        },
+        {
+          title: "Traduza",
+          text: "Abra **Reescrever com IA** e escolha um idioma para traduzir o guia inteiro. Os nomes dos botões ficam como aparecem na tela.",
+        },
+        {
+          title: "Compartilhe o link",
+          text: "Escolha **Publicar link**. Qualquer pessoa com o link pode ler o guia, e você pode editá-lo depois sem mudar o link.",
+        },
+      ],
+    },
+    demo: {
+      title: "Guia de demonstração (adicione GEMINI_API_KEY para usar a IA de verdade)",
+      summary:
+        "Este exemplo mostra como fica um guia gerado. Configure GEMINI_API_KEY para gerar passos de verdade.",
+      step: "Passo {n}: descreva a ação",
+      text: "O Gemini vai descrever aqui exatamente onde foi o clique, usando os **nomes** visíveis na tela.",
+      tip: "Você pode editar cada passo, trocar as capturas de tela e clicar em uma imagem para adicionar um círculo.",
+    },
+  },
+};
+
+export default ptBR;

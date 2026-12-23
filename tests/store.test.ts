@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { revalidateTag } = vi.hoisted(() => ({ revalidateTag: vi.fn() }));
 vi.mock("next/cache", () => ({ cacheTag: vi.fn(), revalidateTag }));
 
-import { deleteGuide, getGuide, keyProblem, normalizeSupabaseUrl, pingStorage, saveGuide } from "@/lib/store";
+import { claimGuide, countEvent, deleteGuide, getGuide, listGuides, sharedRateHit, updateGuide, keyProblem, normalizeSupabaseUrl, pingStorage, saveGuide } from "@/lib/store";
 import type { Guide } from "@/lib/types";
 
 const guide: Guide = { title: "T", summary: "S", transcript: "", createdAt: "", steps: [] };
@@ -82,14 +82,14 @@ describe("deleteGuide", () => {
   const token = "abcdefghijkmnpqrstuvwxyz";
 
   it("rejects malformed ids and tokens without touching the database", async () => {
-    expect(await deleteGuide("abc123def0", "short")).toBe(false);
-    expect(await deleteGuide("../etc", token)).toBe(false);
+    expect(await deleteGuide("abc123def0", { token: "short" })).toBe(false);
+    expect(await deleteGuide("../etc", { token })).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("deletes by id + token hash and expires the cached copy at once", async () => {
     fetchMock.mockResolvedValueOnce(json([{ id: "abc123def0" }]));
-    expect(await deleteGuide("abc123def0", token)).toBe(true);
+    expect(await deleteGuide("abc123def0", { token })).toBe(true);
     const [url, init] = fetchMock.mock.calls[0];
     expect(init.method).toBe("DELETE");
     expect(url).toContain("id=eq.abc123def0");
@@ -99,13 +99,85 @@ describe("deleteGuide", () => {
 
   it("returns false for a wrong token (no rows deleted)", async () => {
     fetchMock.mockResolvedValueOnce(json([]));
-    expect(await deleteGuide("abc123def0", token)).toBe(false);
+    expect(await deleteGuide("abc123def0", { token })).toBe(false);
     expect(revalidateTag).not.toHaveBeenCalled();
   });
 
   it("says how to enable deleting on an old schema", async () => {
     fetchMock.mockResolvedValueOnce(json({ code: "42703", message: "column guides.delete_hash does not exist" }, 400));
-    await expect(deleteGuide("abc123def0", token)).rejects.toThrow(/isn't enabled.*supabase\.sql/);
+    await expect(deleteGuide("abc123def0", { token })).rejects.toThrow(/isn't enabled.*supabase\.sql/);
+  });
+});
+
+describe("owners and updates", () => {
+  const token = "abcdefghijkmnpqrstuvwxyz";
+  const hash = createHash("sha256").update(token).digest("hex");
+  const id = "abc123def0";
+
+  it("only sends owner_id when signed in, so older databases keep working", async () => {
+    fetchMock.mockImplementation(async () => new Response(null, { status: 201 }));
+    await saveGuide(guide);
+    await saveGuide(guide, "github:42");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).not.toHaveProperty("owner_id");
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).owner_id).toBe("github:42");
+  });
+
+  it("updates in place, matching the token or the owner, and expires the cache", async () => {
+    fetchMock.mockImplementation(async () => json([{ id }]));
+    expect(await updateGuide(id, { token }, guide)).toBe(true);
+    expect(await updateGuide(id, { owner: "google:7" }, guide)).toBe(true);
+    expect(await updateGuide(id, { token, owner: "google:7" }, guide)).toBe(true);
+    const urls = fetchMock.mock.calls.map(([u]) => decodeURIComponent(u));
+    expect(urls[0]).toContain(`?id=eq.${id}&delete_hash=eq.${hash}&`);
+    expect(urls[1]).toContain(`?id=eq.${id}&owner_id=eq.google:7&`);
+    expect(urls[2]).toContain(`&or=(delete_hash.eq.${hash},owner_id.eq."google:7")&`);
+    expect(revalidateTag).toHaveBeenCalledTimes(3);
+  });
+
+  it("never touches the database without a usable proof", async () => {
+    expect(await updateGuide(id, {}, guide)).toBe(false);
+    expect(await updateGuide(id, { owner: 'x:1"),id.neq.("' }, guide)).toBe(false);
+    expect(await updateGuide("a&id=neq.x", { token }, guide)).toBe(false);
+    expect(await deleteGuide(id, { owner: null })).toBe(false);
+    expect(await claimGuide(id, token, "bad owner")).toBe(false);
+    expect(await listGuides("github:1&select=*")).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("reports false when nothing matched", async () => {
+    fetchMock.mockResolvedValueOnce(json([]));
+    expect(await updateGuide(id, { token }, guide)).toBe(false);
+    expect(revalidateTag).not.toHaveBeenCalled();
+  });
+
+  it("claims only guides nobody owns", async () => {
+    fetchMock.mockResolvedValueOnce(json([{ id }]));
+    expect(await claimGuide(id, token, "github:42")).toBe(true);
+    expect(fetchMock.mock.calls[0][0]).toContain("owner_id=is.null");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ owner_id: "github:42" });
+  });
+
+  it("explains an old schema", async () => {
+    fetchMock.mockImplementation(async () => json({ code: "42703", message: "column guides.owner_id does not exist" }, 400));
+    await expect(listGuides("github:42")).rejects.toThrow(/supabase\.sql/);
+    await expect(updateGuide(id, { token }, guide)).rejects.toThrow(/supabase\.sql/);
+  });
+
+  it("counts events through the database function", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await countEvent(id, "helpful");
+    expect(fetchMock.mock.calls[0][0]).toBe("https://demo.supabase.co/rest/v1/rpc/count_guide_event");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ p_id: id, p_event: "helpful" });
+  });
+
+  it("sends only a hash of the client address, and shrugs off a missing function", async () => {
+    fetchMock.mockResolvedValueOnce(json(37));
+    expect(await sharedRateHit("publish:203.0.113.9", 20, 600)).toBe(37);
+    expect(fetchMock.mock.calls[0][1].body).not.toContain("203.0.113.9");
+    fetchMock.mockResolvedValueOnce(json({ code: "PGRST202" }, 404));
+    expect(await sharedRateHit("x", 1, 1)).toBeNull();
+    fetchMock.mockRejectedValueOnce(new Error("offline"));
+    expect(await sharedRateHit("x", 1, 1)).toBeNull();
   });
 });
 

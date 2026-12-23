@@ -51,7 +51,7 @@ export default function PublishedList() {
     if (
       e.deleteToken &&
       !confirm(
-        `Remove ${name(e)} from this list? This doesn't take its link down, and this browser forgets its delete key, so you won't be able to delete it later.`,
+        `Remove ${name(e)} from this list? This doesn't take its link down, and this browser forgets its delete key, so you won't be able to change or delete it later.`,
       )
     )
       return;
@@ -62,28 +62,34 @@ export default function PublishedList() {
   }
 
   return (
-    <section className="mt-10">
-      <h2 ref={heading} tabIndex={-1} className="text-sm font-semibold tracking-wide text-zinc-500 uppercase outline-none">
-        Your published guides
+    <section>
+      <h2 ref={heading} tabIndex={-1} className="text-xl font-bold outline-none">
+        Published from this browser
       </h2>
-      <p role="status" className="mt-2 text-sm text-zinc-700 empty:mt-0">
+      <p role="status" className="mt-2 text-sm text-ink empty:mt-0">
         {msg && <span key={msg.n}>{msg.text}</span>}
       </p>
       {list.length > 0 && (
-        <ul className="mt-3 divide-y divide-zinc-200 rounded-2xl border border-zinc-200 bg-white">
+        <ul className="mt-3 divide-y divide-line rounded-xl border border-line bg-surface">
           {list.map((e) => (
             <li key={e.id} className="flex items-center gap-3 px-4 py-3 text-sm">
               <a href={e.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate font-medium hover:underline">
                 {e.title || "Untitled guide"}
               </a>
-              <time className="shrink-0 text-zinc-500" dateTime={e.at}>
+              <time className="shrink-0 text-faint" dateTime={e.at}>
                 {new Date(e.at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
               </time>
               {e.deleteToken && (
+                <a href={`/studio?edit=${e.id}`} aria-label={`Edit ${name(e)}`} className="shrink-0 rounded px-2 py-0.5 font-bold text-brand hover:bg-sunken">
+                  Edit
+                </a>
+              )}
+              {e.deleteToken && (
                 <button
+                  aria-label={`Delete ${name(e)}`}
                   onClick={() => remove(e)}
                   disabled={busy !== null}
-                  className="shrink-0 rounded px-2 py-0.5 font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                  className="shrink-0 rounded px-2 py-0.5 font-bold text-mark hover:bg-mark-soft disabled:opacity-50"
                 >
                   {busy === e.id ? "Deleting…" : "Delete"}
                 </button>
@@ -93,7 +99,7 @@ export default function PublishedList() {
                 disabled={busy !== null}
                 title="Remove from this list (doesn't take the link down)"
                 aria-label={`Remove ${name(e)} from this list`}
-                className="shrink-0 rounded px-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50"
+                className="shrink-0 rounded px-1.5 text-faint hover:bg-sunken hover:text-ink disabled:opacity-50"
               >
                 ✕
               </button>
@@ -101,9 +107,9 @@ export default function PublishedList() {
           ))}
         </ul>
       )}
-      <p className="mt-2 text-xs text-zinc-500">
-        Saved in this browser only, including the keys that let you delete each link, so clearing this site&apos;s data
-        means you can no longer delete them. &ldquo;Delete&rdquo; takes a link down; ✕ only removes it from this list.
+      <p className="mt-2 text-sm text-faint">
+        Saved in this browser only, including the keys that let you edit or delete each link, so clearing this site&apos;s
+        data means you lose that control. &ldquo;Delete&rdquo; takes a link down; ✕ only removes it from this list.
       </p>
     </section>
   );

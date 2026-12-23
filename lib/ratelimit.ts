@@ -1,6 +1,8 @@
-// Tiny fixed-window rate limiter, kept in memory per server instance.
-// Not a hard guarantee on serverless (each instance counts separately), but it stops
-// casual scripts from burning the Gemini quota or filling the database.
+// Fixed-window rate limits, per client IP. `rateLimit` counts in memory, per server instance: free and
+// instant. `sharedRateLimit` also counts in Postgres, so the limit holds across all serverless instances;
+// it guards the calls that cost money (AI) or storage. If the database can't answer, the in-memory count stands.
+
+import { sharedRateHit } from "./store";
 
 const buckets = new Map<string, { count: number; resetAt: number }>();
 
@@ -27,13 +29,22 @@ export function rateLimit(req: Request, name: string, limit: number, windowMs: n
     buckets.set(key, { count: 1, resetAt: now + windowMs });
     return null;
   }
-  if (bucket.count >= limit) {
-    const retryAfter = Math.ceil((bucket.resetAt - now) / 1000);
-    return Response.json(
-      { error: `Too many requests — please wait ${retryAfter} seconds and try again.` },
-      { status: 429, headers: { "Retry-After": String(retryAfter) } },
-    );
-  }
+  if (bucket.count >= limit) return tooMany(Math.ceil((bucket.resetAt - now) / 1000));
   bucket.count++;
   return null;
+}
+
+function tooMany(retryAfter: number): Response {
+  const wait = retryAfter > 90 ? `${Math.ceil(retryAfter / 60)} minutes` : `${retryAfter} seconds`;
+  return Response.json(
+    { error: `Too many requests. Wait ${wait}, then try again.` },
+    { status: 429, headers: { "Retry-After": String(retryAfter) } },
+  );
+}
+
+export async function sharedRateLimit(req: Request, name: string, limit: number, windowMs: number): Promise<Response | null> {
+  const local = rateLimit(req, name, limit, windowMs);
+  if (local) return local;
+  const wait = await sharedRateHit(`${name}:${clientIp(req)}`, limit, Math.round(windowMs / 1000));
+  return wait ? tooMany(wait) : null;
 }

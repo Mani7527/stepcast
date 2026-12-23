@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Guide } from "@/lib/types";
 
 const { saveGuide } = vi.hoisted(() => ({ saveGuide: vi.fn() }));
-vi.mock("@/lib/store", () => ({ saveGuide }));
+vi.mock("@/lib/store", () => ({ saveGuide, sharedRateHit: async () => null }));
 
 import { POST } from "@/app/api/guides/route";
 

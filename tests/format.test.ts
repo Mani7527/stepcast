@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { escapeHtml, inlineMd, slugify, toHtml, toMarkdown } from "@/lib/format";
+import { embedCode, escapeHtml, inlineMd, slugify, toHtml, toMarkdown, withImageUrls } from "@/lib/format";
 import type { Guide } from "@/lib/types";
 
 const guide: Guide = {
@@ -40,7 +40,8 @@ describe("escapeHtml / inlineMd", () => {
 describe("slugify", () => {
   it("makes file-name-safe slugs", () => {
     expect(slugify("How to: Create a Repo!")).toBe("how-to-create-a-repo");
-    expect(slugify("रिपॉजिटरी बनाएं")).toBe("guide");
+    expect(slugify("रिपॉजिटरी बनाएं")).toBe("रिपॉजिटरी-बनाएं");
+    expect(slugify("../../?!")).toBe("guide");
     expect(slugify("x".repeat(100))).toHaveLength(60);
   });
 });
@@ -67,5 +68,21 @@ describe("toHtml", () => {
     expect(html).toContain('src="data:image/jpeg;base64,BBBB"'); // step 2's image is rendered…
     expect(html).not.toContain("position:fixed"); // …but its injected highlight is not
     expect(html.match(/class="hl"/g)).toHaveLength(1);
+  });
+});
+
+describe("published guides", () => {
+  it("serves images by URL, with a new URL after an edit", () => {
+    const g: Guide = { ...guide, steps: [{ id: "a", title: "", description: "", image: "data:image/jpeg;base64,AA==" }] };
+    expect(withImageUrls(g, "abc123def0").steps[0].image).toBe("/g/abc123def0/img/0");
+    const edited = withImageUrls({ ...g, updatedAt: "2026-12-23T10:00:00.000Z" }, "abc123def0");
+    expect(edited.steps[0].image).toBe(`/g/abc123def0/img/0?v=${Date.parse("2026-12-23T10:00:00.000Z")}`);
+  });
+  it("escapes the title in embed code", () => {
+    expect(embedCode("https://x.test", "abc123def0", '"><script>')).toContain('title="&quot;&gt;&lt;script&gt;"');
+  });
+  it("marks right-to-left exports", () => {
+    expect(toHtml({ ...guide, lang: "ar-SA" })).toContain('<html lang="ar-SA" dir="rtl">');
+    expect(toHtml({ ...guide, lang: '"><script>' })).toContain('<html lang="en" dir="auto">');
   });
 });

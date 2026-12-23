@@ -5,11 +5,13 @@ import { createHash } from "node:crypto";
 import { promises as fs } from "fs";
 import { cacheTag, revalidateTag } from "next/cache";
 import path from "path";
-import type { Guide } from "./types";
+import type { Guide, GuideListItem } from "./types";
 
 const LOCAL_DIR = path.join(process.cwd(), ".data", "guides");
 const ID_RE = /^[a-z0-9]{6,32}$/;
 const TOKEN_RE = /^[a-z0-9]{24}$/;
+/** Account ids are "<provider>:<their numeric or short id>". */
+const OWNER_RE = /^[a-z]{2,12}:[A-Za-z0-9_-]{1,64}$/;
 
 /** Read config on every call (not at import time) so env changes are always picked up. */
 function supabaseConfig(): { url: string; key: string } | null {
@@ -103,12 +105,14 @@ async function supabaseError(res: Response): Promise<Error> {
 
 /** The delete_hash column comes from a later version of supabase.sql; older setups may lack it. */
 const missingDeleteColumn = (body: string) => body.includes("delete_hash");
+/** 42703 = undefined column in a filter or select; PGRST204 = unknown column in a body. */
+const missingColumn = (body: string) => body.includes('"42703"') || body.includes('"PGRST204"') || missingDeleteColumn(body);
 
 /**
  * Store a guide. Returns its id and a secret delete token (null when the database hasn't been
  * upgraded with the delete_hash column yet — publishing still works, deleting doesn't).
  */
-export async function saveGuide(guide: Guide): Promise<{ id: string; deleteToken: string | null }> {
+export async function saveGuide(guide: Guide, owner: string | null = null): Promise<{ id: string; deleteToken: string | null }> {
   const id = newId();
   const deleteToken = newDeleteToken();
   const sb = checkedConfig();
@@ -119,7 +123,8 @@ export async function saveGuide(guide: Guide): Promise<{ id: string; deleteToken
         headers: { ...sbHeaders(sb.key), Prefer: "return=minimal" },
         body: JSON.stringify(row),
       });
-    let res = await insert({ id, data: guide, delete_hash: hashToken(deleteToken) });
+    // owner_id is only sent when signed in, so publishing keeps working on a database without that column.
+    let res = await insert({ id, data: guide, delete_hash: hashToken(deleteToken), ...(owner ? { owner_id: owner } : {}) });
     if (!res.ok) {
       const body = await res.clone().text();
       if (res.status === 400 && missingDeleteColumn(body)) {
@@ -136,43 +141,204 @@ export async function saveGuide(guide: Guide): Promise<{ id: string; deleteToken
   await fs.mkdir(LOCAL_DIR, { recursive: true });
   await fs.writeFile(path.join(LOCAL_DIR, `${id}.json`), JSON.stringify(guide));
   await fs.writeFile(path.join(LOCAL_DIR, `${id}.key`), hashToken(deleteToken));
+  await writeMeta(id, { owner, createdAt: new Date().toISOString(), updatedAt: null, views: 0, helpful: 0, unhelpful: 0 });
   return { id, deleteToken };
 }
 
+// ── Local development only: what Supabase keeps in columns next to the guide. ──
+
+interface Meta {
+  owner: string | null;
+  createdAt: string;
+  updatedAt: string | null;
+  views: number;
+  helpful: number;
+  unhelpful: number;
+}
+const metaFile = (id: string) => path.join(LOCAL_DIR, `${id}.meta.json`);
+const writeMeta = (id: string, m: Meta) => fs.writeFile(metaFile(id), JSON.stringify(m));
+async function readMeta(id: string): Promise<Meta> {
+  try {
+    return JSON.parse(await fs.readFile(metaFile(id), "utf8"));
+  } catch {
+    return { owner: null, createdAt: "", updatedAt: null, views: 0, helpful: 0, unhelpful: 0 };
+  }
+}
+
+/** Proof that a caller may change a guide: the token from publishing it, or the account that owns it. */
+export interface Access {
+  token?: string;
+  owner?: string | null;
+}
+
 /**
- * Delete a guide if `token` is its delete token. Returns false when the guide doesn't exist or the
- * token is wrong (deliberately indistinguishable). The server-side cached copy is expired at once;
+ * PostgREST filter matching the guide only for someone allowed to change it, or null for no usable proof.
+ * Everything put into the URL is either checked against a strict pattern or encoded.
+ */
+function accessFilter(id: string, { token, owner }: Access): string | null {
+  if (!ID_RE.test(id)) return null;
+  const by: string[] = [];
+  if (token && TOKEN_RE.test(token)) by.push(`delete_hash.eq.${hashToken(token)}`);
+  if (owner && OWNER_RE.test(owner)) by.push(`owner_id.eq."${owner}"`);
+  if (by.length === 0) return null;
+  // A single proof uses a plain filter, so token-only calls don't need the owner_id column.
+  if (by.length === 1) return `id=eq.${id}&${encodeURI(by[0].replace(".eq.", "=eq.").replaceAll('"', ""))}`;
+  return `id=eq.${id}&or=(${encodeURIComponent(by.join(","))})`;
+}
+
+async function localAccess(id: string, { token, owner }: Access): Promise<boolean> {
+  if (!ID_RE.test(id)) return false;
+  if (owner && (await readMeta(id)).owner === owner) return true;
+  if (!token || !TOKEN_RE.test(token)) return false;
+  try {
+    return (await fs.readFile(path.join(LOCAL_DIR, `${id}.key`), "utf8")).trim() === hashToken(token);
+  } catch {
+    return false;
+  }
+}
+
+/** Change rows matched by `filter`; returns how many. */
+async function patchRows(sb: { url: string; key: string }, filter: string, row: object): Promise<number> {
+  const res = await fetch(`${sb.url}/rest/v1/guides?${filter}&select=id`, {
+    method: "PATCH",
+    headers: { ...sbHeaders(sb.key), Prefer: "return=representation" },
+    body: JSON.stringify(row),
+  });
+  if (!res.ok) {
+    const body = await res.clone().text();
+    if (body.includes('"42501"') || missingColumn(body)) throw new Error(`Updating isn't enabled on this database yet. ${SETUP_HINT}`);
+    throw await supabaseError(res);
+  }
+  return ((await res.json()) as unknown[]).length;
+}
+
+/** Replace a published guide's content, keeping its link. False when it doesn't exist or access is denied. */
+export async function updateGuide(id: string, access: Access, guide: Guide): Promise<boolean> {
+  const sb = checkedConfig();
+  let done = false;
+  if (sb) {
+    const filter = accessFilter(id, access);
+    done = filter !== null && (await patchRows(sb, filter, { data: guide, updated_at: guide.updatedAt })) > 0;
+  } else if (await localAccess(id, access)) {
+    await fs.writeFile(path.join(LOCAL_DIR, `${id}.json`), JSON.stringify(guide));
+    await writeMeta(id, { ...(await readMeta(id)), updatedAt: guide.updatedAt ?? null });
+    done = true;
+  }
+  if (done) revalidateTag(guideTag(id), { expire: 0 });
+  return done;
+}
+
+/** Move a guide published without an account into one. Only the token proves it's yours, and it can't be taken twice. */
+export async function claimGuide(id: string, token: string, owner: string): Promise<boolean> {
+  if (!OWNER_RE.test(owner)) return false;
+  const sb = checkedConfig();
+  if (sb) {
+    const filter = accessFilter(id, { token });
+    return filter !== null && (await patchRows(sb, `${filter}&owner_id=is.null`, { owner_id: owner })) > 0;
+  }
+  if (!(await localAccess(id, { token }))) return false;
+  const meta = await readMeta(id);
+  if (meta.owner) return false;
+  await writeMeta(id, { ...meta, owner });
+  return true;
+}
+
+const LIST_COLUMNS = "id,title:data->>title,createdAt:created_at,updatedAt:updated_at,views,helpful,unhelpful";
+
+/** An account's guides, newest first, without their (large) contents. */
+export async function listGuides(owner: string): Promise<GuideListItem[]> {
+  if (!OWNER_RE.test(owner)) return [];
+  const sb = checkedConfig();
+  if (sb) {
+    const res = await fetch(
+      `${sb.url}/rest/v1/guides?owner_id=eq.${encodeURIComponent(owner)}&select=${encodeURIComponent(LIST_COLUMNS)}&order=created_at.desc&limit=200`,
+      { headers: sbHeaders(sb.key), cache: "no-store" },
+    );
+    if (!res.ok) {
+      if (missingColumn(await res.clone().text())) throw new Error(`Accounts aren't enabled on this database yet. ${SETUP_HINT}`);
+      throw await supabaseError(res);
+    }
+    return res.json();
+  }
+  const files = await fs.readdir(LOCAL_DIR).catch(() => [] as string[]);
+  const items: GuideListItem[] = [];
+  for (const f of files.filter((n) => n.endsWith(".meta.json"))) {
+    const id = f.replace(".meta.json", "");
+    const m = await readMeta(id);
+    if (m.owner !== owner) continue;
+    const title = JSON.parse(await fs.readFile(path.join(LOCAL_DIR, `${id}.json`), "utf8")).title;
+    items.push({ id, title, createdAt: m.createdAt, updatedAt: m.updatedAt, views: m.views, helpful: m.helpful, unhelpful: m.unhelpful });
+  }
+  return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export const GUIDE_EVENTS = ["view", "helpful", "unhelpful"] as const;
+export type GuideEvent = (typeof GUIDE_EVENTS)[number];
+
+/** Count one event. Unknown guides are ignored. */
+export async function countEvent(id: string, event: GuideEvent): Promise<void> {
+  if (!ID_RE.test(id)) return;
+  const sb = checkedConfig();
+  if (sb) {
+    const res = await fetch(`${sb.url}/rest/v1/rpc/count_guide_event`, {
+      method: "POST",
+      headers: sbHeaders(sb.key),
+      body: JSON.stringify({ p_id: id, p_event: event }),
+    });
+    if (!res.ok) throw await supabaseError(res);
+    return;
+  }
+  const exists = await fs.access(path.join(LOCAL_DIR, `${id}.json`)).then(() => true, () => false);
+  if (!exists) return;
+  const m = await readMeta(id);
+  const field = event === "view" ? "views" : event;
+  await writeMeta(id, { ...m, [field]: m[field] + 1 });
+}
+
+/** Count a call against a limit shared by all server instances. Seconds to wait, 0 if allowed, null if unavailable. */
+export async function sharedRateHit(key: string, limit: number, windowS: number): Promise<number | null> {
+  const sb = supabaseConfig();
+  if (!sb) return null;
+  try {
+    const res = await fetch(`${sb.url}/rest/v1/rpc/hit_rate_limit`, {
+      method: "POST",
+      headers: sbHeaders(sb.key),
+      body: JSON.stringify({ p_key: createHash("sha256").update(key).digest("hex"), p_limit: limit, p_window: windowS }),
+      signal: AbortSignal.timeout(1500),
+    });
+    const wait = res.ok ? await res.json() : null;
+    return typeof wait === "number" ? wait : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Delete a guide, given its delete token or the account that owns it. Returns false when the guide doesn't
+ * exist or access is denied (deliberately indistinguishable). The server-side cached copy is expired at once;
  * CDN copies of its screenshots and preview card expire on their own within 5 minutes (s-maxage=300).
  */
-export async function deleteGuide(id: string, token: string): Promise<boolean> {
-  if (!ID_RE.test(id) || !TOKEN_RE.test(token)) return false;
-  const hash = hashToken(token);
+export async function deleteGuide(id: string, access: Access): Promise<boolean> {
   const sb = checkedConfig();
   let deleted = false;
   if (sb) {
-    const res = await fetch(`${sb.url}/rest/v1/guides?id=eq.${id}&delete_hash=eq.${hash}&select=id`, {
+    const filter = accessFilter(id, access);
+    if (!filter) return false;
+    const res = await fetch(`${sb.url}/rest/v1/guides?${filter}&select=id`, {
       method: "DELETE",
       headers: { ...sbHeaders(sb.key), Prefer: "return=representation" },
     });
     if (!res.ok) {
       const body = await res.clone().text();
-      if (body.includes('"42501"') || missingDeleteColumn(body)) {
+      if (body.includes('"42501"') || missingColumn(body)) {
         throw new Error(`Deleting isn't enabled on this database yet. ${SETUP_HINT}`);
       }
       throw await supabaseError(res);
     }
     deleted = ((await res.json()) as unknown[]).length > 0;
-  } else {
-    try {
-      const stored = await fs.readFile(path.join(LOCAL_DIR, `${id}.key`), "utf8");
-      if (stored.trim() === hash) {
-        await fs.rm(path.join(LOCAL_DIR, `${id}.json`), { force: true });
-        await fs.rm(path.join(LOCAL_DIR, `${id}.key`), { force: true });
-        deleted = true;
-      }
-    } catch {
-      deleted = false;
-    }
+  } else if (await localAccess(id, access)) {
+    for (const ext of ["json", "key", "meta.json"]) await fs.rm(path.join(LOCAL_DIR, `${id}.${ext}`), { force: true });
+    deleted = true;
   }
   // Drop the cached copy now: the next view must see that the guide is gone.
   if (deleted) revalidateTag(guideTag(id), { expire: 0 });
@@ -180,8 +346,7 @@ export async function deleteGuide(id: string, token: string): Promise<boolean> {
 }
 
 /**
- * Load a published guide. Published guides never change, so the result is cached
- * ("use cache"): the share page's metadata, body, images and preview card share one read,
+ * Load a published guide. The result is cached ("use cache") until the guide is edited or deleted: the share page's metadata, body, images and preview card share one read,
  * and Next.js's Cache Components rules (no uncached fetch in generateMetadata) are satisfied.
  * Returns null only when the guide doesn't exist. Storage failures throw, so a
  * temporary Supabase outage is never cached as "not found".

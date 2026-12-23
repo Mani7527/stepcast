@@ -32,6 +32,19 @@ export interface Guide {
   transcript: string;
   steps: Step[];
   createdAt: string;
+  /** Set when a published guide has been changed since. Also busts cached screenshots. */
+  updatedAt?: string;
+  /** Language the guide is written in: a code from lib/languages.ts. */
+  lang?: string;
+  /** Private details the AI spotted, waiting for the author's decision. Editor only: never published. */
+  flags?: Flag[];
+}
+
+export interface Flag {
+  stepId: string;
+  /** Percent of the screenshot. */
+  area: { x: number; y: number; w: number; h: number };
+  what: string;
 }
 
 /** What the AI returns for a recording, before images are attached. */
@@ -47,6 +60,23 @@ export interface AiGuide {
     /** Element the step acts on, in its screenshot: [ymin, xmin, ymax, xmax], each 0-1000. */
     box_2d?: number[] | null;
   }[];
+  /** Private-looking details the AI noticed (emails, phone numbers…), for the author to review. */
+  sensitive?: { frameIndex: number; box_2d: number[]; what: string }[];
 }
 
-export type RewriteMode = "simplify" | "concise" | "detailed" | "hindi" | "fix";
+export type RewriteMode = "simplify" | "concise" | "detailed" | "translate" | "fix";
+
+/** How a published guide is doing. */
+export interface GuideStats {
+  views: number;
+  helpful: number;
+  unhelpful: number;
+}
+
+/** One row in the library: a published guide without its steps. */
+export interface GuideListItem extends GuideStats {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string | null;
+}

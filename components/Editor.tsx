@@ -1,18 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { shrinkFrame } from "@/lib/capture";
-import { download, slugify, toHtml, toMarkdown } from "@/lib/format";
+import { download, embedCode, slugify, toHtml, toMarkdown } from "@/lib/format";
+import { findPublished, rememberPublished } from "@/lib/history";
+import { GUIDE_LANGUAGES, languageLabel, langProps } from "@/lib/languages";
+import { type Area, redactImage } from "@/lib/redact";
 import type { Frame, Guide, RewriteMode, Step } from "@/lib/types";
-import { rememberPublished } from "@/lib/history";
+import { emptyHistory, moveItem, record, redo as redoStep, undo as undoStep } from "@/lib/undo";
 import { siteUrl } from "@/lib/site";
-import GuideView, { Highlight } from "./GuideView";
+import GuideView from "./GuideView";
+import Screenshot from "./Screenshot";
+import VideoDialog from "./VideoDialog";
 
 const REWRITES: { mode: RewriteMode; label: string }[] = [
   { mode: "simplify", label: "Simplify for beginners" },
   { mode: "concise", label: "Make concise" },
   { mode: "detailed", label: "Add detail" },
-  { mode: "hindi", label: "Translate to Hindi" },
   { mode: "fix", label: "Fix grammar" },
 ];
 
@@ -38,33 +42,76 @@ interface Props {
   guide: Guide;
   setGuide: (g: Guide) => void;
   frames: Frame[];
+  setFrames: (f: Frame[]) => void;
+  /** Id of the published guide being edited, or null for a new one. */
+  editing: string | null;
   onReset: () => void;
   /** Called with the exact guide object that was published. */
-  onPublished?: (g: Guide) => void;
+  onPublished?: (g: Guide, id: string) => void;
 }
 
 /** Whether the publisher can take the link down later: yes, no (server issued no key), or key not stored. */
 type Deletable = "yes" | "no" | "unstored";
 
-export default function Editor({ guide, setGuide, frames, onReset, onPublished }: Props) {
+export default function Editor({ guide, setGuide: replaceGuide, frames, setFrames, editing, onReset, onPublished }: Props) {
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const [published, setPublished] = useState<{ url: string; guide: Guide; copied: boolean; deletable: Deletable } | null>(
+  const [published, setPublished] = useState<{ id: string; url: string; guide: Guide; copied: boolean; updated: boolean; deletable: Deletable } | null>(
     null,
   );
   const [picker, setPicker] = useState<string | null>(null);
-  const [undo, setUndo] = useState<Guide | null>(null);
+  const [history, setHistory] = useState(() => emptyHistory<Guide>());
+  const [hiding, setHiding] = useState<string | null>(null);
+  const [video, setVideo] = useState(false);
+  const [dragged, setDragged] = useState<number | null>(null);
+  const [over, setOver] = useState<number | null>(null);
 
-  const patch = (p: Partial<Guide>) => setGuide({ ...guide, ...p });
-  const patchStep = (id: string, p: Partial<Step>) =>
-    patch({ steps: guide.steps.map((s) => (s.id === id ? { ...s, ...p } : s)) });
-  const move = (i: number, d: -1 | 1) => {
-    const steps = [...guide.steps];
-    const j = i + d;
-    if (j < 0 || j >= steps.length) return;
-    [steps[i], steps[j]] = [steps[j], steps[i]];
-    patch({ steps });
+  /** The guide as it is now: AI and hiding take a while, and mustn't overwrite edits made meanwhile. */
+  const latest = useRef(guide);
+  useEffect(() => {
+    latest.current = guide;
+  });
+
+  /** Every change goes through here so it can be undone. `key` groups quick edits to one field. */
+  const setGuide = (g: Guide, key: string | null = null) => {
+    const before = latest.current;
+    setHistory((h) => record(h, before, key));
+    replaceGuide(g);
+  };
+  const travel = (step: typeof undoStep) => {
+    const to = step(history, guide);
+    if (!to) return;
+    setHistory(to.history);
+    replaceGuide(to.value);
+    setMsg(null);
+  };
+  const undo = () => travel(undoStep);
+  const redo = () => travel(redoStep);
+
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  useEffect(() => {
+    keys.current = (e) => {
+      if (busy || preview || video || !(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k !== "z" && k !== "y") return;
+      e.preventDefault();
+      if (k === "y" || e.shiftKey) redo();
+      else undo();
+    };
+  });
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, []);
+
+  const patch = (p: Partial<Guide>, key: string | null = null) => setGuide({ ...guide, ...p }, key);
+  const patchStep = (id: string, p: Partial<Step>, field: string | null = null) =>
+    patch({ steps: guide.steps.map((s) => (s.id === id ? { ...s, ...p } : s)) }, field && `${id}.${field}`);
+  const move = (from: number, to: number) => {
+    const steps = moveItem(guide.steps, from, to);
+    if (steps !== guide.steps) patch({ steps });
   };
   const remove = (id: string) => patch({ steps: guide.steps.filter((s) => s.id !== id) });
   const addAfter = (i: number) => {
@@ -73,8 +120,37 @@ export default function Editor({ guide, setGuide, frames, onReset, onPublished }
     patch({ steps });
   };
 
-  async function rewrite(mode: RewriteMode) {
-    setBusy("Rewriting with AI…");
+  /** Cover private details: the pixels are replaced in this screenshot everywhere it is used. */
+  async function hide(targets: { stepId: string; area: Area }[]) {
+    setBusy("Hiding…");
+    setMsg(null);
+    try {
+      const images = new Map<string, Area[]>();
+      for (const t of targets) {
+        const image = guide.steps.find((s) => s.id === t.stepId)?.image;
+        if (image) images.set(image, [...(images.get(image) ?? []), t.area]);
+      }
+      const done = new Map<string, string>();
+      for (const [image, areas] of images) done.set(image, await redactImage(image, areas));
+      const covered = new Set(targets.map((t) => t.area));
+      const now = latest.current;
+      setGuide({
+        ...now,
+        steps: now.steps.map((s) => (s.image && done.has(s.image) ? { ...s, image: done.get(s.image)! } : s)),
+        // Suggestions just covered are dealt with; hiding something by hand leaves them in place.
+        flags: now.flags?.filter((f) => !covered.has(f.area)),
+      });
+      setFrames(frames.map((f) => (done.has(f.dataUrl) ? { ...f, dataUrl: done.get(f.dataUrl)! } : f)));
+      setMsg("Hidden. Those pixels are gone from the screenshot, not just covered.");
+    } catch {
+      setMsg("Couldn't change that screenshot. Remove it, or pick another one.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function rewrite(mode: RewriteMode, language?: string) {
+    setBusy(language ? "Translating…" : "Rewriting with AI…");
     setMsg(null);
     try {
       const res = await fetch("/api/rewrite", {
@@ -82,6 +158,7 @@ export default function Editor({ guide, setGuide, frames, onReset, onPublished }
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode,
+          language,
           title: guide.title,
           summary: guide.summary,
           steps: guide.steps.map(({ title, description, tip }) => ({ title, description, tip: tip ?? "" })),
@@ -89,17 +166,19 @@ export default function Editor({ guide, setGuide, frames, onReset, onPublished }
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Rewrite failed");
-      setUndo(guide);
+      const now = latest.current;
+      const rewritten = new Map(guide.steps.map((s, i) => [s.id, json.steps?.[i]]));
       setGuide({
-        ...guide,
-        title: json.title || guide.title,
-        summary: json.summary ?? guide.summary,
-        steps: guide.steps.map((s, i) => {
-          const r = json.steps?.[i];
+        ...now,
+        ...(language ? { lang: language } : {}),
+        title: json.title || now.title,
+        summary: json.summary ?? now.summary,
+        steps: now.steps.map((s) => {
+          const r = rewritten.get(s.id);
           return r ? { ...s, title: r.title, description: r.description, tip: r.tip || undefined } : s;
         }),
       });
-      setMsg("Done. You can undo if you don't like it.");
+      setMsg("Done. Use Undo if you preferred it before.");
     } catch (e) {
       setMsg((e as Error).message);
     } finally {
@@ -107,12 +186,13 @@ export default function Editor({ guide, setGuide, frames, onReset, onPublished }
     }
   }
 
-  async function publish() {
-    setBusy("Publishing…");
+  /** Publish a new link, or save changes to the link being edited. */
+  async function publish(update: string | null) {
+    setBusy(update ? "Updating…" : "Publishing…");
     setMsg(null);
     try {
-      // The narration transcript is never published (the server drops it too).
-      const shared = { ...guide, transcript: "" };
+      // The narration transcript and the AI's privacy notes are never sent (the server drops them too).
+      const shared = { ...guide, transcript: "", flags: undefined };
       let body = JSON.stringify(shared);
       if (body.length > PUBLISH_SHRINK_ABOVE) {
         // Shrink screenshots: keeps the request under serverless limits and the share page fast.
@@ -123,15 +203,28 @@ export default function Editor({ guide, setGuide, frames, onReset, onPublished }
         );
         body = JSON.stringify({ ...shared, steps });
       }
-      const res = await fetch("/api/guides", { method: "POST", headers: { "Content-Type": "application/json" }, body });
+      const known = update ? findPublished(update) : null;
+      const res = await fetch(update ? `/api/guides/${update}` : "/api/guides", {
+        method: update ? "PUT" : "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(known?.deleteToken ? { "X-Guide-Token": known.deleteToken } : {}),
+        },
+        body,
+      });
       const json = await res.json().catch(() => ({ error: `Server error (${res.status})` }));
-      if (!res.ok) throw new Error(json.error || "Publish failed");
-      const url = `${shareBase()}/g/${json.id}`;
-      const deleteToken = typeof json.deleteToken === "string" ? json.deleteToken : null;
-      const stored = rememberPublished({ id: json.id, title: guide.title, url, at: new Date().toISOString(), deleteToken });
+      if (!res.ok) throw new Error(json.error || "Publishing failed");
+      const id: string = json.id;
+      const url = `${shareBase()}/g/${id}`;
+      let deletable: Deletable = "yes";
+      if (!update) {
+        const deleteToken = typeof json.deleteToken === "string" ? json.deleteToken : null;
+        const stored = rememberPublished({ id, title: guide.title, url, at: new Date().toISOString(), deleteToken });
+        deletable = !deleteToken ? "no" : stored ? "yes" : "unstored";
+      } else if (known) rememberPublished({ ...known, title: guide.title });
       const copied = await copyText(url);
-      setPublished({ url, guide, copied, deletable: !deleteToken ? "no" : stored ? "yes" : "unstored" });
-      onPublished?.(guide);
+      setPublished({ id, url, guide, copied, updated: Boolean(update), deletable });
+      onPublished?.(guide, id);
     } catch (e) {
       setMsg((e as Error).message);
     } finally {
@@ -144,107 +237,173 @@ export default function Editor({ guide, setGuide, frames, onReset, onPublished }
     setTimeout(() => window.print(), 300);
   }
 
-  const btn = "rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50";
+  const flags = guide.flags ?? [];
+  const { lang, dir } = langProps(guide.lang);
+  /** Close the menu the clicked item is in, and give focus back to its button. */
+  const closeMenu = (e: React.SyntheticEvent<HTMLElement>) => {
+    const menu = e.currentTarget.closest("details") as HTMLDetailsElement;
+    menu.open = false;
+    menu.querySelector("summary")?.focus();
+  };
+  const menuBox = "absolute z-20 mt-1 w-64 rounded-lg border border-line bg-surface p-1 shadow-lg";
+  const menuItem = "block w-full rounded px-3 py-2 text-start text-sm hover:bg-sunken disabled:opacity-50";
 
   return (
     <div>
-      {/* Toolbar */}
-      <div className="sticky top-0 z-10 -mx-4 mb-6 flex flex-wrap items-center gap-2 border-b border-zinc-200 bg-white/90 px-4 py-3 backdrop-blur print:hidden">
-        <button className={btn} onClick={() => setPreview(!preview)}>
-          {preview ? "✎ Edit" : "👁 Preview"}
+      {video && <VideoDialog guide={guide} onClose={() => setVideo(false)} />}
+      <div className="sticky top-0 z-10 -mx-4 mb-6 flex flex-wrap items-center gap-2 border-b border-line bg-canvas px-4 py-3 print:hidden">
+        <button className="btn" aria-pressed={preview} onClick={() => setPreview(!preview)}>
+          {preview ? "Back to editing" : "Preview"}
+        </button>
+        <button className="btn" disabled={!!busy || preview || history.past.length === 0} onClick={undo}>
+          Undo
+        </button>
+        <button className="btn" disabled={!!busy || preview || history.future.length === 0} onClick={redo}>
+          Redo
         </button>
         <details className="relative">
-          <summary className={`${btn} cursor-pointer list-none`}>✨ AI rewrite</summary>
-          <div className="absolute left-0 mt-1 w-56 rounded-lg border border-zinc-200 bg-white p-1 shadow-lg">
-            {REWRITES.map((r) => (
+          <summary className="btn list-none">Rewrite with AI</summary>
+          <div className={menuBox}>
+            {REWRITES.map((m) => (
               <button
-                key={r.mode}
+                key={m.mode}
                 disabled={!!busy}
+                className={menuItem}
                 onClick={(e) => {
-                  const menu = e.currentTarget.closest("details") as HTMLDetailsElement;
-                  menu.open = false;
-                  menu.querySelector("summary")?.focus(); // the clicked item is now hidden
-                  rewrite(r.mode);
+                  closeMenu(e);
+                  rewrite(m.mode);
                 }}
-                className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-zinc-100"
               >
-                {r.label}
+                {m.label}
               </button>
             ))}
+            <label className="block px-3 py-2 text-sm">
+              Translate to
+              <select
+                className="field mt-1"
+                value=""
+                disabled={!!busy}
+                onChange={(e) => {
+                  const code = e.target.value;
+                  closeMenu(e);
+                  rewrite("translate", code);
+                }}
+              >
+                <option value="" disabled>
+                  Choose a language
+                </option>
+                {GUIDE_LANGUAGES.filter((l) => l.code !== guide.lang).map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {languageLabel(l)}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
         </details>
-        {undo && (
-          <button
-            className={btn}
-            onClick={() => {
-              setGuide(undo);
-              setUndo(null);
-              setMsg(null);
-            }}
-          >
-            ↶ Undo AI
+        <div className="ms-auto flex flex-wrap gap-2">
+          <details className="relative">
+            <summary className="btn list-none">Export</summary>
+            <div className={`${menuBox} sm:end-0`}>
+              {(
+                [
+                  ["Video with voice (MP4)", () => setVideo(true)],
+                  ["PDF", printPdf],
+                  ["Web page (HTML)", () => download(`${slugify(guide.title)}.html`, toHtml(guide), "text/html")],
+                  ["Markdown", () => download(`${slugify(guide.title)}.md`, toMarkdown(guide, true), "text/markdown")],
+                ] as const
+              ).map(([label, run]) => (
+                <button
+                  key={label}
+                  className={menuItem}
+                  onClick={(e) => {
+                    closeMenu(e);
+                    run();
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </details>
+          <button className="btn" onClick={onReset}>
+            Start over
           </button>
-        )}
-        <div className="ml-auto flex flex-wrap gap-2">
-          <button className={btn} onClick={() => download(`${slugify(guide.title)}.md`, toMarkdown(guide, true), "text/markdown")}>
-            ⬇ Markdown
-          </button>
-          <button className={btn} onClick={() => download(`${slugify(guide.title)}.html`, toHtml(guide), "text/html")}>
-            ⬇ HTML
-          </button>
-          <button className={btn} onClick={printPdf}>
-            🖨 PDF
-          </button>
+          {editing && (
+            <button className="btn" aria-disabled={!!busy} onClick={() => !busy && publish(null)}>
+              Publish as new link
+            </button>
+          )}
           {/* aria-disabled (not disabled) so keyboard focus stays on the button while publishing. */}
-          <button
-            aria-disabled={!!busy}
-            onClick={() => !busy && publish()}
-            className="rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 aria-disabled:opacity-50"
-          >
-            🔗 Publish link
-          </button>
-          <button className={btn} onClick={onReset}>
-            New
+          <button className="btn-primary" aria-disabled={!!busy} onClick={() => !busy && publish(editing)}>
+            {editing ? "Update link" : "Publish link"}
           </button>
         </div>
       </div>
 
+      {flags.length > 0 && !preview && (
+        <div className="mb-6 flex flex-wrap items-center gap-3 rounded-lg bg-tip px-4 py-3 text-sm text-tip-ink print:hidden">
+          <p className="min-w-56 flex-1">
+            <strong>
+              {flags.length === 1 ? "1 private detail" : `${flags.length} private details`} may be visible:
+            </strong>{" "}
+            {[...new Set(flags.map((f) => f.what))].join(", ")}. They&apos;re outlined on the screenshots below. The AI can
+            miss some, so check yourself too.
+          </p>
+          <button className="btn-primary" disabled={!!busy} onClick={() => hide(flags)}>
+            Hide all
+          </button>
+          <button className="btn" onClick={() => patch({ flags: [] })}>
+            They&apos;re fine
+          </button>
+        </div>
+      )}
+
       {/* Always mounted, so screen readers announce progress, results and errors as they appear. Not atomic: only
           what changed is read out (e.g. "link copied"), not the whole published banner again. The label is keyed
-          by the link, so publishing again reads out "Published — link copied:" with the new link. */}
+          by the link, so publishing again reads out "Published, link copied:" with the new link. */}
       <div role="status" aria-atomic="false" className="mb-6 space-y-2 empty:mb-0 print:hidden">
-        {busy && <p className="text-sm text-indigo-700">{busy}</p>}
-        {msg && <p className="text-sm text-zinc-700">{msg}</p>}
+        {busy && <p className="text-sm text-brand">{busy}</p>}
+        {msg && <p className="text-sm text-ink">{msg}</p>}
         {published && (
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          <div className="rounded-lg border border-line bg-brand-soft px-4 py-3 text-sm text-ink">
             <div className="flex flex-wrap items-center gap-2">
-              <span key={published.url}>{published.copied ? "Published — link copied:" : "Published:"}</span>
+              <span key={published.url}>{`${published.updated ? "Updated" : "Published"}${published.copied ? ", link copied:" : ":"}`}</span>
               <a href={published.url} target="_blank" rel="noreferrer" className="font-medium break-all underline">
                 {published.url}
               </a>
               <button
-                className={btn}
+                className="btn"
                 onClick={async () => {
                   const copied = await copyText(published.url);
                   setPublished({ ...published, copied });
-                  if (!copied) setMsg("Couldn't copy automatically — select the link and copy it.");
+                  if (!copied) setMsg("Couldn't copy automatically. Select the link and copy it.");
                 }}
               >
                 Copy link
               </button>
+              <button
+                className="btn"
+                onClick={async () => {
+                  const code = embedCode(shareBase(), published.id, published.guide.title);
+                  setMsg((await copyText(code)) ? "Embed code copied. Paste it into your site's HTML." : code);
+                }}
+              >
+                Copy embed code
+              </button>
             </div>
-            <p className="mt-2 text-emerald-800">
+            <p className="mt-2 text-muted">
               Anyone with the link can view it.{" "}
               {published.deletable === "yes" &&
-                "To take it down later, use Delete under “Your published guides” on the New guide page, in this browser."}
+                "To change it or take it down later, open My guides."}
               {published.deletable === "unstored" &&
-                "This browser couldn't store its delete key, so you won't be able to delete this link later."}
+                "This browser couldn't store its delete key, so you won't be able to change or delete this link later."}
               {published.deletable === "no" &&
-                "This link can't be deleted later: the site's database needs an update (site owner: re-run supabase.sql)."}
+                "This link can't be changed or deleted later: the site's database needs an update (site owner: re-run supabase.sql)."}
             </p>
             {published.guide !== guide && (
-              <p className="mt-2 text-emerald-800">
-                You&apos;ve edited the guide since publishing. Publish again to share the latest version.
+              <p className="mt-2 text-muted">
+                You&apos;ve edited the guide since publishing. Choose Update link to share the latest version.
               </p>
             )}
           </div>
@@ -254,102 +413,147 @@ export default function Editor({ guide, setGuide, frames, onReset, onPublished }
       {preview ? (
         <GuideView guide={guide} />
       ) : (
-        <div className="mx-auto max-w-3xl">
+        <div className="mx-auto max-w-3xl" lang={lang} dir={dir}>
           <input
             value={guide.title}
-            onChange={(e) => patch({ title: e.target.value })}
-            className="w-full rounded-lg px-2 py-1 text-3xl font-bold tracking-tight outline-none hover:bg-zinc-50 focus:bg-zinc-50"
+            aria-label="Guide title"
+            onChange={(e) => patch({ title: e.target.value }, "title")}
+            className="w-full rounded-lg px-2 py-1 text-3xl font-bold tracking-tight outline-none hover:bg-surface focus:bg-surface"
           />
           <textarea
             value={guide.summary}
-            onChange={(e) => patch({ summary: e.target.value })}
+            aria-label="Summary"
+            onChange={(e) => patch({ summary: e.target.value }, "summary")}
             rows={1}
-            className="field-sizing-content mt-1 w-full resize-none rounded-lg px-2 py-1 text-lg text-zinc-600 outline-none hover:bg-zinc-50 focus:bg-zinc-50"
+            className="field-sizing-content mt-1 w-full resize-none rounded-lg px-2 py-1 text-lg text-muted outline-none hover:bg-surface focus:bg-surface"
           />
-          <p className="px-2 text-xs text-zinc-400">
-            Use **double asterisks** for bold. Click a screenshot to highlight where to click.
+          <p lang="en" dir="ltr" className="px-2 text-sm text-faint">
+            Put **two asterisks** around button names to make them bold. Click a screenshot to move the red ring.
           </p>
 
           <ol className="mt-8 space-y-6">
             {guide.steps.map((s, i) => (
-              <li key={s.id} className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
+              <li
+                key={s.id}
+                onDragOver={(e) => {
+                  if (dragged === null) return;
+                  e.preventDefault();
+                  setOver(i);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (dragged !== null) move(dragged, i);
+                  setDragged(null);
+                  setOver(null);
+                }}
+                className={`rounded-xl border bg-surface p-5 ${
+                  over === i && dragged !== null && dragged !== i ? "border-brand ring-2 ring-brand" : "border-line"
+                } ${dragged === i ? "opacity-50" : ""}`}
+              >
                 <div className="flex items-start gap-3">
-                  <span className="mt-1.5 inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-indigo-600 text-sm text-white">
+                  <span
+                    draggable
+                    title="Drag to reorder"
+                    onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", String(i + 1));
+                      setDragged(i);
+                    }}
+                    onDragEnd={() => {
+                      setDragged(null);
+                      setOver(null);
+                    }}
+                    className="mt-1 inline-flex h-8 min-w-8 cursor-grab items-center justify-center rounded-full bg-brand text-sm font-bold text-on-brand active:cursor-grabbing"
+                  >
                     {i + 1}
                   </span>
                   <div className="min-w-0 flex-1">
                     <input
                       value={s.title}
-                      onChange={(e) => patchStep(s.id, { title: e.target.value })}
-                      className="w-full rounded px-2 py-1 font-semibold outline-none hover:bg-zinc-50 focus:bg-zinc-50"
+                      onChange={(e) => patchStep(s.id, { title: e.target.value }, "title")}
+                      aria-label={`Title of step ${i + 1}`}
+                      className="w-full rounded px-2 py-1 font-semibold outline-none hover:bg-surface focus:bg-surface"
                     />
                     <textarea
                       value={s.description}
-                      onChange={(e) => patchStep(s.id, { description: e.target.value })}
+                      onChange={(e) => patchStep(s.id, { description: e.target.value }, "description")}
+                      aria-label={`Description of step ${i + 1}`}
                       placeholder="Describe this step…"
                       rows={2}
-                      className="field-sizing-content mt-1 w-full resize-none rounded px-2 py-1 text-zinc-700 outline-none hover:bg-zinc-50 focus:bg-zinc-50"
+                      className="field-sizing-content mt-1 w-full resize-none rounded px-2 py-1 text-ink outline-none hover:bg-surface focus:bg-surface"
                     />
                     <input
                       value={s.tip ?? ""}
-                      onChange={(e) => patchStep(s.id, { tip: e.target.value || undefined })}
-                      placeholder="💡 Optional tip"
-                      className="mt-1 w-full rounded bg-amber-50/60 px-2 py-1 text-sm text-amber-900 outline-none placeholder:text-amber-700/50"
+                      onChange={(e) => patchStep(s.id, { tip: e.target.value || undefined }, "tip")}
+                      aria-label={`Tip for step ${i + 1}`}
+                      placeholder="Add a tip (optional)"
+                      className="mt-1 w-full rounded bg-tip px-2 py-1 text-sm text-tip-ink outline-none placeholder:text-tip-ink/60"
                     />
                   </div>
-                  <div className="flex shrink-0 flex-col gap-1 text-zinc-500">
-                    <button title="Move up" onClick={() => move(i, -1)} className="rounded px-2 hover:bg-zinc-100">
-                      ↑
-                    </button>
-                    <button title="Move down" onClick={() => move(i, 1)} className="rounded px-2 hover:bg-zinc-100">
-                      ↓
-                    </button>
-                    <button title="Delete step" onClick={() => remove(s.id)} className="rounded px-2 hover:bg-rose-50 hover:text-rose-600">
-                      ✕
-                    </button>
+                  <div className="flex shrink-0 flex-col text-muted">
+                    {(
+                      [
+                        ["Move up", "↑", () => move(i, i - 1), i === 0],
+                        ["Move down", "↓", () => move(i, i + 1), i === guide.steps.length - 1],
+                        ["Delete", "✕", () => remove(s.id), false],
+                      ] as const
+                    ).map(([label, icon, run, off]) => (
+                      <button
+                        key={label}
+                        title={label}
+                        aria-label={`${label} step ${i + 1}`}
+                        disabled={off}
+                        onClick={run}
+                        className="grid h-7 w-7 place-items-center rounded hover:bg-sunken disabled:opacity-30"
+                      >
+                        {icon}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
-                {s.image ? (
-                  <div
-                    className="relative mt-4 cursor-crosshair overflow-hidden rounded-xl border border-zinc-200"
-                    onClick={(e) => {
-                      const r = e.currentTarget.getBoundingClientRect();
-                      patchStep(s.id, {
-                        highlight: {
-                          x: +(((e.clientX - r.left) / r.width) * 100).toFixed(2),
-                          y: +(((e.clientY - r.top) / r.height) * 100).toFixed(2),
-                        },
-                      });
-                    }}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={s.image} alt={`Step ${i + 1}`} className="block w-full" />
-                    <Highlight at={s.highlight} />
-                  </div>
-                ) : null}
+                {s.image && (
+                  <Screenshot
+                    step={s}
+                    n={i + 1}
+                    hiding={hiding === s.id}
+                    flags={flags.filter((f) => f.stepId === s.id)}
+                    onHighlight={(highlight) => patchStep(s.id, { highlight })}
+                    onHide={(area) => !busy && hide([{ stepId: s.id, area }])}
+                  />
+                )}
 
-                <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                <div lang="en" dir="ltr" className="mt-3 flex flex-wrap items-center gap-2">
                   {frames.length > 0 && (
-                    <button className={btn} onClick={() => setPicker(picker === s.id ? null : s.id)}>
+                    <button className="btn" onClick={() => setPicker(picker === s.id ? null : s.id)}>
                       {s.image ? "Change screenshot" : "Add screenshot"}
                     </button>
                   )}
+                  {s.image && (
+                    <button className="btn" aria-pressed={hiding === s.id} onClick={() => setHiding(hiding === s.id ? null : s.id)}>
+                      {hiding === s.id ? "Done hiding" : "Hide private info"}
+                    </button>
+                  )}
                   {s.highlight && (
-                    <button className={btn} onClick={() => patchStep(s.id, { highlight: null })}>
-                      Remove highlight
+                    <button className="btn" onClick={() => patchStep(s.id, { highlight: null })}>
+                      Remove ring
                     </button>
                   )}
                   {s.image && (
-                    <button className={btn} onClick={() => patchStep(s.id, { image: null, highlight: null })}>
+                    <button className="btn" onClick={() => patchStep(s.id, { image: null, highlight: null })}>
                       Remove screenshot
                     </button>
                   )}
-                  <button className={btn} onClick={() => addAfter(i)}>
-                    + Step below
+                  <button className="btn" onClick={() => addAfter(i)}>
+                    Add step below
                   </button>
                 </div>
 
+                {hiding === s.id && (
+                  <p lang="en" dir="ltr" className="mt-2 text-sm text-muted">
+                    Drag over a name, email or number on the screenshot to remove it.
+                  </p>
+                )}
                 {picker === s.id && (
                   <div className="mt-3 flex gap-2 overflow-x-auto pb-2">
                     {frames.map((f, k) => (
@@ -360,7 +564,7 @@ export default function Editor({ guide, setGuide, frames, onReset, onPublished }
                           setPicker(null);
                         }}
                         className={`shrink-0 overflow-hidden rounded border-2 ${
-                          f.dataUrl === s.image ? "border-indigo-600" : "border-transparent hover:border-zinc-300"
+                          f.dataUrl === s.image ? "border-brand" : "border-transparent hover:border-line"
                         }`}
                         title={`${f.t.toFixed(1)}s`}
                       >
@@ -375,15 +579,15 @@ export default function Editor({ guide, setGuide, frames, onReset, onPublished }
           </ol>
 
           {guide.steps.length === 0 && (
-            <button className={`${btn} mt-6`} onClick={() => addAfter(-1)}>
-              + Add a step
+            <button className={"btn mt-6"} onClick={() => addAfter(-1)}>
+              Add a step
             </button>
           )}
 
           {guide.transcript && (
-            <details className="mt-10 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-sm">
+            <details className="mt-10 rounded-xl border border-line bg-surface p-4 text-sm">
               <summary className="cursor-pointer font-medium">Narration transcript</summary>
-              <p className="mt-3 whitespace-pre-wrap text-zinc-600">{guide.transcript}</p>
+              <p className="mt-3 whitespace-pre-wrap text-muted">{guide.transcript}</p>
             </details>
           )}
         </div>

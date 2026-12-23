@@ -7,6 +7,8 @@ export interface Draft {
   guide: Guide;
   frames: Frame[];
   savedAt: string;
+  /** Set when editing an already published guide: saving updates that link. */
+  editing?: string | null;
 }
 
 const DB_NAME = "stepcast";
@@ -37,9 +39,9 @@ async function run<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => I
   }
 }
 
-export async function saveDraft(guide: Guide, frames: Frame[]) {
+export async function saveDraft(guide: Guide, frames: Frame[], editing: string | null = null) {
   try {
-    await run("readwrite", (s) => s.put({ guide, frames, savedAt: new Date().toISOString() } satisfies Draft, KEY));
+    await run("readwrite", (s) => s.put({ guide, frames, editing, savedAt: new Date().toISOString() } satisfies Draft, KEY));
   } catch (e) {
     console.warn("Couldn't save draft", e);
   }

@@ -1,5 +1,6 @@
 import { demoGuide, GeminiError, generateGuide, hasGeminiKey } from "@/lib/gemini";
-import { rateLimit } from "@/lib/ratelimit";
+import { guideLanguage } from "@/lib/languages";
+import { sharedRateLimit } from "@/lib/ratelimit";
 import { text } from "@/lib/validate";
 
 export const maxDuration = 60;
@@ -14,7 +15,7 @@ const MAX_AUDIO_CHARS = 1_700_000;
 export async function POST(req: Request) {
   // One budget for the whole request (including the no-audio retry), under maxDuration.
   const deadline = Date.now() + 52_000;
-  const limited = rateLimit(req, "generate", 12, 10 * 60_000);
+  const limited = await sharedRateLimit(req, "generate", 12, 10 * 60_000);
   if (limited) return limited;
 
   const body = await req.json().catch(() => null);
@@ -52,7 +53,7 @@ export async function POST(req: Request) {
     audio,
     transcript: text(body.transcript, 20000),
     hint: text(body.hint, 300),
-    language: text(body.language, 40),
+    language: guideLanguage(body.language)?.name,
   };
   try {
     try {

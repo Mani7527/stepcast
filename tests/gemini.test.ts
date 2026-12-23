@@ -64,7 +64,7 @@ describe("generateGuide", () => {
     fetchMock.mockResolvedValueOnce(ok(aiGuide([{ frameIndex: 0, title: "a", description: "d" }])));
     const out = await generateGuide({ frames });
     expect(out.title).toBe("T");
-    expect(fetchMock.mock.calls.map(modelOf)).toEqual(["gemini-3.5-flash", "gemini-flash-latest"]);
+    expect(fetchMock.mock.calls.map(modelOf)).toEqual(["gemini-3.5-flash-lite", "gemini-3.5-flash"]);
   });
 
   it("retries the same model without thinkingConfig if the model rejects it", async () => {
@@ -74,7 +74,7 @@ describe("generateGuide", () => {
     const [first, second] = fetchMock.mock.calls.map((c) => JSON.parse(c[1].body).generationConfig);
     expect(first.thinkingConfig).toEqual({ thinkingLevel: "low" });
     expect(second.thinkingConfig).toBeUndefined();
-    expect(fetchMock.mock.calls.map(modelOf)).toEqual(["gemini-3.5-flash", "gemini-3.5-flash"]);
+    expect(fetchMock.mock.calls.map(modelOf)).toEqual(["gemini-3.5-flash-lite", "gemini-3.5-flash-lite"]);
   });
 
   it("surfaces other 400s as GeminiError(400) so the route can retry without audio", async () => {

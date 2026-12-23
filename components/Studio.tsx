@@ -1,12 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { blobToBase64, FrameSampler, pickFrames, sampleVideoFile, shrinkFrame, startTicker } from "@/lib/capture";
 import { clearDraft, type Draft, loadDraft, saveDraft } from "@/lib/drafts";
+import { GUIDE_LANGUAGES, languageLabel, matchLanguage, SPEECH_LANGUAGES } from "@/lib/languages";
+import { areaFrom } from "@/lib/redact";
 import type { AiGuide, Frame, Guide } from "@/lib/types";
 import { boxToHighlight } from "@/lib/validate";
 import Editor from "./Editor";
-import PublishedList from "./PublishedList";
 
 type Phase =
   | { kind: "idle" }
@@ -19,12 +21,19 @@ const SAMPLE_MS = 500;
 const MAX_AI_FRAMES = 24;
 const MAX_REQUEST_BYTES = 3_500_000; // stay under Vercel's 4.5 MB function body limit
 
-const SPEECH_LANGS = [
-  { code: "en-IN", label: "English (India)" },
-  { code: "hi-IN", label: "Hindi" },
-  { code: "en-US", label: "English (US)" },
-];
-const GUIDE_LANGS = ["English", "Hindi", "Hinglish (Hindi in Latin script)"];
+/** Language choices are remembered, and start from the browser's own language. */
+const PREFS_KEY = "stepcast:languages";
+function initialLanguages(): { speech: string; guide: string } {
+  let saved: { speech?: unknown; guide?: unknown } = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") ?? {};
+  } catch {}
+  const known = (v: unknown, list: typeof GUIDE_LANGUAGES) => list.find((l) => l.code === v)?.code;
+  return {
+    speech: known(saved.speech, SPEECH_LANGUAGES) ?? matchLanguage(navigator.languages, SPEECH_LANGUAGES).code,
+    guide: known(saved.guide, GUIDE_LANGUAGES) ?? matchLanguage(navigator.languages, GUIDE_LANGUAGES).code,
+  };
+}
 
 // Minimal typing for the (still prefixed in Chrome) Web Speech API.
 interface SpeechRec {
@@ -69,8 +78,8 @@ export default function Studio() {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState("");
-  const [speechLang, setSpeechLang] = useState("en-IN");
-  const [guideLang, setGuideLang] = useState("English");
+  const [speechLang, setSpeechLang] = useState("en-US");
+  const [guideLang, setGuideLang] = useState("en-US");
   const [useMic, setUseMic] = useState(true);
   const [elapsed, setElapsed] = useState(0);
   const [frameCount, setFrameCount] = useState(0);
@@ -82,6 +91,8 @@ export default function Studio() {
   const [retry, setRetry] = useState<Capture | null>(null);
   /** The guide object last published; autosave skips it so a published guide isn't offered as a draft. */
   const [publishedGuide, setPublishedGuide] = useState<Guide | null>(null);
+  /** The published guide being edited: saving updates its link instead of making a new one. */
+  const [editing, setEditing] = useState<string | null>(null);
   const guideRef = useRef<Guide | null>(null);
   const stopRef = useRef<() => void>(() => {});
   const speechSupported = useSyncExternalStore(
@@ -128,6 +139,54 @@ export default function Studio() {
     };
   }, []);
 
+  // After the first render, so the server's HTML and the browser's agree.
+  useEffect(() => {
+    const l = initialLanguages();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSpeechLang(l.speech);
+    setGuideLang(l.guide);
+  }, []);
+  function chooseLanguages(speech: string, written: string) {
+    setSpeechLang(speech);
+    setGuideLang(written);
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ speech, guide: written }));
+    } catch {}
+  }
+
+  // /studio?edit=<id> opens a published guide for editing.
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get("edit");
+    if (!id || !/^[a-z0-9]{6,20}$/.test(id)) return;
+    let alive = true;
+    // Done with the address: from here, a reload offers the autosaved draft instead of starting again.
+    const finish = () => window.history.replaceState(null, "", "/studio");
+    (async () => {
+      setPhase({ kind: "working", label: "Opening your guide…" });
+      try {
+        const res = await fetch(`/api/guides/${id}`);
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json) throw new Error(json?.error || "Couldn't open that guide. Try again in a moment.");
+        if (!alive) return;
+        finish();
+        const g = json as Guide;
+        setGuide(g);
+        setPublishedGuide(g);
+        setEditing(id);
+        setFrames(g.steps.flatMap((s, i) => (s.image ? [{ t: i, dataUrl: s.image }] : [])));
+        setPhase({ kind: "editing" });
+      } catch (e) {
+        if (!alive) return;
+        finish();
+        setError((e as Error).message);
+        setPhase({ kind: "idle" });
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   // Offer to resume a guide that was being edited when the tab was closed.
   useEffect(() => {
     let alive = true;
@@ -143,9 +202,9 @@ export default function Studio() {
   // what was published (an AI rewrite undone after publishing), the saved copy is stale: remove it.
   useEffect(() => {
     if (phase.kind !== "editing" || !guide) return;
-    const t = setTimeout(() => (guide === publishedGuide ? clearDraft() : saveDraft(guide, frames)), 600);
+    const t = setTimeout(() => (guide === publishedGuide ? clearDraft() : saveDraft(guide, frames, editing)), 600);
     return () => clearTimeout(t);
-  }, [phase.kind, guide, frames, publishedGuide]);
+  }, [phase.kind, guide, frames, publishedGuide, editing]);
 
   // Warn before leaving mid-recording, mid-generation, or with a recording that still needs the AI (editing is
   // autosaved). No cleanup on purpose: the warning has to stay on while this page is hidden in the background.
@@ -166,7 +225,7 @@ export default function Studio() {
   async function startRecording() {
     setError(null);
     if (!navigator.mediaDevices?.getDisplayMedia) {
-      setError("Screen recording isn't supported in this browser. Use desktop Chrome, Edge or Firefox — or upload a video instead.");
+      setError("Screen recording isn't supported in this browser. Use desktop Chrome, Edge, Firefox or Safari, or upload a video instead.");
       return;
     }
     const r = rec.current;
@@ -198,7 +257,7 @@ export default function Studio() {
       try {
         r.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       } catch {
-        setError("Microphone blocked — recording without narration.");
+        setError("The microphone is blocked, so this recording has no narration.");
       }
     }
     if (abandoned()) return;
@@ -356,7 +415,7 @@ export default function Studio() {
         audioPart = { mime: audio.type.split(";")[0], data: await blobToBase64(audio) };
       }
 
-      setPhase({ kind: "working", label: "Gemini is writing your guide…" });
+      setPhase({ kind: "working", label: "Writing your guide…" });
       const res = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -365,13 +424,15 @@ export default function Studio() {
       const json = await res.json().catch(() => ({ error: `Server error (${res.status})` }));
       if (!res.ok) throw new Error(json.error || "Generation failed");
       const ai = json.guide as AiGuide;
+      const ids = ai.steps.map(uid);
       const made: Guide = {
+        lang: guideLang,
         title: ai.title,
         summary: ai.summary,
         transcript: ai.transcript || transcript.replace(/^\[[\d.]+s\] /gm, ""),
         createdAt: new Date().toISOString(),
-        steps: ai.steps.map((s) => ({
-          id: uid(),
+        steps: ai.steps.map((s, i) => ({
+          id: ids[i],
           title: s.title,
           description: s.description,
           tip: s.tip || undefined,
@@ -379,12 +440,22 @@ export default function Studio() {
           // AI auto-highlight: ring the element Gemini located in this screenshot.
           highlight: picked[s.frameIndex] ? boxToHighlight(s.box_2d) : null,
         })),
+        flags: (ai.sensitive ?? []).flatMap((f) =>
+          ai.steps.flatMap((s, i) => {
+            if (s.frameIndex !== f.frameIndex || !picked[s.frameIndex]) return [];
+            const [y1, x1, y2, x2] = f.box_2d.map((n) => n / 10);
+            // A little larger than the AI's box, which can clip the first or last letter.
+            const area = areaFrom({ x: x1 - 0.6, y: y1 - 0.8 }, { x: x2 + 0.6, y: y2 + 0.8 });
+            return area ? [{ stepId: ids[i], area, what: f.what }] : [];
+          }),
+        ),
       };
       const kept = pickFrames(all, 60);
       setDemo(Boolean(json.demo));
       setGuide(made);
       setFrames(kept);
       setPublishedGuide(null);
+      setEditing(null);
       setDraft(null);
       setPhase({ kind: "editing" });
       saveDraft(made, kept); // the new guide takes over the autosave slot
@@ -399,7 +470,7 @@ export default function Studio() {
   }
 
   function reset() {
-    if (!confirm("Discard this guide and start a new recording? Publish or export it first if you want to keep it."))
+    if (!confirm(editing ? "Stop editing this guide? Changes since your last update are lost; the published link stays as it is." : "Discard this guide and start a new recording? Publish or export it first if you want to keep it."))
       return;
     clearDraft();
     setDraft(null);
@@ -407,10 +478,12 @@ export default function Studio() {
     setFrames([]);
     setDemo(false);
     setPublishedGuide(null);
+    setEditing(null);
     setPhase({ kind: "idle" });
   }
 
-  function onPublished(g: Guide) {
+  function onPublished(g: Guide, id: string) {
+    setEditing(id); // from now on, saving updates this link
     setPublishedGuide(g);
     setDraft(null);
     // Edits made while publishing aren't in the published copy: keep their autosave.
@@ -421,6 +494,7 @@ export default function Studio() {
     if (!draft) return;
     setGuide(draft.guide);
     setFrames(draft.frames ?? []);
+    setEditing(draft.editing ?? null);
     setDraft(null);
     setError(null);
     setPhase({ kind: "editing" });
@@ -437,20 +511,20 @@ export default function Studio() {
 
       <div role="alert" className="print:hidden">
         {error && (
-          <div className="mb-6 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
+          <div className="mb-6 rounded-lg border border-mark bg-mark-soft px-4 py-3 text-sm text-ink">{error}</div>
         )}
       </div>
 
       {phase.kind === "idle" && (
         <div className="mx-auto max-w-2xl">
           {retry && (
-            <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-tip px-4 py-3 text-sm text-tip-ink">
               <span className="min-w-56 flex-1">
                 Your recording is still here ({retry.all.length} screenshots). You can try again without recording it again.
               </span>
               <button
                 onClick={() => processCapture(retry.all, retry.audio, retry.transcript)}
-                className="rounded-lg bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500"
+                className="btn-primary"
               >
                 Try again
               </button>
@@ -459,43 +533,43 @@ export default function Studio() {
                   setRetry(null);
                   setError(null);
                 }}
-                className="rounded-lg px-3 py-1.5 font-medium hover:bg-amber-100"
+                className="btn"
               >
                 Discard recording
               </button>
             </div>
           )}
           {draft && (
-            <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
+            <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-brand-soft px-4 py-3 text-sm text-ink">
               <span className="min-w-56 flex-1">
                 Continue where you left off: <strong>{draft.guide.title || "Untitled"}</strong> (
                 {draft.guide.steps.length} steps, not published since your last edit)
               </span>
               <button
                 onClick={resumeDraft}
-                className="rounded-lg bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500"
+                className="btn-primary"
               >
                 Resume editing
               </button>
-              <button onClick={discardDraft} className="rounded-lg px-3 py-1.5 font-medium hover:bg-indigo-100">
+              <button onClick={discardDraft} className="btn">
                 Discard
               </button>
             </div>
           )}
           <h1 className="text-3xl font-bold tracking-tight">New guide</h1>
-          <p className="mt-2 text-zinc-600">
+          <p className="mt-2 text-muted">
             Share a tab or window, do the task once while explaining it out loud, then hit stop. StepCast picks the key
             screenshots and writes the guide.
           </p>
 
-          <div className="mt-8 space-y-5 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+          <div className="mt-8 space-y-5 rounded-xl border border-line bg-surface p-6">
             <label className="block">
               <span className="text-sm font-medium">What are you showing? (optional)</span>
               <input
                 value={hint}
                 onChange={(e) => setHint(e.target.value)}
                 placeholder="e.g. How to create a GitHub repository"
-                className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 outline-none focus:border-indigo-500"
+                className="field mt-1"
               />
             </label>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -503,12 +577,12 @@ export default function Studio() {
                 <span className="text-sm font-medium">I&apos;ll narrate in</span>
                 <select
                   value={speechLang}
-                  onChange={(e) => setSpeechLang(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2"
+                  onChange={(e) => chooseLanguages(e.target.value, guideLang)}
+                  className="field mt-1"
                 >
-                  {SPEECH_LANGS.map((l) => (
+                  {SPEECH_LANGUAGES.map((l) => (
                     <option key={l.code} value={l.code}>
-                      {l.label}
+                      {languageLabel(l)}
                     </option>
                   ))}
                 </select>
@@ -517,11 +591,13 @@ export default function Studio() {
                 <span className="text-sm font-medium">Write the guide in</span>
                 <select
                   value={guideLang}
-                  onChange={(e) => setGuideLang(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2"
+                  onChange={(e) => chooseLanguages(speechLang, e.target.value)}
+                  className="field mt-1"
                 >
-                  {GUIDE_LANGS.map((l) => (
-                    <option key={l}>{l}</option>
+                  {GUIDE_LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {languageLabel(l)}
+                    </option>
                   ))}
                 </select>
               </label>
@@ -530,24 +606,24 @@ export default function Studio() {
               <input type="checkbox" checked={useMic} onChange={(e) => setUseMic(e.target.checked)} />
               Record my voice narration
               {!speechSupported && useMic && (
-                <span className="text-amber-700">(live captions need Chrome or Edge)</span>
+                <span className="text-muted">(live captions need Chrome or Edge)</span>
               )}
             </label>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <button
                 onClick={startRecording}
-                className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 font-medium text-white hover:bg-indigo-500"
+                className="btn-primary px-5 py-2.5 text-base"
               >
-                <span className="h-2.5 w-2.5 rounded-full bg-rose-400" /> Start recording
+                <span className="h-2.5 w-2.5 rounded-full bg-[#ff7463]" /> Start recording
               </button>
-              <span className="text-sm text-zinc-500">or</span>
-              <label className="cursor-pointer rounded-lg border border-zinc-300 px-4 py-2.5 text-sm font-medium hover:bg-zinc-50">
+              <span className="text-sm text-faint">or</span>
+              <label className="btn cursor-pointer px-4 py-2.5 text-base focus-within:outline-3 focus-within:outline-brand">
                 Upload a video
                 <input
                   type="file"
                   accept="video/*"
-                  className="hidden"
+                  className="sr-only"
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     e.target.value = ""; // so picking the same file again still triggers a change
@@ -556,48 +632,53 @@ export default function Studio() {
                 />
               </label>
             </div>
-            <p className="text-xs text-zinc-500">
+            <p className="text-sm text-faint">
               Up to 5 minutes. The recording stays in your browser; key screenshots and your narration are sent to Google
               Gemini to write the guide, so don&apos;t record passwords or private data.
             </p>
           </div>
-          <PublishedList />
+          <p className="mt-6 text-sm text-muted">
+            Looking for something you made before?{" "}
+            <Link href="/library" className="font-bold text-brand underline">
+              Open My guides
+            </Link>
+          </p>
         </div>
       )}
 
       {phase.kind === "recording" && (
-        <div className="mx-auto max-w-xl rounded-2xl border border-zinc-200 bg-white p-8 text-center shadow-sm">
-          <div className="flex items-center justify-center gap-2 text-rose-600">
-            <span className="h-3 w-3 animate-pulse rounded-full bg-rose-600" />
+        <div className="mx-auto max-w-xl rounded-xl border border-line bg-surface p-8 text-center">
+          <div className="flex items-center justify-center gap-2 text-mark">
+            <span className="h-3 w-3 animate-pulse rounded-full bg-mark" />
             <span className="font-semibold">Recording</span>
-            <span className="font-mono text-zinc-700">{fmt(elapsed)}</span>
+            <span className="tabular-nums">{fmt(elapsed)}</span>
           </div>
           <p className="mt-4 text-4xl font-bold">{frameCount}</p>
-          <p className="text-sm text-zinc-500">key screenshots captured</p>
+          <p className="text-sm text-faint">key screenshots captured</p>
           {useMic && (
-            <p className="mt-6 min-h-12 rounded-lg bg-zinc-50 px-4 py-3 text-sm italic text-zinc-600">
-              {caption || (speechSupported ? "Start talking — your words appear here…" : "Recording audio…")}
+            <p className="mt-6 min-h-12 rounded-lg bg-sunken px-4 py-3 text-sm italic text-muted">
+              {caption || (speechSupported ? "Start talking. Your words appear here." : "Recording audio…")}
             </p>
           )}
           <button
             onClick={stopRecording}
-            className="mt-6 rounded-lg bg-zinc-900 px-6 py-2.5 font-medium text-white hover:bg-zinc-700"
+            className="btn-primary mt-6 px-5 py-2.5 text-base"
           >
-            ■ Stop &amp; generate guide
+            Stop and write the guide
           </button>
-          <p className="mt-3 text-xs text-zinc-500">Tip: switch to the shared tab and do your task. Come back here to stop.</p>
+          <p className="mt-3 text-sm text-faint">Tip: switch to the shared tab and do your task. Come back here to stop.</p>
         </div>
       )}
 
       {phase.kind === "working" && (
         <div className="mx-auto max-w-md py-20 text-center">
-          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-indigo-200 border-t-indigo-600" />
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-line border-t-brand" />
           <p role="status" className="mt-5 font-medium">
             {phase.label}
           </p>
           {phase.progress !== undefined && (
-            <div className="mx-auto mt-4 h-2 w-full overflow-hidden rounded bg-zinc-200">
-              <div className="h-full bg-indigo-600 transition-all" style={{ width: `${phase.progress * 100}%` }} />
+            <div className="mx-auto mt-4 h-2 w-full overflow-hidden rounded bg-sunken">
+              <div className="h-full bg-brand transition-all" style={{ width: `${phase.progress * 100}%` }} />
             </div>
           )}
         </div>
@@ -606,11 +687,11 @@ export default function Studio() {
       {phase.kind === "editing" && guide && (
         <>
           {demo && (
-            <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 print:hidden">
+            <div className="mb-6 rounded-lg border border-line bg-tip px-4 py-3 text-sm text-tip-ink print:hidden">
               Demo mode: no <code>GEMINI_API_KEY</code> is set on the server, so these steps are placeholders.
             </div>
           )}
-          <Editor guide={guide} setGuide={setGuide} frames={frames} onReset={reset} onPublished={onPublished} />
+          <Editor key={guide.createdAt} guide={guide} setGuide={setGuide} frames={frames} setFrames={setFrames} editing={editing} onReset={reset} onPublished={onPublished} />
         </>
       )}
     </div>

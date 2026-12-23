@@ -2,7 +2,7 @@
 // Docs: https://ai.google.dev/api/generate-content
 
 import type { AiGuide, RewriteMode, Step } from "./types";
-import { cleanBox } from "./validate";
+import { cleanBox, text } from "./validate";
 
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
 
@@ -10,22 +10,22 @@ export const hasGeminiKey = () => Boolean(process.env.GEMINI_API_KEY);
 /**
  * Models to try in order. Google retires model names and returns 503 or answers very
  * slowly under load, so we fall through to the next one instead of failing the request.
- * gemini-3.5-flash goes first: in a Dec 2026 test it answered in 2-12 s while
- * gemini-flash-latest (then gemini-3.8-flash) took 50-60 s even for a tiny prompt.
+ * gemini-3.5-flash-lite goes first: through Dec 2026 it kept answering in 1-5 s while the larger models were often
+ * overloaded (503) or took over 25 s even for a tiny prompt.
  */
 const models = () =>
   [
     ...(process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : []),
-    "gemini-3.5-flash",
-    "gemini-flash-latest",
     "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
     "gemini-flash-lite-latest",
+    "gemini-flash-latest",
   ].filter((m, i, a) => a.indexOf(m) === i);
 
 /** Default time budget when the caller gives no deadline; kept under the routes' 60 s maxDuration. */
 const BUDGET_MS = 50_000;
 /** Longest we wait for one model before moving on, so a slow model can't use up the whole budget. */
-const ATTEMPT_MS = 25_000;
+const ATTEMPT_MS = 18_000;
 
 /** Error from the Gemini API that the caller may want to inspect (e.g. 400 = bad input). */
 export class GeminiError extends Error {
@@ -155,9 +155,35 @@ const GUIDE_SCHEMA = {
         required: ["frameIndex", "title", "description"],
       },
     },
+    sensitive: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          frameIndex: { type: "INTEGER" },
+          box_2d: { type: "ARRAY", items: { type: "INTEGER" }, description: "[ymin, xmin, ymax, xmax], 0-1000" },
+          what: { type: "STRING" },
+        },
+        required: ["frameIndex", "box_2d", "what"],
+      },
+    },
   },
   required: ["title", "summary", "transcript", "steps"],
 };
+
+/** Boxes the AI flagged as private: valid, on a real screenshot, and capped (they are only suggestions). */
+export function cleanSensitive(v: unknown, frameCount: number): NonNullable<AiGuide["sensitive"]> {
+  if (!Array.isArray(v)) return [];
+  return v
+    .flatMap((raw) => {
+      const s = (raw ?? {}) as Record<string, unknown>;
+      const box = cleanBox(s.box_2d);
+      const i = s.frameIndex;
+      if (!box || typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= frameCount) return [];
+      return [{ frameIndex: i, box_2d: box as number[], what: text(s.what, 40) || "private detail" }];
+    })
+    .slice(0, 30);
+}
 
 export async function generateGuide(input: {
   frames: { t: number; dataUrl: string }[];
@@ -197,7 +223,11 @@ Rules:
   when that element is not visible in that screenshot or the step has no single target.
 - "tip" is optional: only add one if there is a genuinely useful hint or warning.
 - "transcript" = a clean, punctuated transcript of the narration (empty string if there is none).
-- "title" = a short title for the whole guide; "summary" = one sentence on what the reader will achieve.`,
+- "title" = a short title for the whole guide; "summary" = one sentence on what the reader will achieve.
+- "sensitive" = private details of a real person or account visible in a screenshot you used as a frameIndex: email
+  addresses, phone numbers, home addresses, card or bank numbers, passwords, API keys. For each: its frameIndex, a tight
+  box_2d around just that text, and "what" it is in 1-3 English words. Not button labels, product names or placeholder
+  text such as "you@example.com". Empty list if there are none.`,
     },
   ];
 
@@ -215,14 +245,14 @@ Rules:
     frameIndex: Math.min(Math.max(0, Math.round(s.frameIndex ?? 0)), Math.max(0, max)),
     box_2d: cleanBox(s.box_2d),
   }));
+  out.sensitive = cleanSensitive(out.sensitive, input.frames.length);
   return out;
 }
 
-const REWRITE_INSTRUCTIONS: Record<RewriteMode, string> = {
+const REWRITE_INSTRUCTIONS: Record<Exclude<RewriteMode, "translate">, string> = {
   simplify: "Rewrite for a complete beginner: plain words, no jargon, short sentences.",
   concise: "Make every step as short as possible while keeping exact UI labels.",
   detailed: "Explain each step more fully (why it is done, what to check before moving on), max 3 sentences each.",
-  hindi: "Translate everything into simple, natural Hindi (Devanagari). Keep UI button labels in their original language, in **bold**.",
   fix: "Fix grammar, spelling and consistency. Keep meaning and length the same.",
 };
 
@@ -251,10 +281,16 @@ export async function rewriteGuide(
   guide: { title: string; summary: string; steps: Pick<Step, "title" | "description" | "tip">[] },
   mode: RewriteMode,
   deadline?: number,
+  /** English name of the target language, for "translate". */
+  language = "English",
 ) {
+  const task =
+    mode === "translate"
+      ? `Translate everything into simple, natural ${language}. Keep UI button labels in their original language, in **bold**.`
+      : `${REWRITE_INSTRUCTIONS[mode]} Keep the language the guide is written in.`;
   const parts: Part[] = [
     {
-      text: `${REWRITE_INSTRUCTIONS[mode]}
+      text: `${task}
 Rules:
 - You cannot see the screen. Never invent details that are not in the guide (button colours, positions, extra menus or fields).
 - Keep every UI label wrapped in **double asterisks** exactly as in the original.

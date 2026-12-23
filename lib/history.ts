@@ -47,6 +47,15 @@ export function rememberPublished(entry: PublishedEntry): boolean {
   }
 }
 
+/** This browser's entry for a published guide, if it has one. */
+export function findPublished(id: string): PublishedEntry | null {
+  try {
+    return parse(localStorage.getItem(KEY)).find((e) => e.id === id) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function forgetPublished(id: string) {
   try {
     localStorage.setItem(KEY, JSON.stringify(parse(localStorage.getItem(KEY)).filter((e) => e.id !== id)));

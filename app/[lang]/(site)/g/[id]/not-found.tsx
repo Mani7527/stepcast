@@ -1,8 +1,5 @@
-import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { getI18n } from "@/lib/i18n/server";
-
-export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getI18n()).pages.guide.notFoundTitle });
 
 // Shown when a share link points at a guide that doesn't exist (mistyped, or deleted by its owner).
 export default async function GuideNotFound() {

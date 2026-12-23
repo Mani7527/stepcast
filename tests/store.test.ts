@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn() }));
 
+import { cacheLife } from "next/cache";
 import {
   claimGuide,
   countEvent,
@@ -338,9 +339,10 @@ describe("owners and updates", () => {
 
 describe("getGuide", () => {
   const id = "abc123def0";
-  it("reads the guide without its screenshots", async () => {
+  it("reads the guide without its screenshots, and again for every visit", async () => {
     fetchMock.mockResolvedValueOnce(json(guide));
     expect(await getGuide(id)).toEqual(guide);
+    expect(cacheLife).toHaveBeenLastCalledWith({ stale: 0, revalidate: 0, expire: 0 });
     expect(fetchMock.mock.calls[0][0]).toBe(`https://demo.supabase.co/rest/v1/rpc/guide_outline?p_id=${id}`);
   });
   it("reads all of it on a database without that function, and says how to change that", async () => {
@@ -427,11 +429,15 @@ describe("on your own computer, without a database", () => {
     const store = await import("@/lib/store");
     const { id } = await store.saveGuide(guide, "github:42", KEY);
     expect(await store.saveGuide(guide, "github:42", KEY)).toEqual({ id, deleteToken: KEY, updatedAt: null });
-    const change = { ...guide, title: "New", updatedAt: "2026-12-02" };
+    const steps = ["a", "b"].map((s) => ({ id: s, title: "", description: "", image: `picture ${s}` }));
+    const change = { ...guide, title: "New", steps, updatedAt: "2026-12-02" };
     expect(await store.updateGuide(id, { token: KEY.replace("a", "b") }, change, null)).toBeNull();
     expect(await store.updateGuide(id, { token: KEY }, change, "2026-12-01")).toEqual({ done: false, updatedAt: null });
     expect(await store.updateGuide(id, { owner: "github:42" }, change, null)).toEqual({ done: true, updatedAt: "2026-12-02" });
     expect(await store.getGuide(id)).toEqual(change);
+    expect(await store.getScreenshot(id, 0, "b")).toBe("picture b");
+    expect(await store.getScreenshot(id, 0, null)).toBe("picture a");
+    expect(await store.getScreenshot(id, 0, "gone")).toBeNull();
     await store.countEvent(id, "view");
     expect(await store.listGuides("github:42")).toMatchObject([{ id, title: "New", views: 1 }]);
     expect(await store.deletePublished(KEY)).toBe(true);

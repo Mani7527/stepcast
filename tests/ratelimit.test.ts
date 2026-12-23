@@ -49,6 +49,15 @@ describe("rateLimit", () => {
     expect(allowed("5.5.5.5", { cookie: "stepcast_session=made-up" })).toBe(false);
   });
 
+  it("keeps no addresses in the server's memory", () => {
+    const kept = vi.spyOn(Map.prototype, "set");
+    rateLimit(req("7.7.7.7"), "t8", 1, 60_000);
+    const keys = kept.mock.calls.map(([key]) => String(key));
+    kept.mockRestore();
+    expect(keys.length).toBeGreaterThan(0);
+    expect(keys.join()).not.toMatch(/7\.7|t8/);
+  });
+
   it("resets after the window", () => {
     vi.useFakeTimers();
     expect(rateLimit(req("4.4.4.4"), "t3", 1, 1_000)).toBeNull();

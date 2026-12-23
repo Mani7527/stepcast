@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 // Small parts that many pages share: text boxes, menus, the language of the site, the dialog that makes a video.
 
-import { useState } from "react";
+import { Activity, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import GrowingText from "@/components/GrowingText";
 import LanguageMenu from "@/components/LanguageMenu";
+import { useStatus } from "@/components/useStatus";
 import VideoDialog from "@/components/VideoDialog";
 import { LOCALE_NAMES } from "@/lib/i18n/config";
 import { makeVideo } from "@/lib/video";
@@ -84,6 +85,25 @@ describe("the menu for the language of the site", () => {
   });
 });
 
+it("says the same thing again as something new, so that screen readers do too", async () => {
+  const Message = () => {
+    const { status, say } = useStatus();
+    return (
+      <>
+        <p role="status">{status}</p>
+        <button onClick={() => say("Copied")}>Copy</button>
+      </>
+    );
+  };
+  show(<Message />);
+  const message = () => document.querySelector("[role=status] > *");
+  await press("Copy");
+  const first = await until(message);
+  await press("Copy");
+  await until(() => message() !== first);
+  expect(message()!.textContent).toBe("Copied");
+});
+
 describe("the dialog for videos", () => {
   const guide = { title: "T", summary: "", transcript: "", createdAt: "", steps: [] };
   const dialog = () => document.querySelector("dialog")!;
@@ -99,7 +119,12 @@ describe("the dialog for videos", () => {
     );
     const onBusy = vi.fn();
     const onClose = vi.fn();
-    show(<VideoDialog guide={guide} onBusy={onBusy} onClose={onClose} />);
+    const page = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <VideoDialog guide={guide} onBusy={onBusy} onClose={onClose} />
+      </Activity>
+    );
+    const render = show(page("visible"));
     await until(() => dialog()?.open);
     await press(ui.video.make);
     await until(() => signal);
@@ -111,6 +136,14 @@ describe("the dialog for videos", () => {
     expect(onClose).not.toHaveBeenCalled();
     await press(ui.video.make);
     await until(() => !signal.aborted);
+    // Another page of the site, and back
+    render(page("hidden"));
+    await until(() => !dialog().open);
+    dialog().dispatchEvent(new Event("close"));
+    render(page("visible"));
+    await until(() => dialog().open);
+    expect(signal.aborted).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
     // Escape closes the dialog, and that ends it too.
     dialog().close();
     dialog().dispatchEvent(new Event("close"));

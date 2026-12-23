@@ -21,15 +21,26 @@ vi.mock("next/link", () => ({
   ),
 }));
 /** Covering a screenshot, and looking through a video, need a browser that can draw. */
-const drawing = vi.hoisted(() => ({ ready: Promise.resolve() as Promise<void>, frames: [] as Frame[], tick: () => {} }));
+const drawing = vi.hoisted(() => ({
+  ready: Promise.resolve() as Promise<void>,
+  covered: [] as number[],
+  frames: [] as Frame[],
+  tick: () => {},
+}));
 vi.mock("@/lib/redact", async (real) => ({
   ...(await real<object>()),
-  redactImage: async (url: string, areas: { x: number }[]) => (await drawing.ready, `${url}-${areas.map((a) => Math.round(a.x))}`),
+  redactImage: async (url: string, areas: { x: number }[]) => {
+    const starts = areas.map((a) => Math.round(a.x));
+    drawing.covered.push(...starts);
+    await drawing.ready;
+    return `${url}-${starts}`;
+  },
 }));
 vi.mock("@/lib/capture", async (real) => ({
   ...(await real<object>()),
   sampleVideoFile: async () => drawing.frames,
-  shrink: async (url: string, width: number) => (url.length > 1000 ? `data:${width}` : url),
+  shrink: async (url: string, width: number) =>
+    url.length < 1000 ? url : url.startsWith("data:detailed") && width > 640 ? url.slice(0, 3_100_000) : `data:${width}`,
   startTicker: (_ms: number, tick: () => void) => ((drawing.tick = tick), () => {}),
   FrameSampler: class {
     frames = [{ t: 0, dataUrl: "data:shot" }];
@@ -46,6 +57,8 @@ const guide = (title: string, more: Partial<Guide> = {}): Guide => ({
   steps: [{ id: "a", title: "Step", description: "Text", image: "data:shot" }],
   ...more,
 });
+/** What a field for a file has when a video was chosen. */
+const video = [new File(["x"], "a.mp4")] as unknown as FileList;
 const email: Flag = { image: "data:shot", area: { x: 10, y: 10, w: 10, h: 10 }, what: "email" };
 const published = { id: ID, title: "Public", url: "u", at: "2026-12-01", deleteToken: KEY };
 const stored = { id: ID, deleteToken: KEY, updatedAt: null };
@@ -96,6 +109,7 @@ beforeEach(async () => {
   questions = [];
   agree = true;
   drawing.ready = Promise.resolve();
+  drawing.covered = [];
   drawing.frames = [{ t: 0, dataUrl: "data:shot" }];
   breakStorage(null);
   localStorage.clear();
@@ -130,8 +144,21 @@ describe("publishing", () => {
     expect(calls.map((c) => c.key)).toEqual([key, key]);
     expect(calls.map((c) => c.body.transcript)).toEqual(["", ""]);
     expect(key).toMatch(/^[a-z0-9]{24}$/);
-    expect(findPublished(ID)?.deleteToken).toBe(key);
+    // Another tab with the same draft finds its way to the link with what is in the list.
+    expect(findPublished(ID)).toMatchObject({ deleteToken: key, from: draftKey(guide("T"), null) });
     await until(async () => (await drafts()).length === 0);
+  });
+
+  it("asks before the page is closed while there is no answer", async () => {
+    await open(guide("T"));
+    const wait = later();
+    server(() => wait.reply);
+    await press(t.publish);
+    await until(() => calls.length);
+    expect(leave()).toBe("asks");
+    wait.give(answer(stored));
+    await until(() => button(t.update));
+    await until(() => leave() === "goes");
   });
 
   it("uses the same key again as long as the first try can have worked", async () => {
@@ -296,6 +323,13 @@ describe("the same guide in two tabs", () => {
     await until(async () => (await places()).join() === editKey(ID));
   });
 
+  it("finds the link by its key as well, which is all that an entry from before had", async () => {
+    await open(guide("T"), null, [], { sending: KEY });
+    rememberPublished(published);
+    back();
+    await until(() => button(t.update));
+  });
+
   it("waits with that while something is on its way", async () => {
     await open(guide("T"));
     const wait = later();
@@ -389,6 +423,10 @@ describe("updating", () => {
     await press(t.update);
     await until(() => calls.length === 3);
     expect(calls.at(-1)!.version).toBe("2026-12-24T00:00:00.000Z");
+    await until(() => !document.body.textContent!.includes(t.changed));
+    // What is typed after that isn't at the link, and it says so.
+    type(fields()[0], "Mine, later");
+    await says(t.changed);
   });
 
   it("can take the public version instead, and Undo brings the changes back", async () => {
@@ -503,7 +541,7 @@ describe("the AI and private details", () => {
     await press("Markdown");
     expect(file).toHaveBeenCalledTimes(1);
     expect(button(t.hideAll)).toBeTruthy();
-    // Once the author has said that they are fine, nothing asks again, not even after Undo.
+    // Once the author has said that they can stay, nothing asks again.
     await press(t.keepAll);
     await until(() => !button(t.hideAll));
     await press("Markdown");
@@ -522,24 +560,54 @@ describe("the AI and private details", () => {
     await until(() => button(t.hideAll));
   });
 
-  it("does the same for what was hidden by hand, also when something else was hidden after that", async () => {
-    await open(guide("T"));
+  /** Begins to hide things in the first step. What comes back draws over an area that starts at `x`. */
+  const byHand = async () => {
     await press(t.hide);
     const shot = await until(() => document.querySelector<HTMLElement>("[role=group]"));
     shot.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
     shot.setPointerCapture = () => {};
-    const cover = async (x: number) => {
+    return (x: number) => {
       for (const [type, clientX, clientY] of [["pointerdown", x, 10], ["pointerup", x + 20, 30]] as const) {
         shot.dispatchEvent(new PointerEvent(type, { clientX, clientY, pointerId: 1, bubbles: true }));
       }
-      await says(t.hidden);
     };
-    await cover(10);
+  };
+
+  it("does the same for what was hidden by hand, also when something else was hidden after that", async () => {
+    await open(guide("T"));
+    const cover = await byHand();
+    cover(10);
+    await says(t.hidden);
     await press(t.undo);
     await until(() => button(t.hideAll));
-    await cover(60);
+    cover(60);
+    await says(t.hidden);
     await press(t.undo);
-    await until(() => document.querySelectorAll("[role=group] .border-dashed").length === 2);
+    const marks = () => document.querySelectorAll("[role=group] .border-dashed").length;
+    await until(() => marks() === 2);
+    // Once the author has said that they can stay, that is so, also after the next Undo.
+    await press(t.keepAll);
+    await until(() => marks() === 0);
+    type(fields()[0], "T2");
+    await until(() => title() === "T2");
+    await press(t.undo);
+    await until(() => title() === "T");
+    expect(marks()).toBe(0);
+  });
+
+  it("covers one area after the other: the picture is another one after the first, and the second would get lost", async () => {
+    await open(guide("T"));
+    const cover = await byHand();
+    let done!: () => void;
+    drawing.ready = new Promise((r) => (done = r));
+    cover(10);
+    await says(t.hiding);
+    cover(60);
+    done();
+    await says(t.hidden);
+    expect(drawing.covered).toEqual([10]);
+    cover(60);
+    await until(async () => (await loadDraft((await listDrafts())[0].key))?.guide.steps[0].image === "data:shot-10-60");
   });
 
   it("leaves alone what was typed while it was hiding", async () => {
@@ -697,6 +765,22 @@ describe("drafts", () => {
     wait.give(answer({}, 500));
   });
 
+  it("doesn't take the newer one while its own is on the way to the database, because that one is refused", async () => {
+    await open(guide("T"));
+    const me = newWriter((await listDrafts())[0].savedAt);
+    await saveDraft(draftKey(guide("T"), null), { guide: guide("Other tab"), frames: [], flags: [], editing: null, sending: null }, me);
+    type(fields()[0], "This tab");
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange")); // saves at once
+    visibility.mockRestore();
+    window.dispatchEvent(new Event("focus"));
+    await says(ui.errors.changedElsewhere);
+    await pause();
+    expect(title()).toBe("This tab");
+    await press(t.useNewer);
+    await until(() => title() === "Other tab");
+  });
+
   it("doesn't open the public version in place of a draft that can't be read just now", async () => {
     await save(guide("Two hours of work"), { id: ID, base: null });
     server(() => answer(guide("Public")));
@@ -751,7 +835,7 @@ describe("a new recording", () => {
   const made = { guide: { title: "Fresh", summary: "", transcript: "", steps: [{ title: "s", description: "", frameIndex: 0 }], sensitive: [] } };
   const upload = async () => {
     const input = await until(() => document.querySelector<HTMLInputElement>("input[type=file]"));
-    Object.defineProperty(input, "files", { configurable: true, value: [new File(["x"], "a.mp4")] });
+    input.files = video;
     input.dispatchEvent(new Event("change", { bubbles: true }));
   };
 
@@ -782,6 +866,18 @@ describe("a new recording", () => {
     const { x, y, w, h } = draft.flags[0].area;
     // All of the box, and a little more.
     expect([x < 10, y < 10, x + w > 30, y + h > 20, w < 25, h < 15]).toEqual(Array(6).fill(true));
+  });
+
+  it("is sent in a size that the server accepts", async () => {
+    server(() => answer(made));
+    for (const [kind, sent] of [["data:", "data:960"], ["data:detailed", "data:640"]]) {
+      drawing.frames = [{ t: 0, dataUrl: kind + "x".repeat(4_000_000) }];
+      visit("/studio");
+      await upload();
+      await until(() => title() === "Fresh");
+      expect(calls.at(-1)!.body.frames).toEqual([{ t: 0, dataUrl: sent }]);
+      close();
+    }
   });
 
   it("asks before it takes the place of one that the AI couldn't take", async () => {
@@ -829,16 +925,52 @@ describe("a new recording", () => {
   });
 
   /** A screen to share. Tells whether it has been given back. */
-  const shareScreen = () => {
+  const shareScreen = (getUserMedia: () => Promise<unknown> = () => Promise.reject(new Error("no microphone"))) => {
     const track = { readyState: "live", stop: vi.fn(), addEventListener() {} };
     const stream = Object.assign(new MediaStream(), { getTracks: () => [track], getVideoTracks: () => [track] });
-    vi.stubGlobal("navigator", {
-      languages: ["en"],
-      mediaDevices: { getDisplayMedia: async () => stream, getUserMedia: () => Promise.reject(new Error("no microphone")) },
-    });
+    vi.stubGlobal("navigator", { languages: ["en"], vendor: "", mediaDevices: { getDisplayMedia: async () => stream, getUserMedia } });
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
     return track;
   };
+
+  it("sends what was said as text, and the sound only when the browser has no live captions", async () => {
+    vi.stubGlobal(
+      "MediaRecorder",
+      class {
+        static isTypeSupported = (type: string) => type === "audio/webm";
+        state = "recording";
+        mimeType = "audio/webm";
+        ondataavailable?: (e: { data: Blob }) => void;
+        onstop?: () => void;
+        start() {}
+        stop() {
+          this.ondataavailable?.({ data: new Blob(["x".repeat(3000)]) });
+          this.onstop?.();
+        }
+      },
+    );
+    class Captions {
+      onresult?: (e: object) => void;
+      start() {
+        setTimeout(() => this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: " Click Save " }], { isFinal: true })] }));
+      }
+      stop() {}
+    }
+    server(() => answer(made));
+    for (const captions of [undefined, Captions]) {
+      vi.stubGlobal("SpeechRecognition", captions);
+      shareScreen(async () => ({ getTracks: () => [] }));
+      visit("/studio");
+      await press(ui.studio.start);
+      if (captions) await says("Click Save");
+      await press(ui.studio.stop);
+      await until(() => title() === "Fresh");
+      const { transcript, audio } = calls.at(-1)!.body;
+      if (captions) expect([transcript, audio]).toEqual([expect.stringMatching(/^\[\d\.\ds\] Click Save$/), null]);
+      else expect([transcript, audio]).toEqual(["", { mime: "audio/webm", data: btoa("x".repeat(3000)) }]);
+      close();
+    }
+  });
 
   it("ends by itself after five minutes", async () => {
     const track = shareScreen();
@@ -870,6 +1002,17 @@ describe("a new recording", () => {
     render(<App />);
     await until(() => title() === "Fresh");
     expect(await drafts()).toEqual(["Fresh"]);
+  });
+
+  it("gives the screen back when the page is left before it has begun", async () => {
+    const askForSound = vi.fn(() => new Promise(() => {})); // the browser's question stays open
+    const track = shareScreen(askForSound);
+    const render = visit("/studio");
+    await press(ui.studio.start);
+    await until(() => askForSound.mock.calls.length);
+    expect(track.stop).not.toHaveBeenCalled();
+    render(<App shown={false} />);
+    await until(() => track.stop.mock.calls.length);
   });
 });
 
@@ -909,8 +1052,7 @@ describe("the form for a new guide", () => {
     arrive(<App />, (page) => {
       page.querySelector<HTMLInputElement>("input.field")!.value = "Typed early";
       page.querySelectorAll("select")[1].value = "hi-IN";
-      const input = page.querySelector<HTMLInputElement>("input[type=file]")!;
-      Object.defineProperty(input, "files", { configurable: true, value: [new File(["x"], "a.mp4")] });
+      page.querySelector<HTMLInputElement>("input[type=file]")!.files = video;
     });
     await until(() => calls.length);
     expect(calls[0].body).toMatchObject({ hint: "Typed early", language: "hi-IN" });
@@ -941,6 +1083,13 @@ describe("the steps", () => {
     await order("One", "Two", "Three");
   });
 
+  it("are 60 at most, because more can't be published", async () => {
+    await open(guide("T", { steps: Array.from({ length: 59 }, (_, i) => ({ id: String(i), title: "s", description: "", image: null })) }));
+    await press(t.addBelow);
+    await until(() => (button(t.addBelow) as HTMLButtonElement).disabled);
+    expect(button(t.addBelow)!.title).toBe(count("en", ui.errors.tooManySteps, 60));
+  });
+
   it("lose the ring together with the screenshot", async () => {
     await open(guide("T", { steps }));
     await press(t.removeScreenshot, 1);
@@ -957,6 +1106,18 @@ describe("the steps", () => {
     type(fields()[4], "Two ");
     await until(() => fields()[4].value === "Two ");
   });
+});
+
+it("previews a guide as readers will see it, with a day only once it has a link", async () => {
+  for (const editing of [null, { id: ID, base: null }]) {
+    await open(guide("Use **Save**"), editing);
+    await press(t.preview);
+    await until(() => document.querySelector("article strong")?.textContent === "Save");
+    expect(document.querySelector("article time")?.getAttribute("datetime")).toBe(editing ? guide("").createdAt : undefined);
+    await press(t.back);
+    await until(() => title() === "Use **Save**");
+    close();
+  }
 });
 
 it("asks before 'Start over' throws something away, and says when it couldn't take back the link", async () => {

@@ -98,7 +98,8 @@ describe("GET /g/[id]/img/[n]", () => {
     const res = await get("3", "?v=0&s=a%26b");
     expect(store.getScreenshot).toHaveBeenCalledWith("abc123def0", 3, "a&b");
     expect(res.headers.get("Content-Type")).toBe("image/jpeg");
-    expect(res.headers.get("Cache-Control")).toContain("immutable");
+    // Browsers can keep it. The CDN lets go of it soon, because a deleted guide has to disappear.
+    expect(res.headers.get("Cache-Control")).toBe("public, max-age=31536000, s-maxage=300, immutable");
     expect(Buffer.from(await res.arrayBuffer()).toString("base64")).toBe("/9j/4AAQ");
     await get("3"); // an address from before steps were in it
     expect(store.getScreenshot).toHaveBeenLastCalledWith("abc123def0", 3, null);

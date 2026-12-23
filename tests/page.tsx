@@ -1,5 +1,6 @@
 // For tests of whole components: a page with them on it, and hands to use it with. The server is a function of the test.
 
+import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { vi } from "vitest";
@@ -51,7 +52,7 @@ export function show(children: React.ReactNode, lang: Locale = "en") {
         {now}
       </I18nProvider>,
     );
-  render(children);
+  flushSync(() => render(children)); // runs the effects as well: nobody is faster than those
   return render;
 }
 /** The way a page arrives: as the server's HTML, which people can already use (`early`) until React runs. */

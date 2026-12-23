@@ -120,12 +120,15 @@ describe("video", () => {
   it("breaks a word that is wider than a line, but never a letter from its accent or vowel sign", () => {
     const width = (s: string) => segments(s, "grapheme").length;
     const address = "https://example.com/a/very/long/address-without-a-single-space.html";
-    const lines = wrapLines(`Open ${address} now`, 20, width);
-    expect(lines.every((l) => width(l) <= 20)).toBe(true);
-    expect(lines.join("").replace(/ /g, "")).toBe(`Open${address}now`);
+    const file = "Q4_2026_customer_plan_change_walkthrough_final_version.pdf";
     const hi = "सेटिंग्सकॉन्फ़िगरेशन".repeat(4);
-    const letters = new Set(segments(hi, "grapheme"));
-    expect(wrapLines(hi, 7, width).flatMap((l) => segments(l, "grapheme")).every((g) => letters.has(g))).toBe(true);
+    for (const long of [address, file, hi]) {
+      const lines = wrapLines(`Open ${long} now`, 20, width);
+      expect(lines.every((l) => width(l) <= 20)).toBe(true);
+      expect(lines.join("").replace(/ /g, "")).toBe(`Open${long}now`);
+      const letters = new Set(segments(`Open ${long} now`, "grapheme"));
+      expect(lines.flatMap((l) => segments(l, "grapheme")).every((g) => letters.has(g))).toBe(true);
+    }
   });
 });
 

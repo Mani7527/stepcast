@@ -102,6 +102,12 @@ describe("Player", () => {
     await at("Two");
     await until(() => saying.length === 2);
     expect(saying.map((u) => u.text)).toEqual(["Two.", "A tip."]);
+    saying[0].onend?.();
+    await vi.advanceTimersByTimeAsync(600);
+    await at("Two");
+    saying[1].onend!();
+    await vi.advanceTimersByTimeAsync(600);
+    await at("Three");
   });
 
   it("carries on, and says so, when the voice fails or never ends", async () => {

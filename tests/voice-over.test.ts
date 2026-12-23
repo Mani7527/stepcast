@@ -80,7 +80,7 @@ it("doesn't keep an answer that isn't sound", async () => {
 });
 
 it("starts nothing new after a failure, or once it is cancelled", async () => {
-  answer = () => failure(429, "voiceLimit");
+  answer = () => (asked.length === 1 ? failure(429, "voiceLimit") : sound());
   expect(await run(guide(..."abcdefghij"))).toBe("voiceLimit");
   expect(asked.length).toBeLessThanOrEqual(3);
   asked = [];

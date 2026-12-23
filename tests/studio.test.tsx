@@ -113,7 +113,7 @@ afterEach(async () => {
 
 describe("publishing", () => {
   it("makes one link, however often it is tried while no answer comes", async () => {
-    await open(guide("T"));
+    await open(guide("T", { transcript: "What was said, also what wasn't meant for others" }));
     server(() => Promise.reject(new TypeError("Failed to fetch")));
     await press(t.publish);
     await says(ui.errors.offline);
@@ -126,6 +126,7 @@ describe("publishing", () => {
     await press(t.publish);
     await until(() => button(t.update));
     expect(calls.map((c) => c.key)).toEqual([key, key]);
+    expect(calls.map((c) => c.body.transcript)).toEqual(["", ""]);
     expect(key).toMatch(/^[a-z0-9]{24}$/);
     expect(findPublished(ID)?.deleteToken).toBe(key);
     await until(async () => (await drafts()).length === 0);
@@ -159,10 +160,26 @@ describe("publishing", () => {
     await until(() => sent("DELETE", "/api/guides").length === 1);
     await pause();
     expect(title()).toBe("T");
+    // The same in the list of drafts.
+    await press("New");
+    await press(ui.studio.discard);
+    await until(() => sent("DELETE", "/api/guides").length === 2);
+    await pause();
+    expect(await drafts()).toEqual(["T"]);
     server(() => answer({ ok: true }));
+    await press(ui.studio.discard);
+    await until(async () => (await drafts()).length === 0);
+    expect(sent("DELETE", "/api/guides").map((c) => c.key)).toEqual([key, key, key]);
+  });
+
+  it("also takes back the link when the guide is dropped in the editor", async () => {
+    await open(guide("T"));
+    server(({ method }) => (method === "POST" ? answer({}, 503) : answer({ ok: true })));
+    await press(t.publish);
+    await says("503");
     await press(t.startOver);
     await until(() => !title());
-    expect(sent("DELETE", "/api/guides").map((c) => c.key)).toEqual([key, key]);
+    expect(sent("DELETE", "/api/guides").map((c) => c.key)).toEqual([calls[0].key]);
     await until(async () => (await drafts()).length === 0);
   });
 
@@ -188,6 +205,25 @@ describe("publishing", () => {
     await until(async () => (await drafts())[0] === "Typed meanwhile");
     expect((await listDrafts()).map((d) => d.key)).toEqual([editKey(ID)]);
     expect((await loadDraft(editKey(ID)))?.editing).toEqual({ id: ID, base: null });
+  });
+
+  it("goes on after the guide was closed", async () => {
+    for (const typed of [null, "Typed meanwhile"]) {
+      await open(guide("T"));
+      const wait = later();
+      server(() => wait.reply);
+      await press(t.publish);
+      await until(() => calls.length);
+      if (typed) type(fields()[0], typed);
+      await press("New");
+      await says(ui.studio.continue);
+      wait.give(answer(stored));
+      // What is public needs no draft. What isn't is a change to the link now.
+      await until(async () => JSON.stringify((await listDrafts()).map((d) => [d.key, d.title])) === JSON.stringify(typed ? [[editKey(ID), typed]] : []));
+      expect(findPublished(ID)?.title).toBe("T");
+      close();
+      calls.length = 0;
+    }
   });
 
   it("says so when this browser didn't store the key", async () => {
@@ -249,6 +285,19 @@ describe("updating", () => {
     await press(t.update);
     await until(() => calls.at(-1)!.method === "PUT" && calls.at(-1)!.version === theirs);
   });
+
+  it("points out what is hidden here and can be seen in the public version", async () => {
+    await open(guide("Mine"), { id: ID, base: null }, [email]);
+    await press(t.hideAll);
+    await says(t.hidden);
+    server(({ method }) => (method === "GET" ? answer(guide("Theirs", { updatedAt: theirs })) : answer({ code: "changedElsewhere", version: theirs }, 409)));
+    await press(t.update);
+    await press(t.usePublic);
+    await until(() => title() === "Theirs");
+    await press(t.update);
+    await until(() => questions.length);
+    expect(questions).toEqual([count("en", t.confirmFlags, 1)]);
+  });
 });
 
 describe("the AI and private details", () => {
@@ -259,9 +308,10 @@ describe("the AI and private details", () => {
     await press(t.simplify);
     await until(() => calls.length);
     type(fields()[0], "Typed meanwhile");
+    await press(t.addBelow);
     wait.give(answer({ title: "AI title", summary: "AI sum", steps: [{ title: "AI one", description: "AI text", tip: "" }] }));
     await until(() => fields()[1].value === "AI sum");
-    expect(fields().slice(0, 4).map((f) => f.value)).toEqual(["Typed meanwhile", "AI sum", "AI one", "AI text"]);
+    expect(fields().map((f) => f.value)).toEqual(["Typed meanwhile", "AI sum", "AI one", "AI text", "", t.newStep, "", ""]);
   });
 
   it("translates when the button is pressed, not when a language is chosen", async () => {
@@ -274,6 +324,7 @@ describe("the AI and private details", () => {
     await press(t.translateNow);
     await until(() => title() === "Titel");
     expect(calls[0].body).toMatchObject({ mode: "translate", language: "de-DE" });
+    await until(async () => (await loadDraft(draftKey(guide("T"), null)))!.guide.lang === "de-DE");
   });
 
   it("doesn't put an answer into another guide than the one it was asked for", async () => {
@@ -380,6 +431,29 @@ describe("drafts", () => {
     expect(document.body.textContent).not.toContain(ui.errors.changedElsewhere);
   });
 
+  it("looks for a newer one before an update is sent, too", async () => {
+    const editing = { id: ID, base: null };
+    await open(guide("T"), editing);
+    await saveDraft(editKey(ID), { guide: guide("Other tab"), frames: [], flags: [], editing, sending: null }, newWriter((await listDrafts())[0].savedAt));
+    await press(t.update);
+    await says(ui.errors.changedElsewhere);
+    expect(calls).toEqual([]);
+  });
+
+  it("is saved every few seconds while somebody types without a pause", async () => {
+    await open(guide("T"));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      for (let n = 1; n <= 40; n++) {
+        type(fields()[0], "x".repeat(n));
+        vi.advanceTimersByTime(100);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+    await until(async () => (await drafts())[0].length >= 30);
+  });
+
   it("goes on with the newer one, by itself when nothing here would be lost", async () => {
     await open(guide("T"));
     const other = async (name: string) =>
@@ -387,11 +461,22 @@ describe("drafts", () => {
     await other("Other tab");
     window.dispatchEvent(new Event("focus"));
     await until(() => title() === "Other tab");
-    type(fields()[0], "This tab");
+    // With something here that isn't saved yet, or while the AI is at work, the author chooses.
     await other("Other tab again");
+    type(fields()[0], "This tab");
+    window.dispatchEvent(new Event("focus"));
     await says(ui.errors.changedElsewhere);
+    expect(title()).toBe("This tab");
     await press(t.useNewer);
     await until(() => title() === "Other tab again");
+    const wait = later();
+    server(() => wait.reply);
+    await press(t.simplify);
+    await other("Third");
+    window.dispatchEvent(new Event("focus"));
+    await says(ui.errors.changedElsewhere);
+    expect(title()).toBe("Other tab again");
+    wait.give(answer({}, 500));
   });
 
   it("doesn't open the public version in place of a draft that can't be read just now", async () => {
@@ -535,6 +620,16 @@ describe("Undo on the keyboard", () => {
     render(<App shown={false} />);
     await pause();
     expect(key("z")).toBe(false);
+  });
+
+  it("does nothing behind the dialog for videos", async () => {
+    await open(guide("T"));
+    type(fields()[0], "T1");
+    await press(t.exportVideo);
+    await until(() => document.querySelector("dialog")?.open);
+    expect(key("z")).toBe(false);
+    await pause();
+    expect(title()).toBe("T1");
   });
 });
 

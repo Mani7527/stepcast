@@ -99,9 +99,17 @@ export default function Player({ guide, fill = false }: { guide: Guide; fill?: b
         e.preventDefault();
         go(i + (site.dir === "rtl" ? -d : d)); // the way the bar fills and the buttons are laid out
       }}
-      className={`flex flex-col overflow-hidden rounded-xl border border-line bg-surface ${fill ? "h-full" : ""}`}
+      className={`flex flex-col rounded-xl border border-line bg-surface ${
+        fill
+          ? "h-full overflow-y-auto sideways:grid sideways:grid-cols-[3fr_2fr] sideways:grid-rows-[auto_minmax(0,1fr)_auto_auto]"
+          : "overflow-hidden"
+      }`}
     >
-      <div className={`relative overflow-hidden bg-sunken [container-type:size] ${fill ? "min-h-0 flex-1" : "aspect-video"}`}>
+      <div
+        className={`relative overflow-hidden bg-sunken [container-type:size] ${
+          fill ? "min-h-40 flex-1 sideways:row-span-4 sideways:min-h-0" : "aspect-video"
+        }`}
+      >
         {step.image ? (
           <div className="flex h-full items-center justify-center">
             <div
@@ -118,10 +126,10 @@ export default function Player({ guide, fill = false }: { guide: Guide; fill?: b
           <p className="grid h-full place-items-center p-8 text-faint">{t.noScreenshot}</p>
         )}
       </div>
-      <div className="h-1 bg-sunken" aria-hidden="true">
+      <div className="h-1 shrink-0 bg-sunken" aria-hidden="true">
         <div className="h-full bg-brand transition-[width] duration-300" style={{ width: `${((i + 1) / steps.length) * 100}%` }} />
       </div>
-      <div lang={lang} dir={dir} aria-live={playing ? "off" : "polite"} className={`px-5 pt-4 wrap-anywhere ${fill ? "h-28 overflow-y-auto" : "min-h-32"}`}>
+      <div lang={lang} dir={dir} aria-live={playing ? "off" : "polite"} className={`px-5 pt-4 wrap-anywhere ${fill ? "h-28 shrink-0 overflow-y-auto sideways:h-auto" : "min-h-32"}`}>
         <p className="font-bold">
           {i + 1}. <span dangerouslySetInnerHTML={{ __html: inlineMd(step.title) }} />
         </p>

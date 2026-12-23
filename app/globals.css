@@ -63,6 +63,9 @@
   }
 }
 
+/* A phone held sideways, or a small embed: words go beside the picture, because the picture needs the height. */
+@custom-variant sideways (@media (max-height: 30rem) and (min-width: 35rem));
+
 @theme {
   --leading-hero: 1.02;
 }

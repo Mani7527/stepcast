@@ -1,3 +1,4 @@
+import { plainText } from "@/lib/format";
 import { imageSize } from "@/lib/image";
 import type { Guide } from "@/lib/types";
 import { cleanHighlight, cleanImage } from "@/lib/validate";
@@ -20,7 +21,8 @@ function numbers(count: number): string[] {
 }
 
 export default function GuideCard({ guide }: { guide: Guide | null }) {
-  const title = !guide ? "Show it once. Share the guide." : LATIN.test(guide.title) ? guide.title.slice(0, 90).trim() : "";
+  const words = guide ? plainText(guide.title) : "Show it once. Share the guide.";
+  const title = LATIN.test(words) ? words.slice(0, 90).trim() : "";
   const first = guide?.steps.find((s) => cleanImage(s.image));
   const shot = first ? cleanImage(first.image) : null;
   const px = shot ? imageSize(Buffer.from(shot.slice(shot.indexOf(",") + 1), "base64")) : null;

@@ -16,9 +16,12 @@ export default function GuideView({ guide, lang, dir, t }: { guide: Guide; lang:
   const steps = count(lang, t.guide.steps, guide.steps.length);
   return (
     <article {...langProps(guide.lang)} className="mx-auto w-full max-w-3xl wrap-anywhere">
-      <h1 className="text-3xl leading-tight font-bold tracking-tight sm:text-4xl">{guide.title}</h1>
+      <h1
+        className="text-3xl leading-tight font-bold tracking-tight sm:text-4xl"
+        dangerouslySetInnerHTML={{ __html: inlineMd(guide.title) }}
+      />
       {guide.summary && (
-        <p className="mt-3 text-lg text-muted" dangerouslySetInnerHTML={{ __html: inlineMd(guide.summary) }} />
+        <p className="mt-3 text-lg whitespace-pre-line text-muted" dangerouslySetInnerHTML={{ __html: inlineMd(guide.summary) }} />
       )}
       <p className="mt-3 text-sm text-faint">
         <bdi lang={lang} dir={dir}>
@@ -41,7 +44,7 @@ export default function GuideView({ guide, lang, dir, t }: { guide: Guide; lang:
               <span className="min-w-0" dangerouslySetInnerHTML={{ __html: inlineMd(s.title) }} />
             </h2>
             <p
-              className="mt-2 ps-10 text-ink/90 [&_code]:rounded [&_code]:bg-sunken [&_code]:px-1"
+              className="mt-2 ps-10 whitespace-pre-line text-ink/90 [&_code]:rounded [&_code]:bg-sunken [&_code]:px-1"
               dangerouslySetInnerHTML={{ __html: inlineMd(s.description) }}
             />
             {s.tip && (
@@ -77,7 +80,7 @@ export function Highlight({ at, animate = false }: { at: unknown; animate?: bool
   if (!h) return null;
   return (
     <span
-      className={`pointer-events-none absolute aspect-square w-[clamp(1.6rem,7%,3rem)] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[#e8412f] shadow-[0_0_0_6px_rgba(232,65,47,0.25)] ${animate ? "animate-ring" : ""}`}
+      className={`pointer-events-none absolute aspect-square w-[clamp(1.6rem,7%,3rem)] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[#e8412f] shadow-[0_0_0_6px_rgba(232,65,47,0.25)] forced-color-adjust-none ${animate ? "animate-ring" : ""}`}
       style={{ left: `${h.x}%`, top: `${h.y}%`, ...(animate ? { transform: "translate(-50%,-50%)", translate: "none" } : {}) }}
     />
   );

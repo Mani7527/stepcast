@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { send } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
+import { focusNext } from "@/lib/focus";
+import { plainText } from "@/lib/format";
 import {
   editLink,
   forgetPublished,
@@ -13,31 +16,36 @@ import {
 } from "@/lib/history";
 import { localPath } from "@/lib/i18n/config";
 import { date, fill } from "@/lib/i18n/format";
+import { KEYS_AT_ONCE } from "@/lib/limits";
 import { shareBase } from "@/lib/site";
 import type { GuideStats } from "@/lib/types";
 import Forgets from "./Forgets";
 import { useI18n } from "./I18n";
 import Stats from "./Stats";
+import { useStatus } from "./useStatus";
 
-/** How many guides /api/stats answers for at a time. */
-const STATS_AT_ONCE = 50;
-
-/** "Your published guides": links this browser has published, newest first. */
-export default function PublishedList() {
+/**
+ * The guides this browser knows, last used first: those published here, and those opened with a private edit link. With
+ * `only`, just the ones with these ids.
+ */
+export default function PublishedList({ only }: { only?: string[] }) {
   const { lang, t, explain } = useI18n();
   const raw = useSyncExternalStore(subscribePublished, publishedSnapshot, () => null);
-  const list = useMemo(() => parsePublished(raw), [raw]);
+  const wanted = only?.join(" "); // as text, because the array is a new one every time
+  const list = useMemo(() => {
+    const ids = wanted?.split(" ");
+    return parsePublished(raw).filter((e) => !ids || ids.includes(e.id));
+  }, [raw, wanted]);
   const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ text: string; n: number } | null>(null);
-  /** Each message is a new node, so screen readers announce it even when it repeats the last one. */
-  const say = (text: string | null) => setMsg((m) => (text === null ? null : { text, n: (m?.n ?? 0) + 1 }));
+  const { status, say } = useStatus();
   const heading = useRef<HTMLHeadingElement>(null);
+  const rows = useRef<HTMLUListElement>(null);
   const [stats, setStats] = useState<Record<string, GuideStats>>({});
   useEffect(() => {
     let live = true;
-    const guides = list.flatMap((e) => (e.deleteToken ? { id: e.id, token: e.deleteToken } : []));
-    for (let i = 0; i < guides.length; i += STATS_AT_ONCE) {
-      send("POST", "/api/stats", { guides: guides.slice(i, i + STATS_AT_ONCE) })
+    const guides = list.flatMap((e) => (e.deleteToken ? [{ id: e.id, token: e.deleteToken }] : []));
+    for (let i = 0; i < guides.length; i += KEYS_AT_ONCE) {
+      send("POST", "/api/stats", { guides: guides.slice(i, i + KEYS_AT_ONCE) })
         .then((res) => res.json())
         .then((json) => live && setStats((all) => ({ ...all, ...json.stats })))
         .catch(() => {}); // the list is just as useful without
@@ -46,38 +54,42 @@ export default function PublishedList() {
       live = false;
     };
   }, [list]);
-  if (list.length === 0 && !msg) return null;
+  // With a message, the section stays when its last guide is gone.
+  if (list.length === 0 && !status) return null;
 
-  const named = (e: PublishedEntry) => ({ title: e.title || t.common.untitled });
+  const named = (e: PublishedEntry) => ({ title: plainText(e.title) || t.common.untitled });
 
-  async function remove(e: PublishedEntry) {
-    if (!confirm(fill(t.common.confirmDelete, named(e)))) return;
+  /** Take row `i` off the list and say why. The keyboard goes on from the next one. */
+  function drop(e: PublishedEntry, i: number, why: string) {
+    flushSync(() => {
+      forgetPublished(e.id);
+      say(fill(why, named(e)));
+    });
+    focusNext(rows.current, i, heading.current);
+  }
+
+  async function remove(e: PublishedEntry, i: number) {
+    if (busy || !confirm(fill(t.common.confirmDelete, named(e)))) return;
     setBusy(e.id);
     say(null);
     try {
       await send("DELETE", `/api/guides/${e.id}`, { token: e.deleteToken });
-      forgetPublished(e.id);
-      say(fill(t.published.deleted, named(e)));
+      drop(e, i, t.published.deleted);
     } catch (err) {
       say(explain(err));
     } finally {
       setBusy(null);
-      // The clicked row may be gone: keep keyboard focus somewhere sensible.
-      heading.current?.focus();
     }
+  }
+
+  function hide(e: PublishedEntry, i: number) {
+    if (busy || (e.deleteToken && !confirm(fill(t.published.confirmRemove, named(e))))) return;
+    drop(e, i, t.published.removed);
   }
 
   async function share(e: PublishedEntry) {
     const link = editLink(shareBase(), lang, e.id, e.deleteToken!);
-    say((await copyText(link)) ? t.common.editLinkCopied : link);
-  }
-
-  function hide(e: PublishedEntry) {
-    if (e.deleteToken && !confirm(fill(t.published.confirmRemove, named(e)))) return;
-    forgetPublished(e.id);
-    // The message also keeps this section (and the heading that gets focus) on screen when the list is now empty.
-    say(fill(t.published.removed, named(e)));
-    heading.current?.focus();
+    say((await copyText(link)) ? t.common.editLinkCopied : `${t.common.editLinkNotCopied} ${link}`);
   }
 
   return (
@@ -85,12 +97,12 @@ export default function PublishedList() {
       <h2 ref={heading} tabIndex={-1} className="text-xl font-bold outline-none">
         {t.published.title}
       </h2>
-      <p role="status" className="mt-2 text-sm text-ink empty:mt-0">
-        {msg && <span key={msg.n}>{msg.text}</span>}
+      <p role="status" className="status text-sm">
+        {status}
       </p>
       {list.length > 0 && (
-        <ul className="mt-3 divide-y divide-line rounded-xl border border-line bg-surface">
-          {list.map((e) => (
+        <ul ref={rows} className="mt-3 divide-y divide-line rounded-xl border border-line bg-surface">
+          {list.map((e, i) => (
             <li key={e.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
               <div className="min-w-60 flex-1">
                 <a href={e.url} target="_blank" rel="noreferrer" className="font-bold wrap-anywhere hover:underline">
@@ -119,19 +131,19 @@ export default function PublishedList() {
                     <button
                       className="btn text-mark"
                       aria-label={fill(t.common.deleteNamed, named(e))}
-                      onClick={() => remove(e)}
-                      disabled={busy !== null}
+                      onClick={() => remove(e, i)}
+                      aria-disabled={busy !== null}
                     >
                       {busy === e.id ? t.published.deleting : t.common.delete}
                     </button>
                   </>
                 )}
                 <button
-                  onClick={() => hide(e)}
-                  disabled={busy !== null}
+                  onClick={() => hide(e, i)}
+                  aria-disabled={busy !== null}
                   title={t.published.remove}
                   aria-label={fill(t.published.removeNamed, named(e))}
-                  className="shrink-0 rounded px-1.5 text-faint hover:bg-sunken hover:text-ink disabled:opacity-50"
+                  className="shrink-0 rounded px-1.5 text-faint hover:bg-sunken hover:text-ink aria-disabled:opacity-50"
                 >
                   ✕
                 </button>

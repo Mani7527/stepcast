@@ -2,22 +2,28 @@
 
 import { useEffect, useState } from "react";
 import { useI18n } from "./I18n";
+import { useBrowserValue } from "./useBrowserValue";
 
-/** One view per guide per browser session, counted without cookies or any identifier. */
-export function CountView({ id }: { id: string }) {
-  useEffect(() => {
-    try {
-      const key = `stepcast:viewed:${id}`;
-      if (sessionStorage.getItem(key)) return;
-      sessionStorage.setItem(key, "1");
-    } catch {}
-    send(id, "view");
-  }, [id]);
-  return null;
+// One view and one answer per guide per browser session, counted without cookies or any identifier.
+
+const viewed = (id: string) => `stepcast:viewed:${id}`;
+const answered = (id: string) => `stepcast:answered:${id}`;
+
+function happened(key: string): boolean {
+  try {
+    return sessionStorage.getItem(key) !== null;
+  } catch {
+    return false; // storage is switched off for this site
+  }
 }
 
-function send(id: string, event: string) {
-  return fetch(`/api/guides/${id}/event`, {
+/** Counts an event on the server, unless it was counted before. */
+function countOnce(key: string, id: string, event: "view" | "helpful" | "unhelpful") {
+  if (happened(key)) return;
+  try {
+    sessionStorage.setItem(key, "1");
+  } catch {}
+  fetch(`/api/guides/${id}/event`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ event }),
@@ -25,16 +31,22 @@ function send(id: string, event: string) {
   }).catch(() => {});
 }
 
+export function CountView({ id }: { id: string }) {
+  useEffect(() => countOnce(viewed(id), id, "view"), [id]);
+  return null;
+}
+
 export function Helpful({ id }: { id: string }) {
   const t = useI18n().t.reactions;
-  const [done, setDone] = useState(false);
-  const answer = (event: string) => {
-    setDone(true);
-    send(id, event);
+  const before = useBrowserValue(() => happened(answered(id)), false);
+  const [now, setNow] = useState(false);
+  const answer = (event: "helpful" | "unhelpful") => {
+    setNow(true);
+    countOnce(answered(id), id, event);
   };
   return (
     <div role="status" className="flex flex-wrap items-center gap-3 print:hidden">
-      {done ? (
+      {before || now ? (
         <p>{t.thanks}</p>
       ) : (
         <>

@@ -10,15 +10,21 @@ export function escapeHtml(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
-/** Minimal inline markdown: **bold**, `code`. Input is escaped first, so output is safe HTML. */
+/**
+ * The two marks a guide's text can have: `code` and **bold**. Code comes first, so asterisks in it are just asterisks.
+ * Every character can be read in one way only: otherwise a text full of backticks could keep the server busy for hours.
+ */
+const MARKS = /`([^`\n]+)`|\*\*((?:`[^`\n]+`|`(?![^`\n]+`)|[^`\n])+?)\*\*/g;
+
+/** A guide's text as HTML. It is escaped first, so the result is safe. */
 export function inlineMd(s: string) {
-  return escapeHtml(s)
-    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/`(.+?)`/g, "<code>$1</code>");
+  const html = (text: string): string =>
+    text.replace(MARKS, (_, code, bold) => (code ? `<code>${code}</code>` : `<strong>${html(bold)}</strong>`));
+  return html(escapeHtml(s));
 }
 
-/** The same text with no markdown marks: for captions, voice-over and anywhere HTML can't go. */
-export const plainText = (s: string) => s.replace(/\*\*(.+?)\*\*/g, "$1").replace(/`(.+?)`/g, "$1");
+/** The same text without its marks: for captions, voice-over and anywhere HTML can't go. */
+export const plainText = (s: string): string => s.replace(MARKS, (_, code, bold) => code ?? plainText(bold));
 
 /** Split text by the browser's rules for any language: Japanese, Chinese and Thai have no spaces between words. */
 export const segments = (text: string, by: "word" | "sentence", lang?: string) =>
@@ -52,18 +58,52 @@ const words = (g: Guide) => {
   return { step: (i: number) => fill(step, { n: i + 1 }), colon, madeWith };
 };
 
-/**
- * A guide's own words in a Markdown file. **Bold** and `code` mean the same there; a tag such as <div> would vanish, and
- * a backslash or &lt; would turn into something else. Inside `code` everything is shown as it is.
- */
-const md = (s: string) => s.replace(/(`.+?`)|[\\<]|&(?=#?\w+;)/g, (m, code) => code ?? "\\" + m);
+/** What means something in Markdown, but not on our page. Web addresses stay as they are, or their links would break. */
+const escapeMd = (s: string) =>
+  s.replace(
+    /(https?:\/\/[^\s<]+)|[\\<*~`[\]]|&(?=#?\w+;)|(?<![\p{L}\p{N}_])_+|_+(?![\p{L}\p{N}_])/gu,
+    (m, address) => address ?? m.replace(/./g, "\\$&"),
+  );
+
+/** One line of a guide's text in a Markdown file. */
+function mdLine(s: string): string {
+  let out = "";
+  let at = 0;
+  for (const { 0: mark, 1: code, 2: bold, index } of s.matchAll(MARKS)) {
+    const end = index + mark.length;
+    out += escapeMd(s.slice(at, index));
+    if (code) out += mark;
+    else {
+      // Markdown doesn't see the end of **「保存」**を as one, because a letter follows right after the bracket; nor of **a****b**.
+      const open = /^\s|^[\p{P}\p{S}]/u.test(bold) && /[^\s\p{P}\p{S}]$/u.test(s.slice(0, index));
+      const close = /\s$|[\p{P}\p{S}]$/u.test(bold) && /^[^\s\p{P}\p{S}]/u.test(s.slice(end));
+      out += open || close || s.startsWith("**", end) || bold !== bold.trim() ? `<b>${mdLine(bold)}</b>` : `**${mdLine(bold)}**`;
+    }
+    at = end;
+  }
+  return out + escapeMd(s.slice(at));
+}
+
+/** A guide's own words in a Markdown file, escaped so that they look the same there as on the page. */
+const md = (s: string) =>
+  s
+    .split("\n")
+    .map((line) =>
+      mdLine(line.trim())
+        .replace(/^(#{1,6}(?=\s|$)|>|=+$|[-+](?=[\s-]|$))/, "\\$1") // a heading, a quote or a list
+        .replace(/^(\d{1,9})([.)](?=\s|$))/, "$1\\$2")
+        .replace(/(?<=\s)(#+)$/, "\\$1"),
+    )
+    .join("\n")
+    .replace(/(?<=[^\n])\n(?=[^\n])/g, "\\\n");
 
 export function toMarkdown(g: Guide, withImages: boolean) {
   const { step, colon, madeWith } = words(g);
-  const lines = [`# ${md(g.title)}`, "", md(g.summary), ""];
+  const line = (s: string) => md(s.replace(/\s+/g, " "));
+  const lines = [`# ${line(g.title)}`, "", md(g.summary), ""];
   g.steps.forEach((s, i) => {
-    lines.push(`## ${step(i)}${colon}${md(s.title)}`, "", md(s.description), "");
-    if (s.tip) lines.push(`> 💡 ${md(s.tip)}`, "");
+    lines.push(`## ${step(i)}${colon}${line(s.title)}`, "", md(s.description), "");
+    if (s.tip) lines.push(`> 💡 ${line(s.tip)}`, "");
     if (withImages && s.image) lines.push(`![${step(i)}](${s.image})`, "");
   });
   lines.push("---", `_${madeWith}_`);
@@ -83,7 +123,7 @@ export function withImageUrls(g: Guide, id: string): Guide {
 
 /** Ready-to-paste embed code for a published guide. */
 export const embedCode = (base: string, id: string, title: string) =>
-  `<iframe src="${base}/embed/${id}" title="${escapeHtml(title)}" width="100%" height="640" style="border:0" loading="lazy" allowfullscreen></iframe>`;
+  `<iframe src="${base}/embed/${id}" title="${escapeHtml(plainText(title))}" width="100%" height="640" style="border:0" loading="lazy" allowfullscreen></iframe>`;
 
 function highlightHtml(at: unknown) {
   const h = cleanHighlight(at);
@@ -111,17 +151,18 @@ export function toHtml(g: Guide) {
 
   return `<!DOCTYPE html>
 <html lang="${langProps(g.lang).lang}" dir="${langProps(g.lang).dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${escapeHtml(g.title)}</title>
+<title>${escapeHtml(plainText(g.title))}</title>
 <style>
 body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:820px;margin:40px auto;padding:0 20px;color:#18181b;line-height:1.6;overflow-wrap:anywhere}
 h1{font-size:2rem;margin-bottom:.25rem}.summary{color:#52525b;margin-top:0}
-.step{margin:36px 0;page-break-inside:avoid}h2{font-size:1.15rem;display:flex;gap:10px;align-items:center}
+.summary,.step p{white-space:pre-line}.step{margin:36px 0;page-break-inside:avoid}h2{font-size:1.15rem;display:flex;gap:10px;align-items:center}
 .t{min-width:0}.n{flex-shrink:0;background:#0b5b50;color:#fff;border-radius:999px;min-width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;font-size:.9rem}
 .tip{background:#fef9c3;border-radius:8px;padding:8px 12px}.shot{position:relative;width:fit-content;max-width:100%;margin:0 auto;border:1px solid #e4e4e7;border-radius:10px;overflow:hidden}
-.shot img{display:block;max-width:100%;max-height:80vh}@media print{.shot img{max-height:17cm}}.hl{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border:3px solid #e8412f;border-radius:999px;box-shadow:0 0 0 4px rgba(232,65,47,.25)}
+.shot img{display:block;max-width:100%;max-height:80vh}@media print{.shot img{max-height:17cm}}
+.hl{position:absolute;width:clamp(1.6rem,7%,3rem);aspect-ratio:1;box-sizing:border-box;transform:translate(-50%,-50%);border:3px solid #e8412f;border-radius:999px;box-shadow:0 0 0 6px rgba(232,65,47,.25);forced-color-adjust:none}
 code{background:#f4f4f5;padding:1px 5px;border-radius:4px}footer{color:#a1a1aa;font-size:.85rem;margin:48px 0}
 </style></head><body>
-<h1>${escapeHtml(g.title)}</h1>
+<h1>${inlineMd(g.title)}</h1>
 <p class="summary">${inlineMd(g.summary)}</p>
 ${steps}
 <footer>${madeWith}</footer>

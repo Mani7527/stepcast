@@ -4,7 +4,7 @@ import GuideView from "@/components/GuideView";
 import Link from "@/components/Link";
 import { CountView, Helpful } from "@/components/Reactions";
 import ShareBar from "@/components/ShareBar";
-import { withImageUrls } from "@/lib/format";
+import { plainText, withImageUrls } from "@/lib/format";
 import { rich } from "@/lib/i18n/rich";
 import { getI18n } from "@/lib/i18n/server";
 import { getGuide } from "@/lib/store";
@@ -17,7 +17,8 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/g/[id]">):
   const { pages } = await getI18n();
   const guide = await getGuide(id);
   if (!guide) return { title: pages.guide.notFoundTitle };
-  const { title, summary: description } = guide;
+  const title = plainText(guide.title);
+  const description = plainText(guide.summary);
   // Drawn by app/g/[id]/opengraph-image.tsx: like the page's address, the same in every language.
   const images = [{ url: `/g/${id}/opengraph-image`, width: 1200, height: 630, type: "image/png", alt: pages.guide.cardAlt }];
   return {

@@ -124,7 +124,7 @@ export const en = {
       intro:
         "Share a tab or window, do the task once while explaining it out loud, then hit stop. StepCast picks the key screenshots and writes the guide.",
       topic: "What are you showing? (optional)",
-      topicExample: "e.g. How to create a GitHub repository",
+      topicExample: "e.g. Create a GitHub repository",
       speak: "I'll narrate in",
       write: "Write the guide in",
       narrate: "Record my voice narration",

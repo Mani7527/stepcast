@@ -115,7 +115,7 @@ const ptBR: Dictionary = {
       intro:
         "Compartilhe uma aba ou janela, faça a tarefa uma vez explicando em voz alta e pare a gravação. O StepCast escolhe as capturas de tela mais importantes e escreve o guia.",
       topic: "O que você vai mostrar? (opcional)",
-      topicExample: "Por exemplo: Como criar um repositório no GitHub",
+      topicExample: "Ex.: Criar repositório no GitHub",
       speak: "Vou falar em",
       write: "Escrever o guia em",
       narrate: "Gravar minha voz",

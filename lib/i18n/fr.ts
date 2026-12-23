@@ -115,7 +115,7 @@ const fr: Dictionary = {
       intro:
         "Partagez un onglet ou une fenêtre, faites la tâche une fois en l’expliquant à voix haute, puis arrêtez l’enregistrement. StepCast choisit les captures clés et rédige le guide.",
       topic: "Que voulez-vous montrer ? (facultatif)",
-      topicExample: "Par exemple : Créer un dépôt GitHub",
+      topicExample: "Ex. : Créer un dépôt GitHub",
       speak: "Je vais parler en",
       write: "Rédiger le guide en",
       narrate: "Enregistrer ma voix",

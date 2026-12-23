@@ -118,7 +118,7 @@ const de: Dictionary = {
       intro:
         "Teile einen Tab oder ein Fenster, erledige die Aufgabe einmal, erkläre sie dabei laut und beende dann die Aufnahme. StepCast wählt die wichtigsten Screenshots aus und schreibt die Anleitung.",
       topic: "Was zeigst du? (optional)",
-      topicExample: "z. B. Ein GitHub-Repository anlegen",
+      topicExample: "z. B. GitHub-Repository anlegen",
       speak: "Ich spreche",
       write: "Anleitung schreiben auf",
       narrate: "Meine Stimme aufnehmen",

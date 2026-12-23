@@ -115,7 +115,7 @@ const es: Dictionary = {
       intro:
         "Comparte una pestaña o una ventana, haz la tarea una vez mientras la explicas en voz alta y detén la grabación. StepCast elige las capturas clave y escribe la guía.",
       topic: "¿Qué vas a mostrar? (opcional)",
-      topicExample: "Por ejemplo: Cómo crear un repositorio en GitHub",
+      topicExample: "Ej.: Crear un repositorio en GitHub",
       speak: "Voy a hablar en",
       write: "Escribir la guía en",
       narrate: "Grabar mi voz",

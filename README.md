@@ -23,9 +23,9 @@
 - **Accessible.** The editor and the walkthrough work from the keyboard, and automated WCAG 2.2 AA checks (axe) pass on every page, in light and dark.
 - **Accounts are optional.** Sign in with Google or GitHub to see your guides on every device.
 
-| Guided walkthrough | Phone, dark mode |
+| Guided walkthrough, and the site in Arabic | Phone, dark mode |
 |---|---|
-| ![Walkthrough zoomed in on the button to click](docs/screenshots/walkthrough.jpg) | ![The home page on a phone in dark mode](docs/screenshots/phone.jpg) |
+| ![Walkthrough zoomed in on the button to click](docs/screenshots/walkthrough.jpg)<br><br>![The home page in Arabic, with the whole layout mirrored](docs/screenshots/arabic.jpg) | ![The home page on a phone in dark mode](docs/screenshots/phone.jpg) |
 
 ## How it works
 

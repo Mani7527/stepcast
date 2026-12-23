@@ -112,7 +112,7 @@ const id: Dictionary = {
       intro:
         "Bagikan sebuah tab atau jendela, lakukan tugasnya sekali sambil menjelaskan, lalu hentikan rekaman. StepCast memilih tangkapan layar yang penting dan menulis panduannya.",
       topic: "Apa yang ingin Anda tunjukkan? (opsional)",
-      topicExample: "misalnya: Cara membuat repositori GitHub",
+      topicExample: "Misal: Membuat repositori GitHub",
       speak: "Saya berbicara dalam",
       write: "Tulis panduan dalam",
       narrate: "Rekam suara saya",

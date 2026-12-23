@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCoverings, byPicture, type Coverings, flagExposed, type Target } from "@/lib/hiding";
+import { applyCoverings, byPicture, type Coverings, flagExposed, remember, type Target } from "@/lib/hiding";
 import { covers, sameSpot } from "@/lib/redact";
 import type { Flag, Work } from "@/lib/types";
 
@@ -21,7 +21,7 @@ const images = (w: Work) => [w.guide.steps.map((s) => s.image), w.frames.map((f)
 /** As the editor does it, with "A" becoming "A*". */
 function hide(w: Work, targets: Target[], done: Coverings = new Map()) {
   const made: Coverings = new Map([...byPicture(targets)].map(([image, items]) => [image, { to: `${image}*`, items }]));
-  for (const [image, m] of made) done.set(image, m);
+  remember(made, done);
   return applyCoverings(w, made);
 }
 
@@ -32,9 +32,10 @@ describe("areas", () => {
     expect(covers(box(15, 10), box(10, 10))).toBe(false);
     expect(covers(box(50, 50), box(10, 10))).toBe(false);
   });
-  it("are the same spot when one is mostly inside the other", () => {
-    expect(sameSpot(box(10, 10, 4, 4), box(9, 9))).toBe(true);
+  it("are the same spot when about half of the second is in the first", () => {
+    expect(sameSpot(box(12, 12), box(10, 10))).toBe(true);
     expect(sameSpot(box(10, 10), box(19, 10))).toBe(false);
+    expect(sameSpot(box(10, 10, 4, 4), box(9, 9))).toBe(false); // the rest of it can still be seen
   });
 });
 
@@ -67,6 +68,21 @@ describe("taking it back", () => {
     expect(flagExposed(once, done).flags).toEqual([{ image: "A*", area: box(60, 60), what: "", undone: true }]);
     // Back to the very start: the AI's own mark is there again, and isn't doubled.
     expect(flagExposed(start, done).flags).toEqual([flag("A"), { image: "A", area: box(60, 60), what: "", undone: true }]);
+  });
+
+  it("also points out what was hidden and taken back before something else was hidden there", () => {
+    const done: Coverings = new Map();
+    const start = work([]);
+    hide(start, [{ image: "A", area: box(10, 10), what: "" }], done);
+    hide(start, [{ image: "A", area: box(60, 60), what: "" }], done);
+    expect(flagExposed(start, done).flags.map((f) => f.area.x)).toEqual([10, 60]);
+  });
+
+  it("also points out a big area with one of the AI's marks in it", () => {
+    const done: Coverings = new Map();
+    const start = work([flag("A", box(30, 30, 5, 5))]);
+    hide(start, [{ image: "A", area: box(10, 10, 60, 60), what: "" }], done);
+    expect(flagExposed(start, done).flags).toHaveLength(2);
   });
 
   it("changes nothing when everything is still hidden", () => {

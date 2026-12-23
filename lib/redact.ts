@@ -27,8 +27,8 @@ const shared = (a: Area, b: Area) =>
 /** Whether hiding `by` also hides `area`. A drag seldom reaches every last pixel of the AI's box, so nearly all of it will do. */
 export const covers = (by: Area, area: Area) => shared(by, area) >= 0.9 * area.w * area.h;
 
-/** Whether two areas are around the same thing. Nobody draws the same box twice. */
-export const sameSpot = (a: Area, b: Area) => shared(a, b) >= 0.5 * Math.min(a.w * a.h, b.w * b.h);
+/** Whether `by` is another go at `area`: around the same thing, but nobody draws the same box twice. */
+export const sameSpot = (by: Area, area: Area) => shared(by, area) >= 0.4 * area.w * area.h;
 
 /** Whole-pixel bounds for an area, always covering at least the area asked for. */
 export function toPixels(area: Area, width: number, height: number) {

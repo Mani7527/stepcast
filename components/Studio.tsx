@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { fetchWork, send } from "@/lib/api";
 import { blobToBase64, FrameSampler, pickFrames, sampleVideoFile, shrinkFrame, startTicker } from "@/lib/capture";
 import {
@@ -163,7 +163,6 @@ export default function Studio({ languages }: { languages: Record<string, string
   const [allDrafts, setAllDrafts] = useState(false);
   /** This browser refused to save the changes in the editor. */
   const [notKept, setNotKept] = useState(false);
-  const stopRef = useRef<() => void>(() => {});
   const speechSupported = useSyncExternalStore(
     noopSubscribe,
     () => Boolean(getSpeechRecognition()),
@@ -267,10 +266,7 @@ export default function Studio({ languages }: { languages: Record<string, string
   // Before the page is painted, so the guide that was open doesn't flash by.
   useLayoutEffect(() => onNewGuide(close), [close]);
 
-  useEffect(() => {
-    stopRef.current = () => void stopRecording();
-  });
-
+  const onLeave = useEffectEvent(() => void stopRecording());
   useEffect(() => {
     const r = rec.current;
     r.shown = true;
@@ -278,7 +274,7 @@ export default function Studio({ languages }: { languages: Record<string, string
       // Next.js keeps this page alive in the background when you navigate away, but runs this cleanup.
       // Finish a recording in progress (so it isn't silently lost), then release the screen and mic.
       r.shown = false;
-      if (r.active) stopRef.current();
+      if (r.active) onLeave();
       r.active = false;
       r.stopTicks?.();
       r.display?.getTracks().forEach((t) => t.stop());

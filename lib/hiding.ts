@@ -44,6 +44,13 @@ function exposed(image: string, coverings: Coverings): Target[] {
   return out;
 }
 
+/** Keep what was hidden just now, next to what was hidden from the same picture before and taken back. */
+export function remember(made: Coverings, coverings: Coverings) {
+  for (const [image, { to, items }] of made) {
+    if (to !== image) coverings.set(image, { to, items: [...exposed(image, coverings), ...items] });
+  }
+}
+
 /** After Undo or Redo: point out again what was hidden and can now be seen. */
 export function flagExposed(work: Work, coverings: Coverings): Work {
   const images = new Set([...work.guide.steps.flatMap((s) => s.image ?? []), ...work.frames.map((f) => f.dataUrl)]);

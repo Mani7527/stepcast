@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { call, fetchWork, send } from "@/lib/api";
 import { shrinkFrame } from "@/lib/capture";
 import { copyText } from "@/lib/clipboard";
 import { draftKey } from "@/lib/drafts";
 import { AppError } from "@/lib/errors";
 import { download, embedCode, slugify, toHtml, toMarkdown } from "@/lib/format";
-import { applyCoverings, byPicture, type Coverings, flagExposed, type Target } from "@/lib/hiding";
+import { applyCoverings, byPicture, type Coverings, flagExposed, remember, type Target } from "@/lib/hiding";
 import { editLink, findPublished, rememberPublished } from "@/lib/history";
 import { count, date, fill, list, number, plural, seconds } from "@/lib/i18n/format";
 import { rich } from "@/lib/i18n/rich";
@@ -112,19 +113,16 @@ export default function Editor({ work, editing, published, savedAt, languages, w
   const undo = () => travel(undoStep);
   const redo = () => travel(redoStep);
 
-  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
-  useEffect(() => {
-    keys.current = (e) => {
-      if (busy || preview || video || !(e.metaKey || e.ctrlKey) || e.altKey) return;
-      const k = e.key.toLowerCase();
-      if (k !== "z" && k !== "y") return;
-      e.preventDefault();
-      if (k === "y" || e.shiftKey) redo();
-      else undo();
-    };
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    if (busy || preview || video || !(e.metaKey || e.ctrlKey) || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k !== "z" && k !== "y") return;
+    e.preventDefault();
+    if (k === "y" || e.shiftKey) redo();
+    else undo();
   });
   useEffect(() => {
-    const on = (e: KeyboardEvent) => keys.current(e);
+    const on = (e: KeyboardEvent) => onKey(e);
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
   }, []);
@@ -133,12 +131,13 @@ export default function Editor({ work, editing, published, savedAt, languages, w
   const patchStep = (id: string, p: Partial<Step>, field: string | null = null) =>
     patch({ steps: latest.current.guide.steps.map((s) => (s.id === id ? { ...s, ...p } : s)) }, field && `${id}.${field}`);
   const move = (from: number, to: number) => {
-    const moved = moveItem(guide.steps, from, to);
-    if (moved !== guide.steps) patch({ steps: moved });
+    const before = latest.current.guide.steps;
+    const moved = moveItem(before, from, to);
+    if (moved !== before) patch({ steps: moved });
   };
-  const remove = (id: string) => patch({ steps: guide.steps.filter((s) => s.id !== id) });
+  const remove = (id: string) => patch({ steps: latest.current.guide.steps.filter((s) => s.id !== id) });
   const addAfter = (i: number) => {
-    const more = [...guide.steps];
+    const more = [...latest.current.guide.steps];
     more.splice(i + 1, 0, { id: uid(), title: t.newStep, description: "", image: null, highlight: null });
     patch({ steps: more });
   };
@@ -162,7 +161,7 @@ export default function Editor({ work, editing, published, savedAt, languages, w
       for (const [image, items] of byPicture(targets)) {
         made.set(image, { to: await redactImage(image, items.map((i) => i.area)), items });
       }
-      for (const [image, m] of made) if (m.to !== image) coverings.current.set(image, m);
+      remember(made, coverings.current);
       change(applyCoverings(latest.current, made));
       setMsg(t.hidden);
     } catch {
@@ -287,9 +286,8 @@ export default function Editor({ work, editing, published, savedAt, languages, w
   }
 
   function printPdf() {
-    setPreview(true);
-    // Once the preview is on the page.
-    setTimeout(() => printGuide((n) => confirm(count(site.lang, site.t.share.missing, n))), 100);
+    flushSync(() => setPreview(true)); // what gets printed is the preview
+    printGuide((n) => confirm(count(site.lang, site.t.share.missing, n)));
   }
 
   const { lang, dir } = langProps(guide.lang);

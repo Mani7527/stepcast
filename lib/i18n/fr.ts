@@ -12,9 +12,12 @@ const fr: Dictionary = {
       delete: "Supprimer",
       tryAgain: "Réessayer",
       copyLink: "Copier le lien",
+      copyFailed: "La copie automatique a échoué. Sélectionnez le lien et copiez-le.",
       copyEditLink: "Copier le lien privé de modification",
       editLinkCopied:
         "Lien privé de modification copié. Toute personne qui l’a peut modifier ou supprimer ce guide : gardez-le pour vous.",
+      editLinkNotCopied:
+        "La copie automatique a échoué. Sélectionnez ce lien privé de modification et copiez-le. Toute personne qui l’a peut modifier ou supprimer ce guide, gardez-le pour vous :",
       newGuide: "Nouveau guide",
       myGuides: "Mes guides",
       untitled: "Guide sans titre",
@@ -49,6 +52,7 @@ const fr: Dictionary = {
       back: "Précédent",
       next: "Suivant",
       noVoice: "Cet appareil n’a pas de voix pour cette langue : {language}.",
+      voiceFailed: "La voix ne fonctionne pas pour le moment.",
     },
     reactions: {
       question: "Ce guide vous a-t-il été utile ?",
@@ -81,6 +85,7 @@ const fr: Dictionary = {
       starting: "Démarrage",
       recording: "Enregistrement de la voix",
       making: "Création de la vidéo",
+      ready: "Votre vidéo est prête.",
       make: "Créer la vidéo",
       download: "Télécharger la vidéo",
     },
@@ -109,7 +114,7 @@ const fr: Dictionary = {
       share: "{percent} sur {n}",
     },
     published: {
-      title: "Publiés depuis ce navigateur",
+      title: "Guides publiés de ce navigateur",
       deleting: "Suppression…",
       deleted:
         "« {title} » a été supprimé. Son lien ne fonctionne plus. Des copies de ses captures peuvent rester en cache jusqu’à 5 minutes, et dans le navigateur des personnes qui l’ont déjà ouvert.",
@@ -117,7 +122,7 @@ const fr: Dictionary = {
       removeNamed: "Retirer « {title} » de cette liste",
       copyEditNamed: "Copier le lien privé de modification de « {title} »",
       confirmRemove:
-        "Retirer « {title} » de cette liste ? Son lien restera actif, et ce navigateur oubliera sa clé de suppression. Vous ne pourrez plus ni le modifier ni le supprimer.",
+        "Retirer « {title} » de cette liste ? Son lien restera actif, et ce navigateur oubliera sa clé de suppression. Vous ne pourrez alors plus le modifier ou le supprimer qu’avec son lien privé de modification.",
       removed: "« {title} » a été retiré de cette liste. Son lien reste actif.",
       note:
         "Cette liste est enregistrée uniquement dans ce navigateur, avec les clés qui vous permettent de modifier ou de supprimer chaque lien. Si vous effacez les données de ce site, seul le lien privé de modification d’un guide vous le permettra encore. « Supprimer » désactive un lien ; ✕ le retire seulement de cette liste.",
@@ -186,6 +191,7 @@ const fr: Dictionary = {
       fix: "Corriger la grammaire",
       translate: "Traduire en",
       chooseLanguage: "Choisir une langue",
+      translateNow: "Traduire",
       export: "Exporter",
       exportVideo: "Vidéo avec voix (MP4)",
       exportHtml: "Page web (HTML)",
@@ -218,12 +224,13 @@ const fr: Dictionary = {
       publishedCopied: "Publié. Le lien est copié.",
       updated: "Mis à jour.",
       updatedCopied: "Mis à jour. Le lien est copié.",
-      copyFailed: "La copie automatique a échoué. Sélectionnez le lien et copiez-le.",
       copyEmbed: "Copier le code d’intégration",
       embedCopied: "Code d’intégration copié. Collez-le dans le HTML de votre site.",
+      embedNotCopied: "La copie automatique a échoué. Sélectionnez ce code et copiez-le :",
       anyone: "Toute personne qui a le lien peut voir le guide.",
       canChange:
         "Pour le modifier ou le retirer plus tard, ouvrez Mes guides dans ce navigateur ou utilisez son lien privé de modification.",
+      inAccount: "Pour le modifier ou le retirer plus tard, ouvrez Mes guides.",
       keyNotSaved:
         "Ce navigateur n’a pas pu enregistrer la clé qui vous permet de modifier ou de supprimer ce lien plus tard. Copiez le lien privé de modification et gardez-le en lieu sûr.",
       noKey:
@@ -234,6 +241,7 @@ const fr: Dictionary = {
       seePublic: "Voir la version publique",
       usePublic: "Utiliser la version publique",
       usingPublic: "Voici la version publique. Utilisez Annuler pour retrouver la vôtre.",
+      useNewer: "Utiliser la version la plus récente",
       replace: "Le remplacer par le mien",
       title: "Titre du guide",
       summary: "Résumé",
@@ -310,7 +318,7 @@ const fr: Dictionary = {
       changedElsewhere: "Ce guide a été modifié ailleurs depuis que vous l’avez ouvert.",
       cantLoad: "Impossible de charger le guide. Réessayez dans un instant.",
       cantSave: "Impossible d’enregistrer le guide. Réessayez dans un instant.",
-      storageFull: "L’espace de stockage est plein. Il n’est pas possible de publier de nouveaux guides pour le moment.",
+      storageFull: "L’espace de stockage est plein. Il n’est pas possible d’enregistrer de guides pour le moment.",
       storageSetup:
         "Le stockage des guides de ce site n’est pas bien configuré. Si ce site est le vôtre, le journal du serveur indique ce qu’il faut corriger.",
       signInFirst: "Connectez-vous pour utiliser votre bibliothèque.",
@@ -523,7 +531,7 @@ const fr: Dictionary = {
         },
         {
           title: "Traduire le guide",
-          text: "Ouvrez **Réécrire avec l’IA** et choisissez une langue pour traduire tout le guide. Les noms des boutons restent tels qu’ils apparaissent à l’écran.",
+          text: "Ouvrez **Réécrire avec l’IA**, choisissez une langue, puis **Traduire** pour traduire tout le guide. Les noms des boutons restent tels qu’ils apparaissent à l’écran.",
         },
         {
           title: "Partager le lien",

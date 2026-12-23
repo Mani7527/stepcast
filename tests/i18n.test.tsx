@@ -87,6 +87,7 @@ describe("translations", () => {
     const mentions: [string, string][] = [
       [ui.studio.earlier, ui.common.myGuides],
       [ui.editor.canChange, ui.common.myGuides],
+      [ui.editor.inAccount, ui.common.myGuides],
       [ui.editor.changed, ui.editor.update],
       [ui.editor.rewritten, ui.editor.undo],
       [ui.editor.usingPublic, ui.editor.undo],
@@ -96,7 +97,8 @@ describe("translations", () => {
     ];
     for (const [text, button] of mentions) expect(text.toLowerCase()).toContain(button.toLowerCase());
     const bold = [...JSON.stringify(pages.sample).matchAll(/\*\*(.+?)\*\*/g)].map((m) => m[1]);
-    expect(bold).toEqual([ui.common.newGuide, ui.studio.start, ui.studio.upload, ui.editor.hide, ui.editor.rewrite, ui.editor.publish]);
+    const { hide, rewrite, translateNow, publish } = ui.editor;
+    expect(bold).toEqual([ui.common.newGuide, ui.studio.start, ui.studio.upload, hide, rewrite, translateNow, publish]);
   });
 
   it.each(LOCALES)("%s has the words on a button in the name it is called by, so that saying them presses it", (lang) => {

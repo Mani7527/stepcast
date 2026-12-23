@@ -12,9 +12,12 @@ const ptBR: Dictionary = {
       delete: "Excluir",
       tryAgain: "Tentar novamente",
       copyLink: "Copiar link",
+      copyFailed: "Não foi possível copiar automaticamente. Selecione o link e copie.",
       copyEditLink: "Copiar link privado de edição",
       editLinkCopied:
         "Link privado de edição copiado. Quem tiver esse link pode alterar ou excluir este guia, então guarde só para você.",
+      editLinkNotCopied:
+        "Não foi possível copiar automaticamente. Selecione este link privado de edição e copie. Quem tiver esse link pode alterar ou excluir este guia, então guarde só para você:",
       newGuide: "Novo guia",
       myGuides: "Meus guias",
       untitled: "Guia sem título",
@@ -49,6 +52,7 @@ const ptBR: Dictionary = {
       back: "Anterior",
       next: "Próximo",
       noVoice: "Este dispositivo não tem uma voz para este idioma: {language}.",
+      voiceFailed: "A voz não está funcionando agora.",
     },
     reactions: {
       question: "Este guia ajudou você?",
@@ -81,6 +85,7 @@ const ptBR: Dictionary = {
       starting: "Começando",
       recording: "Gravando a voz",
       making: "Criando o vídeo",
+      ready: "Seu vídeo está pronto.",
       make: "Criar vídeo",
       download: "Baixar vídeo",
     },
@@ -109,7 +114,7 @@ const ptBR: Dictionary = {
       share: "{percent} de {n}",
     },
     published: {
-      title: "Publicados neste navegador",
+      title: "Guias publicados deste navegador",
       deleting: "Excluindo…",
       deleted:
         "“{title}” foi excluído. O link não funciona mais. Cópias das capturas de tela podem ficar em cache por até 5 minutos, e no navegador de quem já abriu o guia.",
@@ -117,7 +122,7 @@ const ptBR: Dictionary = {
       removeNamed: "Remover “{title}” desta lista",
       copyEditNamed: "Copiar link privado de edição de “{title}”",
       confirmRemove:
-        "Remover “{title}” desta lista? O link continua no ar, e este navegador esquece a chave de exclusão. Depois disso, você não vai poder alterar nem excluir o guia.",
+        "Remover “{title}” desta lista? O link continua no ar, e este navegador esquece a chave de exclusão. Depois disso, você só vai poder alterar ou excluir o guia com o link privado de edição.",
       removed: "“{title}” foi removido desta lista. O link continua no ar.",
       note:
         "A lista fica salva só neste navegador, junto com as chaves que permitem editar ou excluir cada link. Se você limpar os dados deste site, só vai conseguir fazer isso com o link privado de edição de cada guia. “Excluir” tira o link do ar; ✕ só remove o guia desta lista.",
@@ -184,6 +189,7 @@ const ptBR: Dictionary = {
       fix: "Corrigir a gramática",
       translate: "Traduzir para",
       chooseLanguage: "Escolha um idioma",
+      translateNow: "Traduzir",
       export: "Exportar",
       exportVideo: "Vídeo com voz (MP4)",
       exportHtml: "Página da web (HTML)",
@@ -216,11 +222,12 @@ const ptBR: Dictionary = {
       publishedCopied: "Publicado. O link foi copiado.",
       updated: "Atualizado.",
       updatedCopied: "Atualizado. O link foi copiado.",
-      copyFailed: "Não foi possível copiar automaticamente. Selecione o link e copie.",
       copyEmbed: "Copiar código de incorporação",
       embedCopied: "Código copiado. Cole no HTML do seu site.",
+      embedNotCopied: "Não foi possível copiar automaticamente. Selecione este código e copie:",
       anyone: "Qualquer pessoa com o link pode ver o guia.",
       canChange: "Para alterar ou tirar do ar depois, abra Meus guias neste navegador ou use o link privado de edição.",
+      inAccount: "Para alterar ou tirar do ar depois, abra Meus guias.",
       keyNotSaved:
         "Este navegador não conseguiu salvar a chave que permite alterar ou excluir este link depois. Copie o link privado de edição e guarde em um lugar seguro.",
       noKey:
@@ -230,6 +237,7 @@ const ptBR: Dictionary = {
       seePublic: "Ver a versão pública",
       usePublic: "Usar a versão pública",
       usingPublic: "Esta é a versão pública. Use Desfazer para recuperar a sua.",
+      useNewer: "Usar a versão mais recente",
       replace: "Substituir pelo meu",
       title: "Título do guia",
       summary: "Resumo",
@@ -303,7 +311,7 @@ const ptBR: Dictionary = {
       changedElsewhere: "Este guia foi alterado em outro lugar depois que você o abriu.",
       cantLoad: "Não foi possível carregar o guia. Tente novamente daqui a pouco.",
       cantSave: "Não foi possível salvar o guia. Tente novamente daqui a pouco.",
-      storageFull: "O armazenamento está cheio, então não é possível publicar novos guias agora.",
+      storageFull: "O armazenamento está cheio, então não é possível salvar guias agora.",
       storageSetup:
         "O armazenamento de guias deste site não está configurado corretamente. Se o site é seu, o log do servidor mostra o que corrigir.",
       signInFirst: "Entre para usar sua biblioteca.",
@@ -513,7 +521,7 @@ const ptBR: Dictionary = {
         },
         {
           title: "Traduza",
-          text: "Abra **Reescrever com IA** e escolha um idioma para traduzir o guia inteiro. Os nomes dos botões ficam como aparecem na tela.",
+          text: "Abra **Reescrever com IA**, escolha um idioma e clique em **Traduzir** para traduzir o guia inteiro. Os nomes dos botões ficam como aparecem na tela.",
         },
         {
           title: "Compartilhe o link",

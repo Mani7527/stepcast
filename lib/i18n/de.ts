@@ -12,9 +12,12 @@ const de: Dictionary = {
       delete: "Löschen",
       tryAgain: "Erneut versuchen",
       copyLink: "Link kopieren",
+      copyFailed: "Automatisches Kopieren hat nicht geklappt. Markiere den Link und kopiere ihn.",
       copyEditLink: "Privaten Bearbeitungslink kopieren",
       editLinkCopied:
         "Privater Bearbeitungslink kopiert. Wer ihn hat, kann diese Anleitung ändern oder löschen. Behalte ihn also für dich.",
+      editLinkNotCopied:
+        "Automatisches Kopieren hat nicht geklappt. Markiere diesen privaten Bearbeitungslink und kopiere ihn. Wer ihn hat, kann diese Anleitung ändern oder löschen. Behalte ihn also für dich:",
       newGuide: "Neue Anleitung",
       myGuides: "Meine Anleitungen",
       untitled: "Anleitung ohne Titel",
@@ -49,6 +52,7 @@ const de: Dictionary = {
       back: "Zurück",
       next: "Weiter",
       noVoice: "Dieses Gerät hat keine Stimme für diese Sprache: {language}.",
+      voiceFailed: "Die Stimme funktioniert gerade nicht.",
     },
     reactions: {
       question: "Hat dir diese Anleitung geholfen?",
@@ -81,6 +85,7 @@ const de: Dictionary = {
       starting: "Wird gestartet",
       recording: "Stimme wird aufgenommen",
       making: "Video wird erstellt",
+      ready: "Dein Video ist fertig.",
       make: "Video erstellen",
       download: "Video herunterladen",
     },
@@ -112,7 +117,7 @@ const de: Dictionary = {
       share: "{percent} von {n}",
     },
     published: {
-      title: "Aus diesem Browser veröffentlicht",
+      title: "Veröffentlichte Anleitungen in diesem Browser",
       deleting: "Wird gelöscht …",
       deleted:
         "„{title}“ wurde gelöscht. Der Link funktioniert nicht mehr. Kopien der Screenshots können noch bis zu 5 Minuten im Cache bleiben, und in den Browsern von Leuten, die die Anleitung schon geöffnet haben.",
@@ -120,7 +125,7 @@ const de: Dictionary = {
       removeNamed: "„{title}“ aus dieser Liste entfernen",
       copyEditNamed: "Privaten Bearbeitungslink kopieren: „{title}“",
       confirmRemove:
-        "„{title}“ aus dieser Liste entfernen? Der Link bleibt online, und dieser Browser vergisst den Löschschlüssel. Du kannst die Anleitung danach nicht mehr ändern oder löschen.",
+        "„{title}“ aus dieser Liste entfernen? Der Link bleibt online, und dieser Browser vergisst den Löschschlüssel. Danach kannst du die Anleitung nur noch mit ihrem privaten Bearbeitungslink ändern oder löschen.",
       removed: "„{title}“ wurde aus dieser Liste entfernt. Der Link bleibt online.",
       note:
         "Die Liste ist nur in diesem Browser gespeichert, genau wie die Schlüssel, mit denen du die Links bearbeiten oder löschen kannst. Wenn du die Daten dieser Website löschst, geht das nur noch mit dem privaten Bearbeitungslink einer Anleitung. „Löschen“ nimmt einen Link offline; ✕ entfernt ihn nur aus dieser Liste.",
@@ -192,6 +197,7 @@ const de: Dictionary = {
       fix: "Grammatik korrigieren",
       translate: "Übersetzen in",
       chooseLanguage: "Sprache auswählen",
+      translateNow: "Übersetzen",
       export: "Exportieren",
       exportVideo: "Video mit Stimme (MP4)",
       exportHtml: "Webseite (HTML)",
@@ -224,12 +230,13 @@ const de: Dictionary = {
       publishedCopied: "Veröffentlicht. Der Link ist kopiert.",
       updated: "Aktualisiert.",
       updatedCopied: "Aktualisiert. Der Link ist kopiert.",
-      copyFailed: "Automatisches Kopieren hat nicht geklappt. Markiere den Link und kopiere ihn.",
       copyEmbed: "Einbettungscode kopieren",
       embedCopied: "Einbettungscode kopiert. Füge ihn in das HTML deiner Website ein.",
+      embedNotCopied: "Automatisches Kopieren hat nicht geklappt. Markiere diesen Code und kopiere ihn:",
       anyone: "Alle, die den Link haben, können die Anleitung sehen.",
       canChange:
         "Wenn du sie später ändern oder offline nehmen willst, öffne in diesem Browser „Meine Anleitungen“ oder nutze ihren privaten Bearbeitungslink.",
+      inAccount: "Wenn du sie später ändern oder offline nehmen willst, öffne „Meine Anleitungen“.",
       keyNotSaved:
         "Dieser Browser konnte den Schlüssel nicht speichern, mit dem du diesen Link später ändern oder löschen kannst. Kopiere den privaten Bearbeitungslink und bewahre ihn sicher auf.",
       noKey:
@@ -240,6 +247,7 @@ const de: Dictionary = {
       seePublic: "Öffentliche Fassung ansehen",
       usePublic: "Öffentliche Fassung verwenden",
       usingPublic: "Das ist die öffentliche Fassung. Mit „Rückgängig“ bekommst du deine zurück.",
+      useNewer: "Neuere Fassung verwenden",
       replace: "Durch meine ersetzen",
       title: "Titel der Anleitung",
       summary: "Zusammenfassung",
@@ -317,7 +325,7 @@ const de: Dictionary = {
       changedElsewhere: "Diese Anleitung wurde woanders geändert, nachdem du sie geöffnet hast.",
       cantLoad: "Die Anleitung konnte nicht geladen werden. Versuch es gleich noch einmal.",
       cantSave: "Die Anleitung konnte nicht gespeichert werden. Versuch es gleich noch einmal.",
-      storageFull: "Der Speicher ist voll, deshalb können gerade keine neuen Anleitungen veröffentlicht werden.",
+      storageFull: "Der Speicher ist voll, deshalb können gerade keine Anleitungen gespeichert werden.",
       storageSetup:
         "Der Speicher für Anleitungen ist auf dieser Website nicht richtig eingerichtet. Falls du die Website betreibst: Im Serverprotokoll steht, was zu tun ist.",
       signInFirst: "Melde dich an, um deine Bibliothek zu nutzen.",
@@ -534,7 +542,7 @@ const de: Dictionary = {
         },
         {
           title: "Anleitung übersetzen",
-          text: "Öffne **Mit KI umschreiben** und wähle eine Sprache, um die ganze Anleitung zu übersetzen. Namen von Schaltflächen bleiben so, wie sie auf dem Bildschirm stehen.",
+          text: "Öffne **Mit KI umschreiben**, wähle eine Sprache und dann **Übersetzen**, um die ganze Anleitung zu übersetzen. Namen von Schaltflächen bleiben so, wie sie auf dem Bildschirm stehen.",
         },
         {
           title: "Link teilen",

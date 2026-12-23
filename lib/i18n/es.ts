@@ -12,9 +12,12 @@ const es: Dictionary = {
       delete: "Eliminar",
       tryAgain: "Volver a intentar",
       copyLink: "Copiar enlace",
+      copyFailed: "No se pudo copiar automáticamente. Selecciona el enlace y cópialo.",
       copyEditLink: "Copiar enlace privado de edición",
       editLinkCopied:
         "Enlace privado de edición copiado. Quien lo tenga puede cambiar o eliminar esta guía, así que no lo compartas.",
+      editLinkNotCopied:
+        "No se pudo copiar automáticamente. Selecciona este enlace privado de edición y cópialo. Quien lo tenga puede cambiar o eliminar esta guía, así que no lo compartas:",
       newGuide: "Nueva guía",
       myGuides: "Mis guías",
       untitled: "Guía sin título",
@@ -49,6 +52,7 @@ const es: Dictionary = {
       back: "Anterior",
       next: "Siguiente",
       noVoice: "Este dispositivo no tiene ninguna voz para este idioma: {language}.",
+      voiceFailed: "La voz no funciona en este momento.",
     },
     reactions: {
       question: "¿Te sirvió esta guía?",
@@ -81,6 +85,7 @@ const es: Dictionary = {
       starting: "Empezando",
       recording: "Grabando la voz",
       making: "Creando el video",
+      ready: "Tu video está listo.",
       make: "Crear video",
       download: "Descargar video",
     },
@@ -108,7 +113,7 @@ const es: Dictionary = {
       share: "{percent} de {n}",
     },
     published: {
-      title: "Publicadas desde este navegador",
+      title: "Guías publicadas de este navegador",
       deleting: "Eliminando…",
       deleted:
         "Se eliminó “{title}”. Su enlace ya no funciona. Las copias de sus capturas pueden seguir en caché hasta 5 minutos, y en los navegadores de quienes ya la abrieron.",
@@ -116,7 +121,7 @@ const es: Dictionary = {
       removeNamed: "Quitar “{title}” de esta lista",
       copyEditNamed: "Copiar enlace privado de edición de “{title}”",
       confirmRemove:
-        "¿Quitar “{title}” de esta lista? El enlace seguirá activo y este navegador olvidará su clave de eliminación, así que después no podrás cambiarla ni eliminarla.",
+        "¿Quitar “{title}” de esta lista? El enlace seguirá activo y este navegador olvidará su clave de eliminación. Después solo podrás cambiarla o eliminarla con su enlace privado de edición.",
       removed: "Se quitó “{title}” de esta lista. Su enlace sigue activo.",
       note:
         "La lista se guarda solo en este navegador, junto con las claves que te permiten editar o eliminar cada enlace. Si borras los datos de este sitio, solo podrás hacerlo con el enlace privado de edición de cada guía. “Eliminar” retira el enlace; ✕ solo lo quita de esta lista.",
@@ -184,6 +189,7 @@ const es: Dictionary = {
       fix: "Corregir la gramática",
       translate: "Traducir a",
       chooseLanguage: "Elige un idioma",
+      translateNow: "Traducir",
       export: "Exportar",
       exportVideo: "Video con voz (MP4)",
       exportHtml: "Página web (HTML)",
@@ -216,12 +222,13 @@ const es: Dictionary = {
       publishedCopied: "Publicada. El enlace está copiado.",
       updated: "Actualizada.",
       updatedCopied: "Actualizada. El enlace está copiado.",
-      copyFailed: "No se pudo copiar automáticamente. Selecciona el enlace y cópialo.",
       copyEmbed: "Copiar código para insertar",
       embedCopied: "Código copiado. Pégalo en el HTML de tu sitio.",
+      embedNotCopied: "No se pudo copiar automáticamente. Selecciona este código y cópialo:",
       anyone: "Cualquiera que tenga el enlace puede verla.",
       canChange:
         "Para cambiarla o retirarla más adelante, abre Mis guías en este navegador o usa su enlace privado de edición.",
+      inAccount: "Para cambiarla o retirarla más adelante, abre Mis guías.",
       keyNotSaved:
         "Este navegador no pudo guardar la clave que te permite cambiar o eliminar este enlace más adelante. Copia el enlace privado de edición y guárdalo en un lugar seguro.",
       noKey:
@@ -231,6 +238,7 @@ const es: Dictionary = {
       seePublic: "Ver la versión pública",
       usePublic: "Usar la versión pública",
       usingPublic: "Esta es la versión pública. Usa Deshacer para recuperar la tuya.",
+      useNewer: "Usar la versión más reciente",
       replace: "Reemplazarla por la mía",
       title: "Título de la guía",
       summary: "Resumen",
@@ -304,7 +312,7 @@ const es: Dictionary = {
       changedElsewhere: "Esta guía se cambió en otro lugar después de que la abrieras.",
       cantLoad: "No se pudo cargar la guía. Inténtalo de nuevo en un momento.",
       cantSave: "No se pudo guardar la guía. Inténtalo de nuevo en un momento.",
-      storageFull: "El almacenamiento está lleno, así que ahora no se pueden publicar guías nuevas.",
+      storageFull: "El almacenamiento está lleno, así que ahora no se pueden guardar guías.",
       storageSetup:
         "El almacenamiento de guías de este sitio no está bien configurado. Si administras el sitio, el registro del servidor indica qué hay que corregir.",
       signInFirst: "Inicia sesión para usar tu biblioteca.",
@@ -514,7 +522,7 @@ const es: Dictionary = {
         },
         {
           title: "Tradúcela",
-          text: "Abre **Reescribir con IA** y elige un idioma para traducir toda la guía. Los nombres de los botones se quedan como aparecen en pantalla.",
+          text: "Abre **Reescribir con IA**, elige un idioma y haz clic en **Traducir** para traducir toda la guía. Los nombres de los botones se quedan como aparecen en pantalla.",
         },
         {
           title: "Comparte el enlace",

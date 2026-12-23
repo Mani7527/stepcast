@@ -17,9 +17,12 @@ export const en = {
       delete: "Delete",
       tryAgain: "Try again",
       copyLink: "Copy link",
+      copyFailed: "Couldn't copy automatically. Select the link and copy it.",
       copyEditLink: "Copy private edit link",
       editLinkCopied:
         "Private edit link copied. Anyone who has it can change or delete this guide, so keep it to yourself.",
+      editLinkNotCopied:
+        "Couldn't copy automatically. Select this private edit link and copy it. Anyone who has it can change or delete this guide, so keep it to yourself:",
       newGuide: "New guide",
       myGuides: "My guides",
       untitled: "Untitled guide",
@@ -55,6 +58,7 @@ export const en = {
       back: "Back",
       next: "Next",
       noVoice: "This device has no voice for {language}.",
+      voiceFailed: "The voice isn't working right now.",
     },
     reactions: {
       question: "Did this guide help?",
@@ -88,6 +92,7 @@ export const en = {
       starting: "Starting",
       recording: "Recording the voice-over",
       making: "Making the video",
+      ready: "Your video is ready.",
       make: "Make video",
       download: "Download video",
     },
@@ -117,7 +122,7 @@ export const en = {
     },
     /** Guides published without an account, remembered by this browser. */
     published: {
-      title: "Published from this browser",
+      title: "Published guides in this browser",
       deleting: "Deleting…",
       deleted:
         'Deleted "{title}". Its link no longer works. Copies of its screenshots can stay cached for up to 5 minutes, and in the browsers of people who already opened it.',
@@ -125,7 +130,7 @@ export const en = {
       removeNamed: 'Remove "{title}" from this list',
       copyEditNamed: 'Copy private edit link for "{title}"',
       confirmRemove:
-        'Remove "{title}" from this list? This doesn\'t take its link down, and this browser forgets its delete key, so you won\'t be able to change or delete it later.',
+        'Remove "{title}" from this list? This doesn\'t take its link down, and this browser forgets its delete key. After that, only its private edit link lets you change or delete it.',
       removed: 'Removed "{title}" from this list. This doesn\'t take its link down.',
       note:
         "This list is saved in this browser only, with the keys that let you edit or delete each link. If you clear this site's data, only a guide's private edit link still lets you do that. “Delete” takes a link down; ✕ only removes it from this list.",
@@ -191,6 +196,7 @@ export const en = {
       fix: "Fix grammar",
       translate: "Translate to",
       chooseLanguage: "Choose a language",
+      translateNow: "Translate",
       export: "Export",
       exportVideo: "Video with voice (MP4)",
       exportHtml: "Web page (HTML)",
@@ -223,11 +229,12 @@ export const en = {
       publishedCopied: "Published. The link is copied.",
       updated: "Updated.",
       updatedCopied: "Updated. The link is copied.",
-      copyFailed: "Couldn't copy automatically. Select the link and copy it.",
       copyEmbed: "Copy embed code",
       embedCopied: "Embed code copied. Paste it into your site's HTML.",
+      embedNotCopied: "Couldn't copy automatically. Select this code and copy it:",
       anyone: "Anyone with the link can view it.",
       canChange: "To change it or take it down later, open My guides in this browser or use its private edit link.",
+      inAccount: "To change it or take it down later, open My guides.",
       keyNotSaved:
         "This browser couldn't store the key that lets you change or delete this link later. Copy the private edit link and keep it somewhere safe.",
       noKey:
@@ -237,6 +244,7 @@ export const en = {
       seePublic: "See the public version",
       usePublic: "Use the public version",
       usingPublic: "This is the public version. Use Undo to get your own back.",
+      useNewer: "Use the newer version",
       replace: "Replace it with mine",
       title: "Guide title",
       summary: "Summary",
@@ -314,7 +322,7 @@ export const en = {
       changedElsewhere: "This guide was changed somewhere else after you opened it.",
       cantLoad: "Couldn't load the guide. Try again in a moment.",
       cantSave: "Couldn't save the guide. Try again in a moment.",
-      storageFull: "Storage is full, so new guides can't be published right now.",
+      storageFull: "Storage is full, so guides can't be saved right now.",
       storageSetup: "This site's guide storage isn't set up correctly. If you run this site, its server log says what to fix.",
       // Accounts
       signInFirst: "Sign in to use your library.",
@@ -514,7 +522,7 @@ export const en = {
         },
         {
           title: "Translate it",
-          text: "Open **Rewrite with AI** and pick a language to translate the whole guide. Button names stay as they appear on screen.",
+          text: "Open **Rewrite with AI**, pick a language and choose **Translate** to translate the whole guide. Button names stay as they appear on screen.",
         },
         {
           title: "Share the link",

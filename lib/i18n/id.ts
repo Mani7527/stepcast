@@ -12,9 +12,12 @@ const id: Dictionary = {
       delete: "Hapus",
       tryAgain: "Coba lagi",
       copyLink: "Salin tautan",
+      copyFailed: "Tidak bisa menyalin otomatis. Pilih tautannya, lalu salin.",
       copyEditLink: "Salin tautan edit pribadi",
       editLinkCopied:
         "Tautan edit pribadi disalin. Siapa pun yang memilikinya bisa mengubah atau menghapus panduan ini, jadi simpan untuk Anda sendiri.",
+      editLinkNotCopied:
+        "Tidak bisa menyalin otomatis. Pilih tautan edit pribadi ini, lalu salin. Siapa pun yang memilikinya bisa mengubah atau menghapus panduan ini, jadi simpan untuk Anda sendiri:",
       newGuide: "Panduan baru",
       myGuides: "Panduan saya",
       untitled: "Panduan tanpa judul",
@@ -49,6 +52,7 @@ const id: Dictionary = {
       back: "Kembali",
       next: "Lanjut",
       noVoice: "Perangkat ini tidak punya suara untuk bahasa ini: {language}.",
+      voiceFailed: "Suaranya sedang tidak berfungsi.",
     },
     reactions: {
       question: "Apakah panduan ini membantu?",
@@ -78,6 +82,7 @@ const id: Dictionary = {
       starting: "Memulai",
       recording: "Merekam suara",
       making: "Membuat video",
+      ready: "Video Anda sudah siap.",
       make: "Buat video",
       download: "Unduh video",
     },
@@ -102,7 +107,7 @@ const id: Dictionary = {
       share: "{percent} dari {n}",
     },
     published: {
-      title: "Diterbitkan dari browser ini",
+      title: "Panduan yang sudah terbit di browser ini",
       deleting: "Menghapus…",
       deleted:
         "“{title}” sudah dihapus. Tautannya tidak berfungsi lagi. Salinan tangkapan layarnya bisa tetap ada di cache hingga 5 menit, dan di browser orang yang sudah membukanya.",
@@ -110,7 +115,7 @@ const id: Dictionary = {
       removeNamed: "Keluarkan “{title}” dari daftar ini",
       copyEditNamed: "Salin tautan edit pribadi untuk “{title}”",
       confirmRemove:
-        "Keluarkan “{title}” dari daftar ini? Tautannya tetap aktif, dan browser ini akan melupakan kunci penghapusnya. Setelah itu, Anda tidak bisa mengubah atau menghapusnya lagi.",
+        "Keluarkan “{title}” dari daftar ini? Tautannya tetap aktif, dan browser ini akan melupakan kunci penghapusnya. Setelah itu, Anda hanya bisa mengubah atau menghapusnya dengan tautan edit pribadinya.",
       removed: "“{title}” sudah dikeluarkan dari daftar ini. Tautannya tetap aktif.",
       note:
         "Daftar ini hanya tersimpan di browser ini, termasuk kunci untuk mengedit atau menghapus setiap tautan. Jika Anda menghapus data situs ini, hanya tautan edit pribadi panduan yang masih bisa dipakai untuk itu. “Hapus” menonaktifkan tautan; ✕ hanya mengeluarkannya dari daftar ini.",
@@ -175,6 +180,7 @@ const id: Dictionary = {
       fix: "Perbaiki tata bahasa",
       translate: "Terjemahkan ke",
       chooseLanguage: "Pilih bahasa",
+      translateNow: "Terjemahkan",
       export: "Ekspor",
       exportVideo: "Video dengan suara (MP4)",
       exportHtml: "Halaman web (HTML)",
@@ -203,12 +209,13 @@ const id: Dictionary = {
       publishedCopied: "Diterbitkan. Tautannya sudah disalin.",
       updated: "Diperbarui.",
       updatedCopied: "Diperbarui. Tautannya sudah disalin.",
-      copyFailed: "Tidak bisa menyalin otomatis. Pilih tautannya, lalu salin.",
       copyEmbed: "Salin kode sematan",
       embedCopied: "Kode sematan disalin. Tempelkan ke HTML situs Anda.",
+      embedNotCopied: "Tidak bisa menyalin otomatis. Pilih kode ini, lalu salin:",
       anyone: "Siapa pun yang punya tautan ini bisa melihatnya.",
       canChange:
         "Untuk mengubah atau menghapusnya nanti, buka Panduan saya di browser ini atau pakai tautan edit pribadinya.",
+      inAccount: "Untuk mengubah atau menghapusnya nanti, buka Panduan saya.",
       keyNotSaved:
         "Browser ini tidak bisa menyimpan kunci untuk mengubah atau menghapus tautan ini nanti. Salin tautan edit pribadinya dan simpan di tempat yang aman.",
       noKey:
@@ -218,6 +225,7 @@ const id: Dictionary = {
       seePublic: "Lihat versi publik",
       usePublic: "Pakai versi publik",
       usingPublic: "Ini versi publiknya. Pakai Urungkan untuk mengembalikan versi Anda.",
+      useNewer: "Pakai versi yang lebih baru",
       replace: "Ganti dengan milik saya",
       title: "Judul panduan",
       summary: "Ringkasan",
@@ -285,7 +293,7 @@ const id: Dictionary = {
       changedElsewhere: "Panduan ini diubah di tempat lain setelah Anda membukanya.",
       cantLoad: "Panduan tidak bisa dimuat. Coba lagi sebentar lagi.",
       cantSave: "Panduan tidak bisa disimpan. Coba lagi sebentar lagi.",
-      storageFull: "Penyimpanan penuh, jadi panduan baru belum bisa diterbitkan.",
+      storageFull: "Penyimpanan penuh, jadi panduan belum bisa disimpan.",
       storageSetup:
         "Penyimpanan panduan di situs ini belum diatur dengan benar. Jika ini situs Anda, log server menjelaskan apa yang perlu diperbaiki.",
       signInFirst: "Masuk untuk memakai pustaka Anda.",
@@ -498,7 +506,7 @@ const id: Dictionary = {
         },
         {
           title: "Terjemahkan",
-          text: "Buka **Tulis ulang dengan AI** dan pilih bahasa untuk menerjemahkan seluruh panduan. Nama tombol tetap seperti yang tampil di layar.",
+          text: "Buka **Tulis ulang dengan AI**, pilih bahasa, lalu pilih **Terjemahkan** untuk menerjemahkan seluruh panduan. Nama tombol tetap seperti yang tampil di layar.",
         },
         {
           title: "Bagikan tautannya",

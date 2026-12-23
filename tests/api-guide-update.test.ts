@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Guide } from "@/lib/types";
 
 const store = vi.hoisted(() => ({
-  getGuide: vi.fn(),
+  loadGuide: vi.fn(),
   updateGuide: vi.fn(),
   deleteGuide: vi.fn(),
   countEvent: vi.fn(),
@@ -12,7 +12,7 @@ const store = vi.hoisted(() => ({
 vi.mock("@/lib/store", () => store);
 
 import { POST as event } from "@/app/api/guides/[id]/event/route";
-import { DELETE, PUT } from "@/app/api/guides/[id]/route";
+import { DELETE, GET, PUT } from "@/app/api/guides/[id]/route";
 import { seal } from "@/lib/auth";
 
 const ctx = { params: Promise.resolve({ id: "abc123def0" }) };
@@ -28,26 +28,48 @@ const body = { title: "New", steps: [{ title: "s" }], lang: "fr-FR", flags: [{ w
 beforeEach(() => {
   vi.unstubAllEnvs();
   Object.values(store).forEach((f) => typeof f === "function" && f.mockReset());
-  store.getGuide.mockResolvedValue({ createdAt: "2026-01-01T00:00:00.000Z" });
-  store.updateGuide.mockResolvedValue(true);
+  store.updateGuide.mockResolvedValue("done");
 });
 
 describe("PUT /api/guides/[id]", () => {
-  it("keeps the publish date, stamps the update, and drops private fields", async () => {
+  it("stamps the update, says which version that made, and drops private fields", async () => {
     const res = await PUT(req("PUT", body, { "x-guide-token": "tok" }), ctx);
     expect(res.status).toBe(200);
     const [id, access, saved] = store.updateGuide.mock.calls[0] as [string, { token?: string }, Guide];
     expect(id).toBe("abc123def0");
     expect(access.token).toBe("tok");
-    expect(saved).toMatchObject({ createdAt: "2026-01-01T00:00:00.000Z", lang: "fr-FR", transcript: "" });
-    expect(Date.parse(saved.updatedAt!)).toBeGreaterThan(Date.parse(saved.createdAt));
+    expect(saved).toMatchObject({ lang: "fr-FR", transcript: "" });
+    expect(Math.abs(Date.parse(saved.updatedAt!) - Date.now())).toBeLessThan(10_000);
+    expect(await res.json()).toEqual({ id, updatedAt: saved.updatedAt });
     expect(saved).not.toHaveProperty("flags");
+  });
+
+  it("passes on which version was changed, and says when that isn't the public one any more", async () => {
+    const base = () => store.updateGuide.mock.calls.at(-1)![3];
+    const token = { "x-guide-token": "tok" };
+    await PUT(req("PUT", body, token), ctx);
+    expect(base()).toBeUndefined();
+    await PUT(req("PUT", body, { ...token, "x-guide-version": "first" }), ctx);
+    expect(base()).toBeNull();
+    store.updateGuide.mockResolvedValue("changed");
+    const res = await PUT(req("PUT", body, { ...token, "x-guide-version": "2026-12-23T10:00:00.000Z" }), ctx);
+    expect(base()).toBe("2026-12-23T10:00:00.000Z");
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("changedElsewhere");
+  });
+
+  it("asks to try again when the database doesn't answer", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    store.updateGuide.mockRejectedValue(new TypeError("fetch failed"));
+    const res = await PUT(req("PUT", body, { "x-guide-token": "tok" }), ctx);
+    expect(res.status).toBe(503);
+    expect((await res.json()).code).toBe("cantSave");
   });
 
   it("answers 404 without a token or session, or when access is denied", async () => {
     expect((await PUT(req("PUT", body), ctx)).status).toBe(404);
     expect(store.updateGuide).not.toHaveBeenCalled();
-    store.updateGuide.mockResolvedValue(false);
+    store.updateGuide.mockResolvedValue("denied");
     expect((await PUT(req("PUT", body, { "x-guide-token": "wrong" }), ctx)).status).toBe(404);
   });
 
@@ -66,6 +88,17 @@ describe("PUT /api/guides/[id]", () => {
     expect(res.status).toBe(429);
     expect(res.headers.get("Retry-After")).toBe("120");
     expect(store.updateGuide).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/guides/[id]", () => {
+  it("reads the guide as it is now, never a stored copy", async () => {
+    store.loadGuide.mockResolvedValueOnce({ title: "T" });
+    const res = await GET(new Request("http://localhost/x", { headers: { "x-forwarded-for": "10.2.1.1" } }), ctx);
+    expect(await res.json()).toEqual({ title: "T" });
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    store.loadGuide.mockResolvedValueOnce(null);
+    expect((await GET(new Request("http://localhost/x", { headers: { "x-forwarded-for": "10.2.1.1" } }), ctx)).status).toBe(404);
   });
 });
 

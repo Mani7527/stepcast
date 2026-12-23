@@ -4,6 +4,7 @@ import { isLocale, toLocale } from "@/lib/i18n/config";
 import { guideLanguage } from "@/lib/languages";
 import { sharedRateLimit } from "@/lib/ratelimit";
 import { fail, failWith } from "@/lib/respond";
+import type { AiGuide } from "@/lib/types";
 import { text } from "@/lib/validate";
 
 export const maxDuration = 60;
@@ -14,6 +15,9 @@ const AUDIO_MIMES = ["audio/ogg", "audio/mp4", "audio/webm", "audio/mpeg", "audi
 const MAX_FRAMES = 24;
 const MAX_FRAME_CHARS = 800_000;
 const MAX_AUDIO_CHARS = 1_700_000;
+
+/** A guide without steps is no guide. As an error, the recording stays on the page and can be tried again. */
+const answer = (guide: AiGuide) => (guide.steps.length > 0 ? Response.json({ guide }) : fail("aiNoSteps", 502));
 
 export async function POST(req: Request) {
   // One budget for the whole request (including the no-audio retry), under maxDuration.
@@ -64,13 +68,13 @@ export async function POST(req: Request) {
   };
   try {
     try {
-      return Response.json({ guide: await generateGuide(input, deadline) });
+      return answer(await generateGuide(input, deadline));
     } catch (e) {
       // Gemini may reject some browser audio formats (e.g. webm) with a 400: retry from screenshots alone,
       // within the same deadline.
       if (!input.audio || !(e instanceof GeminiError) || e.status !== 400) throw e;
       console.warn("Retrying without audio:", (e as Error).message);
-      return Response.json({ guide: await generateGuide({ ...input, audio: null }, deadline) });
+      return answer(await generateGuide({ ...input, audio: null }, deadline));
     }
   } catch (e) {
     console.error(e);

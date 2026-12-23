@@ -12,6 +12,9 @@ const fr: Dictionary = {
       delete: "Supprimer",
       tryAgain: "Réessayer",
       copyLink: "Copier le lien",
+      copyEditLink: "Copier le lien privé de modification",
+      editLinkCopied:
+        "Lien privé de modification copié. Toute personne qui l’a peut modifier ou supprimer ce guide : gardez-le pour vous.",
       newGuide: "Nouveau guide",
       myGuides: "Mes guides",
       untitled: "Guide sans titre",
@@ -19,6 +22,7 @@ const fr: Dictionary = {
       editNamed: "Modifier « {title} »",
       deleteNamed: "Supprimer « {title} »",
       confirmDelete: "Supprimer « {title} » ? Le lien public ne fonctionnera plus pour personne.",
+      forgets: "Si vous ne visitez pas StepCast pendant une semaine, ce navigateur peut effacer ce qu’il a enregistré.",
     },
     account: {
       signIn: "Se connecter",
@@ -44,12 +48,13 @@ const fr: Dictionary = {
       position: "{n} sur {total}",
       back: "Précédent",
       next: "Suivant",
+      noVoice: "Cet appareil n’a pas de voix pour cette langue : {language}.",
     },
     reactions: {
       question: "Ce guide vous a-t-il été utile ?",
       yes: "Oui",
       no: "Non",
-      thanks: "Merci. La personne qui a publié ce guide peut voir combien de fois il a été utile.",
+      thanks: "Merci pour votre réponse.",
     },
     share: {
       open: "Me guider pas à pas",
@@ -57,6 +62,10 @@ const fr: Dictionary = {
       pdf: "Enregistrer en PDF",
       loadingPdf: "Chargement des captures…",
       copied: "Lien copié",
+      missing: {
+        one: "{n} capture n’a pas pu être chargée. Créer le PDF sans elle ?",
+        other: "{n} captures n’ont pas pu être chargées. Créer le PDF sans elles ?",
+      },
     },
     video: {
       title: "Exporter en vidéo",
@@ -79,7 +88,7 @@ const fr: Dictionary = {
       signInFailed: "La connexion a échoué. Réessayez.",
       signInCancelled: "La connexion a été annulée.",
       signInWhy:
-        "Connectez-vous pour retrouver vos guides sur tous vos appareils et voir combien de personnes les lisent. Vous n’avez pas besoin de compte pour publier.",
+        "Connectez-vous pour retrouver vos guides sur tous vos appareils. Vous n’avez pas besoin de compte pour publier.",
       continueWith: "Continuer avec {provider}",
       loading: "Chargement de vos guides…",
       emptyTitle: "Pas encore de guide",
@@ -106,10 +115,12 @@ const fr: Dictionary = {
         "« {title} » a été supprimé. Son lien ne fonctionne plus. Des copies de ses captures peuvent rester en cache jusqu’à 5 minutes, et dans le navigateur des personnes qui l’ont déjà ouvert.",
       remove: "Retirer de cette liste (le lien reste actif)",
       removeNamed: "Retirer « {title} » de cette liste",
+      copyEditNamed: "Copier le lien privé de modification de « {title} »",
       confirmRemove:
         "Retirer « {title} » de cette liste ? Son lien restera actif, et ce navigateur oubliera sa clé de suppression. Vous ne pourrez plus ni le modifier ni le supprimer.",
       removed: "« {title} » a été retiré de cette liste. Son lien reste actif.",
-      note: "Cette liste est enregistrée uniquement dans ce navigateur, avec les clés qui vous permettent de modifier ou de supprimer chaque lien. Si vous effacez les données de ce site, vous perdez ce contrôle. « Supprimer » désactive un lien ; ✕ le retire seulement de cette liste.",
+      note:
+        "Cette liste est enregistrée uniquement dans ce navigateur, avec les clés qui vous permettent de modifier ou de supprimer chaque lien. Si vous effacez les données de ce site, seul le lien privé de modification d’un guide vous le permettra encore. « Supprimer » désactive un lien ; ✕ le retire seulement de cette liste.",
     },
     studio: {
       intro:
@@ -125,8 +136,6 @@ const fr: Dictionary = {
       upload: "Importer une vidéo",
       note: "5 minutes maximum. L’enregistrement reste dans votre navigateur ; les captures clés et votre narration sont envoyées à Google Gemini pour rédiger le guide. N’enregistrez donc ni mots de passe ni données privées.",
       earlier: "Vous cherchez un guide déjà créé ? <link>Ouvrir Mes guides</link>",
-      confirmNew:
-        "Commencer un nouveau guide ? Votre guide en cours, « {title} », sera remplacé dès que le nouveau sera prêt.",
       recording: "Enregistrement en cours",
       captured: { one: "capture clé enregistrée", other: "captures clés enregistrées" },
       talk: "Commencez à parler. Vos mots s’affichent ici.",
@@ -143,16 +152,25 @@ const fr: Dictionary = {
         other: "Votre enregistrement est toujours là ({n} captures). Vous pouvez réessayer sans refaire l’enregistrement.",
       },
       discardRecording: "Supprimer l’enregistrement",
-      draft: {
-        one: "Reprenez là où vous en étiez : {title} ({n} étape, non publié depuis votre dernière modification)",
-        other: "Reprenez là où vous en étiez : {title} ({n} étapes, non publié depuis votre dernière modification)",
-      },
+      continue: "Reprenez là où vous en étiez",
+      unfinished: "{steps}, pas encore publié. Dernière modification le {date}.",
+      unpublished: "{steps}, avec des changements pas encore publiés. Dernière modification le {date}.",
+      showAll: "Tout afficher ({n})",
+      kept: "Ces guides sont enregistrés uniquement dans ce navigateur.",
       resume: "Reprendre",
       discard: "Supprimer",
+      resumeNamed: "Reprendre « {title} »",
+      discardNamed: "Supprimer « {title} »",
+      confirmDrop: "Supprimer « {title} » ? Ce guide n’a jamais été publié : vous ne pourrez pas le récupérer.",
+      confirmDropChanges: "Supprimer vos changements dans « {title} » ? Le lien publié reste tel quel.",
       confirmStop:
         "Arrêter de modifier ce guide ? Les changements faits depuis la dernière mise à jour seront perdus ; le lien publié reste tel quel.",
       confirmDiscard:
         "Supprimer ce guide et commencer un nouvel enregistrement ? Pour le garder, publiez-le ou exportez-le d’abord.",
+      confirmReplace:
+        "Commencer un nouveau guide ? Votre dernier enregistrement n’est pas encore devenu un guide et sera supprimé.",
+      notKept:
+        "Ce navigateur n’a pas pu enregistrer vos changements. Publiez ou exportez le guide avant de quitter cette page.",
       demo: "Mode démo : la clé <code>GEMINI_API_KEY</code> n’est pas configurée sur le serveur, ces étapes ne sont donc que des exemples.",
     },
     editor: {
@@ -189,8 +207,13 @@ const fr: Dictionary = {
           "<b>{n} informations privées sont peut-être visibles :</b> {details}. Elles sont encadrées sur les captures ci-dessous. L’IA peut en manquer, alors vérifiez aussi vous-même.",
       },
       privateDetail: "information privée",
+      hiddenBefore: "un élément que vous aviez masqué",
       hideAll: "Tout masquer",
       keepAll: "Laisser visible",
+      confirmFlags: {
+        one: "{n} information privée est peut-être encore visible sur les captures. Publier quand même ?",
+        other: "{n} informations privées sont peut-être encore visibles sur les captures. Publier quand même ?",
+      },
       publishedAt: "Publié :",
       publishedCopied: "Publié, lien copié :",
       updatedAt: "Mis à jour :",
@@ -199,13 +222,19 @@ const fr: Dictionary = {
       copyEmbed: "Copier le code d’intégration",
       embedCopied: "Code d’intégration copié. Collez-le dans le HTML de votre site.",
       anyone: "Toute personne qui a le lien peut voir le guide.",
-      canChange: "Pour le modifier ou le retirer plus tard, ouvrez Mes guides.",
+      canChange:
+        "Pour le modifier ou le retirer plus tard, ouvrez Mes guides dans ce navigateur ou utilisez son lien privé de modification.",
       keyNotSaved:
-        "Ce navigateur n’a pas pu enregistrer sa clé de suppression. Vous ne pourrez donc ni modifier ni supprimer ce lien plus tard.",
+        "Ce navigateur n’a pas pu enregistrer la clé qui vous permet de modifier ou de supprimer ce lien plus tard. Copiez le lien privé de modification et gardez-le en lieu sûr.",
       noKey:
         "Ce lien ne pourra être ni modifié ni supprimé plus tard : la base de données du site doit être mise à jour (si ce site est le vôtre, relancez supabase.sql).",
       changed:
         "Vous avez modifié le guide depuis sa publication. Choisissez Mettre à jour le lien pour partager la dernière version.",
+      unpublished: "Voici vos changements du {date}. Ils ne sont pas encore publiés.",
+      seePublic: "Voir la version publique",
+      usePublic: "Utiliser la version publique",
+      usingPublic: "Voici la version publique. Utilisez Annuler pour retrouver la vôtre.",
+      replace: "Le remplacer par le mien",
       title: "Titre du guide",
       summary: "Résumé",
       hint: "Mettez **deux astérisques** de chaque côté du nom d’un bouton pour l’afficher en gras. Cliquez sur une capture pour déplacer son cercle rouge, ou utilisez les touches fléchées.",
@@ -257,6 +286,8 @@ const fr: Dictionary = {
       aiBusy: "Le service d’IA est occupé pour le moment. Réessayez dans une minute.",
       aiEmpty: "L’IA n’a rien renvoyé. Elle a peut-être refusé ce qui est affiché à l’écran.",
       aiRefused: "Le service d’IA n’a pas pu traiter cette demande. Réessayez avec un enregistrement plus court.",
+      aiMixedUp: "L’IA s’est trompée dans les étapes. Réessayez.",
+      aiNoSteps: "L’IA n’a trouvé aucune étape dans cet enregistrement. Réessayez ou enregistrez plus longtemps.",
       noAiKey: "Pour réécrire avec l’IA, la clé GEMINI_API_KEY doit être configurée sur le serveur.",
       chooseLanguage: "Choisissez une langue pour la traduction.",
       cantMakeVideo:
@@ -269,10 +300,16 @@ const fr: Dictionary = {
       voiceBusy:
         "La voix par IA ne répond pas. Réessayez dans une minute, ou créez la vidéo avec les sous-titres seulement.",
       emptyGuide: "Le guide est vide. Ajoutez un titre et au moins une étape.",
+      titleTooLong: { other: "Le titre est trop long. Limitez-le à {n} caractères." },
+      summaryTooLong: { other: "Le résumé est trop long. Limitez-le à {n} caractères." },
+      stepTooLong: { other: "L’étape {n} est trop longue. Raccourcissez son titre, sa description ou son conseil." },
+      tooManySteps: { other: "Il y a trop d’étapes. Un guide peut en avoir {n} au maximum." },
       tooLarge: "Ce guide est trop volumineux pour être publié. Retirez quelques captures et réessayez.",
       notFound: "Guide introuvable.",
       notYours: "Guide introuvable, ou publié depuis un autre navigateur ou un autre compte.",
+      changedElsewhere: "Ce guide a été modifié ailleurs depuis que vous l’avez ouvert.",
       cantLoad: "Impossible de charger le guide. Réessayez dans un instant.",
+      cantSave: "Impossible d’enregistrer le guide. Réessayez dans un instant.",
       storageFull: "L’espace de stockage est plein. Il n’est pas possible de publier de nouveaux guides pour le moment.",
       storageSetup:
         "Le stockage des guides de ce site n’est pas bien configuré. Si ce site est le vôtre, le journal du serveur indique ce qu’il faut corriger.",
@@ -396,7 +433,7 @@ const fr: Dictionary = {
           title: "Quand vous publiez",
           text: [
             "Le texte et les captures du guide sont enregistrés dans notre base de données (Supabase) et diffusés par notre hébergeur (Vercel). Toute personne qui a le lien peut les voir. Nous demandons aux moteurs de recherche de ne pas afficher les guides publiés. Votre narration n’est pas publiée.",
-            "Vous pouvez supprimer un guide à tout moment depuis Mes guides. Des copies de ses captures peuvent rester dans notre réseau de diffusion jusqu’à 5 minutes, et dans le navigateur des personnes qui l’ont déjà ouvert.",
+            "Vous pouvez supprimer un guide à tout moment depuis Mes guides. Si vous donnez son lien privé de modification à quelqu’un, cette personne pourra aussi le modifier ou le supprimer. Des copies de ses captures peuvent rester dans notre réseau de diffusion jusqu’à 5 minutes, et dans le navigateur des personnes qui l’ont déjà ouvert.",
           ],
         },
         {
@@ -420,7 +457,7 @@ const fr: Dictionary = {
         {
           title: "Prévention des abus",
           text: [
-            "Pour limiter l’utilisation du service, nous comptons les demandes à partir d’une version brouillée de votre adresse réseau. Notre hébergeur garde aussi des journaux techniques pendant une courte durée.",
+            "Pour limiter l’utilisation du service, nous comptons les demandes à partir d’une version de votre adresse réseau brouillée avec une clé secrète, et nous effaçons ces compteurs au bout d’un jour environ. Notre hébergeur garde aussi des journaux techniques pendant une courte durée.",
           ],
         },
         {

@@ -25,8 +25,8 @@ export function cleanImage(v: unknown): string | null {
   return typeof v === "string" && v.length <= MAX_IMAGE_CHARS && IMAGE_RE.test(v) ? v : null;
 }
 
-/** Coerce to a string and cap its length. */
-export function text(v: unknown, max: number): string {
+/** Coerce to a string, and cap its length if a limit is given. */
+export function text(v: unknown, max = Infinity): string {
   if (v === null || v === undefined) return "";
   return (typeof v === "string" ? v : String(v)).slice(0, max);
 }

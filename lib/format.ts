@@ -3,7 +3,7 @@
 import { type Locale, toLocale } from "./i18n/config";
 import { fill } from "./i18n/format";
 import { langProps } from "./languages";
-import type { Guide } from "./types";
+import type { Guide, Step } from "./types";
 import { cleanHighlight } from "./validate";
 
 export function escapeHtml(s: string) {
@@ -52,12 +52,18 @@ const words = (g: Guide) => {
   return { step: (i: number) => fill(step, { n: i + 1 }), colon, madeWith };
 };
 
+/**
+ * A guide's own words in a Markdown file. **Bold** and `code` mean the same there; a tag such as <div> would vanish, and
+ * a backslash or &lt; would turn into something else. Inside `code` everything is shown as it is.
+ */
+const md = (s: string) => s.replace(/(`.+?`)|[\\<]|&(?=#?\w+;)/g, (m, code) => code ?? "\\" + m);
+
 export function toMarkdown(g: Guide, withImages: boolean) {
   const { step, colon, madeWith } = words(g);
-  const lines = [`# ${g.title}`, "", g.summary, ""];
+  const lines = [`# ${md(g.title)}`, "", md(g.summary), ""];
   g.steps.forEach((s, i) => {
-    lines.push(`## ${step(i)}${colon}${s.title}`, "", s.description, "");
-    if (s.tip) lines.push(`> 💡 ${s.tip}`, "");
+    lines.push(`## ${step(i)}${colon}${md(s.title)}`, "", md(s.description), "");
+    if (s.tip) lines.push(`> 💡 ${md(s.tip)}`, "");
     if (withImages && s.image) lines.push(`![${step(i)}](${s.image})`, "");
   });
   lines.push("---", `_${madeWith}_`);
@@ -67,11 +73,12 @@ export function toMarkdown(g: Guide, withImages: boolean) {
 /**
  * Point screenshots at the cached image route instead of inlining base64 (which would also be duplicated in the
  * page's data): the page drops from megabytes to a few KB. The version changes when the guide is edited, because
- * browsers keep these images for a year.
+ * browsers keep these images for a year. The step's id is there in case an edit moves the step while this page is open.
  */
 export function withImageUrls(g: Guide, id: string): Guide {
-  const v = g.updatedAt ? `?v=${Date.parse(g.updatedAt) || 0}` : "";
-  return { ...g, steps: g.steps.map((s, i) => ({ ...s, image: s.image ? `/g/${id}/img/${i}${v}` : null })) };
+  const v = Date.parse(g.updatedAt ?? "") || 0;
+  const url = (s: Step, i: number) => `/g/${id}/img/${i}?v=${v}&s=${encodeURIComponent(s.id)}`;
+  return { ...g, steps: g.steps.map((s, i) => ({ ...s, image: s.image ? url(s, i) : null })) };
 }
 
 /** Ready-to-paste embed code for a published guide. */
@@ -110,8 +117,8 @@ body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:82
 h1{font-size:2rem;margin-bottom:.25rem}.summary{color:#52525b;margin-top:0}
 .step{margin:36px 0;page-break-inside:avoid}h2{font-size:1.15rem;display:flex;gap:10px;align-items:center}
 .t{min-width:0}.n{flex-shrink:0;background:#0b5b50;color:#fff;border-radius:999px;min-width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;font-size:.9rem}
-.tip{background:#fef9c3;border-radius:8px;padding:8px 12px}.shot{position:relative;border:1px solid #e4e4e7;border-radius:10px;overflow:hidden}
-.shot img{display:block;width:100%}.hl{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border:3px solid #e8412f;border-radius:999px;box-shadow:0 0 0 4px rgba(232,65,47,.25)}
+.tip{background:#fef9c3;border-radius:8px;padding:8px 12px}.shot{position:relative;width:fit-content;max-width:100%;margin:0 auto;border:1px solid #e4e4e7;border-radius:10px;overflow:hidden}
+.shot img{display:block;max-width:100%;max-height:80vh}@media print{.shot img{max-height:17cm}}.hl{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border:3px solid #e8412f;border-radius:999px;box-shadow:0 0 0 4px rgba(232,65,47,.25)}
 code{background:#f4f4f5;padding:1px 5px;border-radius:4px}footer{color:#a1a1aa;font-size:.85rem;margin:48px 0}
 </style></head><body>
 <h1>${escapeHtml(g.title)}</h1>

@@ -55,6 +55,14 @@ describe("toMarkdown", () => {
     expect(toMarkdown(guide, false)).not.toContain("data:image");
     expect(md).toContain("_Made with StepCast_");
   });
+  it("shows tags, backslashes and entities as they were typed", () => {
+    const step = { id: "a", title: "Add a <div>", description: "Open C:\\temp, type &lt; or `<b>\\n`, then **Save & close**", image: null };
+    const md = toMarkdown({ ...guide, steps: [{ ...step, tip: "Not <br>" }] }, false);
+    expect(md).toContain('# Create a repo \\<script>alert("x")\\</script>');
+    expect(md).toContain("## Step 1: Add a \\<div>");
+    expect(md).toContain("Open C:\\\\temp, type \\&lt; or `<b>\\n`, then **Save & close**");
+    expect(md).toContain("> 💡 Not \\<br>");
+  });
 });
 
 describe("toHtml", () => {
@@ -73,10 +81,10 @@ describe("toHtml", () => {
 
 describe("published guides", () => {
   it("serves images by URL, with a new URL after an edit", () => {
-    const g: Guide = { ...guide, steps: [{ id: "a", title: "", description: "", image: "data:image/jpeg;base64,AA==" }] };
-    expect(withImageUrls(g, "abc123def0").steps[0].image).toBe("/g/abc123def0/img/0");
+    const g: Guide = { ...guide, steps: [{ id: "a&b", title: "", description: "", image: "data:image/jpeg;base64,AA==" }] };
+    expect(withImageUrls(g, "abc123def0").steps[0].image).toBe("/g/abc123def0/img/0?v=0&s=a%26b");
     const edited = withImageUrls({ ...g, updatedAt: "2026-12-23T10:00:00.000Z" }, "abc123def0");
-    expect(edited.steps[0].image).toBe(`/g/abc123def0/img/0?v=${Date.parse("2026-12-23T10:00:00.000Z")}`);
+    expect(edited.steps[0].image).toBe(`/g/abc123def0/img/0?v=${Date.parse("2026-12-23T10:00:00.000Z")}&s=a%26b`);
   });
   it("escapes the title in embed code", () => {
     expect(embedCode("https://x.test", "abc123def0", '"><script>')).toContain('title="&quot;&gt;&lt;script&gt;"');

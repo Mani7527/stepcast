@@ -1,8 +1,10 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { copyText } from "@/lib/clipboard";
 import { findPublished, subscribePublished } from "@/lib/history";
 import { localPath } from "@/lib/i18n/config";
+import { count } from "@/lib/i18n/format";
 import { printGuide } from "@/lib/print";
 import type { Guide } from "@/lib/types";
 import { useI18n } from "./I18n";
@@ -15,6 +17,11 @@ export default function ShareBar({ guide, id }: { guide: Guide; id?: string }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [printing, setPrinting] = useState(false);
+  // Next.js hides this page when you leave it, and a hidden modal dialog would block the next page.
+  useLayoutEffect(() => {
+    const d = dialog.current;
+    return () => d?.close();
+  }, []);
   const mine = useSyncExternalStore(
     subscribePublished,
     () => Boolean(id && findPublished(id)?.deleteToken),
@@ -38,19 +45,14 @@ export default function ShareBar({ guide, id }: { guide: Guide; id?: string }) {
         onClick={() => {
           if (printing) return;
           setPrinting(true);
-          printGuide().finally(() => setPrinting(false));
+          printGuide((n) => confirm(count(lang, t.share.missing, n))).finally(() => setPrinting(false));
         }}
       >
         {printing ? t.share.loadingPdf : t.share.pdf}
       </button>
       <button
         className="btn"
-        onClick={() =>
-          navigator.clipboard?.writeText(location.href.split("#")[0]).then(
-            () => setCopied(true),
-            () => {},
-          )
-        }
+        onClick={() => copyText(location.href.split("#")[0]).then(setCopied)}
       >
         <span role="status">{copied ? t.share.copied : t.common.copyLink}</span>
       </button>

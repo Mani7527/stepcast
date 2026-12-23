@@ -20,6 +20,16 @@ export function areaFrom(a: { x: number; y: number }, b: { x: number; y: number 
   return x2 - x1 < MIN_SIDE || y2 - y1 < MIN_SIDE ? null : { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
 }
 
+/** The part two areas have in common. */
+const shared = (a: Area, b: Area) =>
+  Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+/** Whether hiding `by` also hides `area`. A drag seldom reaches every last pixel of the AI's box, so nearly all of it will do. */
+export const covers = (by: Area, area: Area) => shared(by, area) >= 0.9 * area.w * area.h;
+
+/** Whether two areas are around the same thing. Nobody draws the same box twice. */
+export const sameSpot = (a: Area, b: Area) => shared(a, b) >= 0.5 * Math.min(a.w * a.h, b.w * b.h);
+
 /** Whole-pixel bounds for an area, always covering at least the area asked for. */
 export function toPixels(area: Area, width: number, height: number) {
   const x = Math.floor((area.x / 100) * width);

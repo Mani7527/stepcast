@@ -70,7 +70,8 @@ as $$
   where id = p_id;
 $$;
 
--- Rate limits shared by every server instance. Keys are hashes: no IP address is stored.
+-- Rate limits shared by every server instance. Keys are network addresses hashed with the server's secret key, so the
+-- addresses can't be worked out from them. The daily keep-alive deletes the rows that have run out.
 create table if not exists public.rate_limits (
   key      text primary key,
   count    integer not null,

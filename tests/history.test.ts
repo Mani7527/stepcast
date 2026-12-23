@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { capList, forgetPublished, publishedSnapshot, rememberPublished, type PublishedEntry } from "@/lib/history";
+import {
+  capList,
+  editLink,
+  findPublished,
+  forgetPublished,
+  publishedSnapshot,
+  readEditLink,
+  rememberPublished,
+  type PublishedEntry,
+} from "@/lib/history";
 
 function memoryStorage() {
   const data = new Map<string, string>();
@@ -63,6 +72,12 @@ describe("rememberPublished", () => {
       },
     });
     expect(rememberPublished(entry("a", "k".repeat(24)))).toBe(false);
+    // Until the page is closed, the guide can still be changed.
+    expect(findPublished("a")?.deleteToken).toBe("k".repeat(24));
+    expect(JSON.parse(publishedSnapshot()!)).toHaveLength(1);
+    forgetPublished("a");
+    expect(findPublished("a")).toBeNull();
+    expect(publishedSnapshot()).toBeNull();
   });
 
   it("notifies subscribers in this tab", () => {
@@ -72,6 +87,26 @@ describe("rememberPublished", () => {
     forgetPublished("a");
     expect(seen).toHaveBeenCalledTimes(2);
     expect(stored()).toEqual([]);
+  });
+});
+
+describe("private edit links", () => {
+  const token = "abcdefghijkmnpqrstuvwxyz";
+  const read = (url: string) => readEditLink(new URL(url));
+
+  it("open the Studio in the author's language, with the key where no server sees it", () => {
+    const link = editLink("https://example.test", "fr", "abc123def0", token);
+    expect(link).toBe(`https://example.test/fr/studio?edit=abc123def0#key=${token}`);
+    expect(new URL(link).search).not.toContain(token);
+    expect(read(link)).toEqual({ id: "abc123def0", token });
+    expect(editLink("https://example.test", "en", "abc123def0", token)).toContain("https://example.test/studio?");
+  });
+
+  it("are read carefully", () => {
+    expect(read("https://example.test/studio?edit=abc123def0")).toEqual({ id: "abc123def0", token: null });
+    expect(read("https://example.test/studio?edit=abc123def0#key=short")).toEqual({ id: "abc123def0", token: null });
+    expect(read(`https://example.test/studio#key=${token}`)).toBeNull();
+    expect(read("https://example.test/studio?edit=../../x")).toBeNull();
   });
 });
 

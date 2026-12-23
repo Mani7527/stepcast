@@ -2,6 +2,7 @@
 // Calls to our own API. Every failure is an AppError, so it can be shown in the interface's language.
 
 import { AppError } from "./errors";
+import type { Guide, Work } from "./types";
 
 /** Like fetch, but throws when the answer isn't a good one. */
 export async function call(path: string, init?: RequestInit): Promise<Response> {
@@ -23,3 +24,9 @@ export async function call(path: string, init?: RequestInit): Promise<Response> 
 /** Send JSON. */
 export const send = (method: "POST" | "PUT" | "DELETE", path: string, body: unknown, init?: RequestInit) =>
   call(path, { ...init, method, headers: { "Content-Type": "application/json", ...init?.headers }, body: JSON.stringify(body) });
+
+/** A published guide, for the editor. The screenshots to choose from are its own. */
+export async function fetchWork(id: string): Promise<Work> {
+  const guide = (await (await call(`/api/guides/${id}`)).json()) as Guide;
+  return { guide, frames: guide.steps.flatMap((s, i) => (s.image ? [{ t: i, dataUrl: s.image }] : [])), flags: [] };
+}

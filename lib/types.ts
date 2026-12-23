@@ -36,16 +36,33 @@ export interface Guide {
   updatedAt?: string;
   /** Language the guide is written in: a code from lib/languages.ts. */
   lang?: string;
-  /** Private details the AI spotted, waiting for the author's decision. Editor only: never published. */
-  flags?: Flag[];
 }
 
+/** A private detail in a screenshot, waiting for the author's decision. Never published. */
 export interface Flag {
-  stepId: string;
+  /** The screenshot it is in, wherever that is used: the same data URL as in the steps and in `Work.frames`. */
+  image: string;
   /** Percent of the screenshot. */
   area: { x: number; y: number; w: number; h: number };
-  /** What the AI says it is, in the language of the site. Empty when it didn't say. */
+  /** What the AI says it is, in the language of the site. Empty when nobody said. */
   what: string;
+  /** The author hid it and then took that back. */
+  undone?: boolean;
+}
+
+/** Everything the editor changes, so that Undo and the autosave cover all of it. */
+export interface Work {
+  guide: Guide;
+  /** The screenshots there are to choose from. */
+  frames: Frame[];
+  flags: Flag[];
+}
+
+/** The published guide that "Update link" changes. */
+export interface Editing {
+  id: string;
+  /** Which version of it is in the editor: its `updatedAt`, or null when it was never updated. Undefined when unknown. */
+  base?: string | null;
 }
 
 /** What the AI returns for a recording, before images are attached. */

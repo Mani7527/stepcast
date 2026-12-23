@@ -4,6 +4,7 @@
 import { AppError, type ErrorCode } from "./errors";
 import type { English } from "./i18n/en";
 import { fill } from "./i18n/format";
+import { LIMITS } from "./limits";
 import type { AiGuide, RewriteMode, Step } from "./types";
 import { cleanBox, text } from "./validate";
 
@@ -204,6 +205,13 @@ export function cleanSensitive(v: unknown, frameCount: number): NonNullable<AiGu
     .slice(0, 30);
 }
 
+/** The AI's words, no longer than what can be published. */
+const withinLimits = (s: { title: string; description: string; tip?: string }) => ({
+  title: text(s.title, LIMITS.stepTitle),
+  description: text(s.description, LIMITS.description),
+  ...(s.tip ? { tip: text(s.tip, LIMITS.tip) } : {}),
+});
+
 export async function generateGuide(input: {
   frames: { t: number; dataUrl: string }[];
   audio?: { mime: string; data: string } | null;
@@ -263,13 +271,17 @@ Rules:
 
   const out = (await callGemini(parts, GUIDE_SCHEMA, deadline)) as AiGuide;
   const max = input.frames.length - 1;
-  out.steps = (out.steps || []).map((s) => ({
-    ...s,
-    frameIndex: Math.min(Math.max(0, Math.round(s.frameIndex ?? 0)), Math.max(0, max)),
-    box_2d: cleanBox(s.box_2d),
-  }));
-  out.sensitive = cleanSensitive(out.sensitive, input.frames.length);
-  return out;
+  return {
+    title: text(out.title, LIMITS.title),
+    summary: text(out.summary, LIMITS.summary),
+    transcript: text(out.transcript),
+    steps: (out.steps || []).slice(0, LIMITS.steps).map((s) => ({
+      ...withinLimits(s),
+      frameIndex: Math.min(Math.max(0, Math.round(s.frameIndex ?? 0)), Math.max(0, max)),
+      box_2d: cleanBox(s.box_2d),
+    })),
+    sensitive: cleanSensitive(out.sensitive, input.frames.length),
+  };
 }
 
 const REWRITE_INSTRUCTIONS: Record<Exclude<RewriteMode, "translate">, string> = {
@@ -323,11 +335,16 @@ Guide JSON:
 ${JSON.stringify(guide)}`,
     },
   ];
-  return (await callGemini(parts, REWRITE_SCHEMA, deadline)) as {
+  const out = (await callGemini(parts, REWRITE_SCHEMA, deadline)) as {
     title: string;
     summary: string;
     steps: { title: string; description: string; tip?: string }[];
   };
+  // Texts go back to their screenshots by position, so one step more or less would mix them up.
+  if (out.steps?.length !== guide.steps.length) {
+    throw new GeminiError("aiMixedUp", 502, `Asked to rewrite ${guide.steps.length} steps, the AI returned ${out.steps?.length ?? "none"}.`);
+  }
+  return { title: text(out.title, LIMITS.title), summary: text(out.summary, LIMITS.summary), steps: out.steps.map(withinLimits) };
 }
 
 /** Used when no API key is configured, so the UI can still be demoed end-to-end. */

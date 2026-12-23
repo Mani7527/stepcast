@@ -5,7 +5,7 @@ import { pingStorage } from "@/lib/store";
 /**
  * Called once a day by the Vercel cron in vercel.json. Free Supabase projects pause after about
  * a week without activity, which would break every share link until restored by hand; one tiny
- * query a day keeps the project awake.
+ * query a day keeps the project awake. It also deletes the rate-limit counts that have run out.
  */
 export async function GET(req: Request) {
   // Request-time only: never prerender this at build time.

@@ -14,3 +14,9 @@ export function failWith(e: unknown, status: number, headers?: HeadersInit): Res
 }
 
 export const fail = (code: ErrorCode, status: number) => failWith(new AppError(code), status);
+
+/** Saving a guide failed. Unless the site's owner has to do something about it, it will most likely work in a moment. */
+export function failSaving(e: unknown): Response {
+  console.error(e);
+  return e instanceof AppError && e.code !== "server" ? failWith(e, 500) : fail("cantSave", 503);
+}

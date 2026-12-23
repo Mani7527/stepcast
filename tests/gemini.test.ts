@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { demoGuide, GeminiError, generateGuide, splitDataUrl } from "@/lib/gemini";
+import { demoGuide, GeminiError, generateGuide, rewriteGuide, splitDataUrl } from "@/lib/gemini";
 import { en } from "@/lib/i18n/en";
+import { LIMITS, overLimit } from "@/lib/limits";
 
 const frames = [
   { t: 0.2, dataUrl: "data:image/jpeg;base64,AAAA" },
@@ -58,6 +59,16 @@ describe("generateGuide", () => {
     expect(out.steps.map((s) => s.frameIndex)).toEqual([1, 0]);
     expect(out.steps[0].box_2d).toEqual([125, 859, 192, 945]);
     expect(out.steps[1].box_2d).toBeNull();
+  });
+
+  it("keeps the AI's words within what can be published", async () => {
+    const long = "x".repeat(5000);
+    const step = { frameIndex: 0, title: long, description: long, tip: long };
+    fetchMock.mockResolvedValueOnce(ok({ title: long, summary: long, transcript: long, steps: Array(70).fill(step) }));
+    const out = await generateGuide({ frames });
+    expect(overLimit(out)).toBeNull();
+    expect(out.steps).toHaveLength(LIMITS.steps);
+    expect(out.transcript).toBe(long); // isn't published
   });
 
   it("falls back to the next model when one is overloaded", async () => {
@@ -122,6 +133,24 @@ describe("generateGuide", () => {
     const err = await generateGuide({ frames }, Date.now() + 1000).catch((e) => e);
     expect(err).toBeInstanceOf(GeminiError);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("rewriteGuide", () => {
+  const guide = { title: "T", summary: "S", steps: ["a", "b"].map((title) => ({ title, description: "d", tip: "" })) };
+
+  it("returns the texts, within what can be published", async () => {
+    fetchMock.mockResolvedValueOnce(ok({ ...guide, title: "x".repeat(500) }));
+    const out = await rewriteGuide(guide, "concise");
+    expect(out.title).toHaveLength(LIMITS.title);
+    expect(out.steps.map((s) => s.title)).toEqual(["a", "b"]);
+  });
+
+  it("refuses more or fewer steps than it was given, because texts go back to their screenshots by position", async () => {
+    for (const steps of [guide.steps.slice(1), [...guide.steps, guide.steps[0]], undefined]) {
+      fetchMock.mockResolvedValueOnce(ok({ ...guide, steps }));
+      await expect(rewriteGuide(guide, "concise")).rejects.toMatchObject({ code: "aiMixedUp", status: 502 });
+    }
   });
 });
 

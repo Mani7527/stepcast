@@ -7,7 +7,7 @@ import { langProps } from "@/lib/languages";
 import { canRead, say, stopSpeaking, subscribeVoices } from "@/lib/speech";
 import type { Guide } from "@/lib/types";
 import { cleanHighlight } from "@/lib/validate";
-import { narration, sceneSeconds } from "@/lib/video";
+import { longestSpeech, narration, sceneSeconds } from "@/lib/video";
 import { Highlight } from "./GuideView";
 import { useI18n } from "./I18n";
 import { useBrowserValue } from "./useBrowserValue";
@@ -112,7 +112,7 @@ export default function Player({ guide, fill = false, takeFocus = false }: Props
     }
     if (speech.length > 0) {
       stop = say(speech);
-      wait(2 * reading + 5, () => end(false, 0)); // some voices never say that they are through
+      wait(longestSpeech(text), () => end(false, 0)); // some voices never say that they are through
     } else wait(reading, done);
     return () => {
       live = false;

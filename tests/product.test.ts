@@ -5,7 +5,7 @@ import { imageSize } from "@/lib/image";
 import { GUIDE_LANGUAGES, guideLanguage, langProps, matchLanguage, SPEECH_LANGUAGES } from "@/lib/languages";
 import { areaFrom, toPixels } from "@/lib/redact";
 import { emptyHistory, moveItem, record, redo, undo } from "@/lib/undo";
-import { narration, sceneSeconds, speechPieces, wrapLines } from "@/lib/video";
+import { longestSpeech, narration, sceneSeconds, speechPieces, wrapLines } from "@/lib/video";
 import { pcmToWav, toWav } from "@/lib/voice";
 
 describe("languages", () => {
@@ -83,6 +83,12 @@ describe("video", () => {
     // Long enough to read all of it, also where one character says as much as three letters.
     expect(sceneSeconds("x".repeat(3000), null)).toBe(201.5);
     expect(sceneSeconds("保".repeat(1000), null)).toBe(201.5);
+  });
+  it("gives a voice more time than the slowest one on a Mac needed", () => {
+    // Arabic (Majed) and German (Anna), which say digits one by one
+    expect(longestSpeech("أدخل 4242 4242 4242 4242 ثم اتصل بالرقم 0800 555 0199.")).toBeGreaterThan(1.5 * 24.4);
+    expect(longestSpeech("Gib 4242 4242 4242 4242 ein, dann 31.12.2026 und 1.234.567,89 €.")).toBeGreaterThan(1.5 * 21.4);
+    expect(longestSpeech("Save.")).toBeLessThan(15); // but when a voice never ends, nobody waits for long
   });
   it("reads long steps in pieces of about half a minute, losing nothing", () => {
     expect(speechPieces("")).toEqual([]);

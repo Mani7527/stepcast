@@ -120,7 +120,7 @@ describe("Player", () => {
     await vi.advanceTimersByTimeAsync(3600);
     await at("Two");
     await until(() => saying.length); // and tries again
-    await vi.advanceTimersByTimeAsync(12_500);
+    await vi.advanceTimersByTimeAsync(14_500);
     await at("Three");
     expect(button(t.stopReading)).toBeTruthy();
   });

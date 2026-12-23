@@ -32,6 +32,10 @@ const MAX_SPEECH = 600;
 const speechLength = (s: string) =>
   s.length + 2 * (s.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu)?.length ?? 0);
 
+/** More seconds than any voice needs. Digits and signs take it much longer than letters: "4242" is four words. */
+export const longestSpeech = (text: string) =>
+  10 + (2 * speechLength(text)) / 15 + (text.match(/[^\p{L}\p{M}\s]/gu)?.length ?? 0);
+
 /** What the voice reads, in pieces it can manage: split between sentences, or between words in an endless one. */
 export function speechPieces(text: string): string[] {
   const pieces: string[] = [];

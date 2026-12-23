@@ -14,10 +14,13 @@ export default async function SiteFrame({ children }: { children: React.ReactNod
         {pages.site.skip}
       </a>
       <header className="border-b border-line bg-surface print:hidden">
-        <nav aria-label={pages.site.nav} className="relative mx-auto flex max-w-6xl flex-wrap items-center justify-end gap-x-3 gap-y-2 px-4 py-3 text-sm sm:gap-x-5">
-          <Link href="/" className="me-auto flex items-center gap-2 text-base font-bold">
-            <Logo /> StepCast
-          </Link>
+        <nav aria-label={pages.site.nav} className="relative mx-auto flex max-w-6xl flex-wrap items-center justify-end gap-x-2.5 gap-y-2 px-4 py-3 text-sm sm:gap-x-5">
+          {/* The name wraps below the logo, out of view, where a phone has no room for it. */}
+          <div className="flex min-w-0 flex-1 basis-7">
+            <Link href="/" className="flex h-7 min-w-0 flex-wrap items-center gap-x-2 overflow-hidden text-base font-bold">
+              <Logo /> <span>StepCast</span>
+            </Link>
+          </div>
           <Link href="/example" className={`${link} hidden sm:inline`}>
             {pages.site.example}
           </Link>

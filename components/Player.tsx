@@ -143,21 +143,23 @@ export default function Player({ guide, fill = false }: { guide: Guide; fill?: b
             {aloud ? t.stopReading : t.readAloud}
           </button>
         )}
-        <span className="ms-auto text-faint tabular-nums">
-          {put(t.position, { n: number(site.lang, i + 1), total: number(site.lang, steps.length) })}
-        </span>
-        <button className="btn" aria-disabled={i === 0} onClick={() => go(i - 1)}>
-          {t.back}
-        </button>
-        <button className="btn" aria-disabled={i === last} onClick={() => go(i + 1)}>
-          {t.next}
-        </button>
-        <p role="status" className="w-full text-muted empty:hidden">
-          {aloud &&
-            !voice &&
-            put(t.noVoice, { language: new Intl.DisplayNames(site.lang, { type: "language" }).of(lang.split("-")[0]) ?? lang })}
-        </p>
+        <div className="ms-auto flex items-center gap-2">
+          <span className="text-faint tabular-nums">
+            {put(t.position, { n: number(site.lang, i + 1), total: number(site.lang, steps.length) })}
+          </span>
+          <button className="btn" aria-disabled={i === 0} onClick={() => go(i - 1)}>
+            {t.back}
+          </button>
+          <button className="btn" aria-disabled={i === last} onClick={() => go(i + 1)}>
+            {t.next}
+          </button>
+        </div>
       </div>
+      <p role="status" className="px-5 text-sm text-muted not-empty:pb-4">
+        {aloud &&
+          !voice &&
+          put(t.noVoice, { language: new Intl.DisplayNames(site.lang, { type: "language" }).of(lang.split("-")[0]) ?? lang })}
+      </p>
     </div>
   );
 }

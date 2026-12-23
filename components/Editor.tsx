@@ -18,6 +18,7 @@ import { redactImage } from "@/lib/redact";
 import { shareBase } from "@/lib/site";
 import type { Editing, Guide, RewriteMode, Step, Work } from "@/lib/types";
 import { emptyHistory, moveItem, record, redo as redoStep, undo as undoStep } from "@/lib/undo";
+import GrowingText from "./GrowingText";
 import GuideView from "./GuideView";
 import { useI18n } from "./I18n";
 import Screenshot from "./Screenshot";
@@ -40,6 +41,8 @@ interface Props {
   savedAt: string | null;
   /** Menu names of the languages to translate to: see languageLabels. */
   languages: Record<string, string>;
+  /** Something the author has to know while editing, such as that this browser can't save the draft. */
+  warning: string | null;
   onChange: (work: Work) => void;
   /** Called with where the draft was, the exact guide object that is public now, and its link. */
   onPublished: (key: string, guide: Guide, editing: Editing) => Promise<void>;
@@ -52,7 +55,7 @@ interface Props {
  */
 type Deletable = "canChange" | "noKey" | "keyNotSaved";
 
-export default function Editor({ work, editing, published, savedAt, languages, onChange, onPublished, onReset }: Props) {
+export default function Editor({ work, editing, published, savedAt, languages, warning, onChange, onPublished, onReset }: Props) {
   const site = useI18n();
   const { explain } = site;
   const t = site.t.editor;
@@ -62,10 +65,8 @@ export default function Editor({ work, editing, published, savedAt, languages, o
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  /** The link this editor has published. */
-  const [link, setLink] = useState<{ id: string; url: string; copied: boolean; updated: boolean; deletable: Deletable; token: string | null } | null>(
-    null,
-  );
+  /** The link this editor has published or updated. */
+  const [link, setLink] = useState<{ id: string; url: string; isNew: boolean; deletable: Deletable; token: string | null } | null>(null);
   /** The public version isn't the one these changes were made to. */
   const [conflict, setConflict] = useState(false);
   const [picker, setPicker] = useState<string | null>(null);
@@ -75,6 +76,11 @@ export default function Editor({ work, editing, published, savedAt, languages, o
   const [dragged, setDragged] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
   const steps = useRef<HTMLOListElement>(null);
+  /** The boxes above the guide. When one needs a look, bring it into view: the button can be pressed anywhere in a long guide. */
+  const boxes = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (link?.isNew || conflict) boxes.current?.scrollIntoView({ block: "nearest" });
+  }, [link, conflict]);
 
   /** The work as it is now: AI and hiding take a while, and mustn't overwrite edits made meanwhile. */
   const latest = useRef(work);
@@ -87,6 +93,7 @@ export default function Editor({ work, editing, published, savedAt, languages, o
     const before = latest.current;
     setHistory((h) => record(h, before, key));
     replace({ ...before, ...next });
+    setMsg(null); // "Updated" isn't true any more
   };
   /** What was hidden in which picture, because Undo brings it back into view. */
   const coverings = useRef<Coverings>(new Map());
@@ -249,8 +256,9 @@ export default function Editor({ work, editing, published, savedAt, languages, o
         deletable = !token ? "noKey" : stored ? "canChange" : "keyNotSaved";
       } else if (known && !rememberPublished({ ...known, title: guide.title })) deletable = "keyNotSaved";
       const copied = await copyText(url);
-      setLink({ id, url, copied, updated: Boolean(update), deletable, token });
+      setLink({ id, url, isNew: !update, deletable, token });
       await onPublished(key, guide, { id, base: update ? json.updatedAt : null });
+      setMsg(update ? (copied ? t.updatedCopied : t.updated) : copied ? t.publishedCopied : t.published);
     } catch (e) {
       if (e instanceof AppError && e.code === "changedElsewhere") setConflict(true);
       else setMsg(explain(e));
@@ -298,93 +306,109 @@ export default function Editor({ work, editing, published, savedAt, languages, o
   return (
     <div>
       {video && <VideoDialog guide={guide} onClose={() => setVideo(false)} />}
-      <div className="relative z-10 -mx-4 mb-6 sm:sticky sm:top-0 flex flex-wrap items-center gap-2 border-b border-line bg-canvas px-4 py-3 print:hidden">
-        <button className="btn" aria-pressed={preview} onClick={() => setPreview(!preview)}>
-          {preview ? t.back : t.preview}
-        </button>
-        <button className="btn" disabled={!!busy || preview || history.past.length === 0} onClick={undo}>
-          {t.undo}
-        </button>
-        <button className="btn" disabled={!!busy || preview || history.future.length === 0} onClick={redo}>
-          {t.redo}
-        </button>
-        <details className="sm:relative">
-          <summary className="btn list-none">{t.rewrite}</summary>
-          <div className={menuBox}>
-            {REWRITES.map((mode) => (
-              <button
-                key={mode}
-                disabled={!!busy}
-                className={menuItem}
-                onClick={(e) => {
-                  closeMenu(e);
-                  rewrite(mode);
-                }}
-              >
-                {t[mode]}
-              </button>
-            ))}
-            <label className="block px-3 py-2 text-sm">
-              {t.translate}
-              <select
-                className="field mt-1"
-                value=""
-                disabled={!!busy}
-                onChange={(e) => {
-                  const code = e.target.value;
-                  closeMenu(e);
-                  rewrite("translate", code);
-                }}
-              >
-                <option value="" disabled>
-                  {t.chooseLanguage}
-                </option>
-                {GUIDE_LANGUAGES.filter((l) => l.code !== guide.lang).map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {languages[l.native]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        </details>
-        <div className="ms-auto flex flex-wrap gap-2">
+      {/* The buttons, and what came of them. Both stay in view in a long guide. On a phone the buttons take up too much
+          room for that, so there it's only the second part. */}
+      <div className="z-20 max-sm:contents sm:sticky sm:top-0">
+        <div className="relative z-20 -mx-4 flex flex-wrap items-center gap-2 border-b border-line bg-canvas px-4 py-3 print:hidden">
+          <button className="btn" aria-pressed={preview} onClick={() => setPreview(!preview)}>
+            {preview ? t.back : t.preview}
+          </button>
+          <button className="btn" disabled={!!busy || preview || history.past.length === 0} onClick={undo}>
+            {t.undo}
+          </button>
+          <button className="btn" disabled={!!busy || preview || history.future.length === 0} onClick={redo}>
+            {t.redo}
+          </button>
           <details className="sm:relative">
-            <summary className="btn list-none">{t.export}</summary>
-            <div className={`${menuBox} sm:end-0`}>
-              {(
-                [
-                  [t.exportVideo, () => setVideo(true)],
-                  ["PDF", printPdf],
-                  [t.exportHtml, () => download(`${slugify(guide.title)}.html`, toHtml(guide), "text/html")],
-                  ["Markdown", () => download(`${slugify(guide.title)}.md`, toMarkdown(guide, true), "text/markdown")],
-                ] as const
-              ).map(([label, run]) => (
+            <summary className="btn list-none">{t.rewrite}</summary>
+            <div className={menuBox}>
+              {REWRITES.map((mode) => (
                 <button
-                  key={label}
+                  key={mode}
+                  disabled={!!busy}
                   className={menuItem}
                   onClick={(e) => {
                     closeMenu(e);
-                    run();
+                    rewrite(mode);
                   }}
                 >
-                  {label}
+                  {t[mode]}
                 </button>
               ))}
+              <label className="block px-3 py-2 text-sm">
+                {t.translate}
+                <select
+                  className="field mt-1"
+                  value=""
+                  disabled={!!busy}
+                  onChange={(e) => {
+                    const code = e.target.value;
+                    closeMenu(e);
+                    rewrite("translate", code);
+                  }}
+                >
+                  <option value="" disabled>
+                    {t.chooseLanguage}
+                  </option>
+                  {GUIDE_LANGUAGES.filter((l) => l.code !== guide.lang).map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {languages[l.native]}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
           </details>
-          <button className="btn" onClick={onReset}>
-            {t.startOver}
-          </button>
-          {editing && (
-            <button className="btn" aria-disabled={!!busy} onClick={() => !busy && publish(null)}>
-              {t.publishNew}
+          <div className="ms-auto flex flex-wrap gap-2">
+            <details className="sm:relative">
+              <summary className="btn list-none">{t.export}</summary>
+              <div className={`${menuBox} sm:end-0`}>
+                {(
+                  [
+                    [t.exportVideo, () => setVideo(true)],
+                    ["PDF", printPdf],
+                    [t.exportHtml, () => download(`${slugify(guide.title)}.html`, toHtml(guide), "text/html")],
+                    ["Markdown", () => download(`${slugify(guide.title)}.md`, toMarkdown(guide, true), "text/markdown")],
+                  ] as const
+                ).map(([label, run]) => (
+                  <button
+                    key={label}
+                    className={menuItem}
+                    onClick={(e) => {
+                      closeMenu(e);
+                      run();
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </details>
+            <button className="btn" onClick={onReset}>
+              {t.startOver}
             </button>
+            {editing && (
+              <button className="btn" aria-disabled={!!busy} onClick={() => !busy && publish(null)}>
+                {t.publishNew}
+              </button>
+            )}
+            {/* aria-disabled (not disabled) so keyboard focus stays on the button while publishing. */}
+            <button className="btn-primary" aria-disabled={!!busy} onClick={() => !busy && publish(editing)}>
+              {editing ? t.update : t.publish}
+            </button>
+          </div>
+        </div>
+        <div className="mb-6 max-sm:sticky max-sm:top-0 max-sm:z-10 print:hidden">
+          {warning && (
+            <p role="alert" className="-mx-4 border-b border-mark bg-mark-soft px-4 py-2 text-sm text-ink">
+              {warning}
+            </p>
           )}
-          {/* aria-disabled (not disabled) so keyboard focus stays on the button while publishing. */}
-          <button className="btn-primary" aria-disabled={!!busy} onClick={() => !busy && publish(editing)}>
-            {editing ? t.update : t.publish}
-          </button>
+          {/* Always mounted, so screen readers announce progress, results and errors as they appear. */}
+          <div role="status" className="-mx-4 bg-canvas px-4 text-sm not-empty:border-b not-empty:border-line not-empty:py-2">
+            {busy && <p className="text-brand">{busy}</p>}
+            {msg && <p className="wrap-anywhere text-ink">{msg}</p>}
+          </div>
         </div>
       </div>
 
@@ -407,12 +431,8 @@ export default function Editor({ work, editing, published, savedAt, languages, o
         </div>
       )}
 
-      {/* Always mounted, so screen readers announce progress, results and errors as they appear. Not atomic: only
-          what changed is read out (e.g. "link copied"), not the whole published banner again. The label is keyed
-          by the link, so publishing again reads out "Published, link copied:" with the new link. */}
-      <div role="status" aria-atomic="false" className="mb-6 space-y-2 empty:mb-0 print:hidden">
-        {busy && <p className="text-sm text-brand">{busy}</p>}
-        {msg && <p className="text-sm text-ink">{msg}</p>}
+      {/* Always mounted too. Not atomic: only what changed is read out, not the whole box again. */}
+      <div ref={boxes} role="status" aria-atomic="false" className="mb-6 scroll-mt-32 space-y-2 empty:mb-0 print:hidden">
         {editing && (conflict || (savedAt && history.past.length === 0)) && (
           <div className="flex flex-wrap items-center gap-2 rounded-lg bg-tip px-4 py-3 text-sm text-tip-ink">
             <p className="min-w-56 flex-1">
@@ -434,19 +454,12 @@ export default function Editor({ work, editing, published, savedAt, languages, o
         {link && (
           <div className="rounded-lg border border-line bg-brand-soft px-4 py-3 text-sm text-ink">
             <div className="flex flex-wrap items-center gap-2">
-              <span key={link.url}>
-                {link.updated ? (link.copied ? t.updatedCopied : t.updatedAt) : link.copied ? t.publishedCopied : t.publishedAt}
-              </span>
               <a href={link.url} target="_blank" rel="noreferrer" className="font-medium break-all underline">
                 {link.url}
               </a>
               <button
                 className="btn"
-                onClick={async () => {
-                  const copied = await copyText(link.url);
-                  setLink({ ...link, copied });
-                  if (!copied) setMsg(t.copyFailed);
-                }}
+                onClick={async () => setMsg((await copyText(link.url)) ? site.t.share.copied : t.copyFailed)}
               >
                 {site.t.common.copyLink}
               </button>
@@ -486,20 +499,20 @@ export default function Editor({ work, editing, published, savedAt, languages, o
           <h1 {...ours} className="sr-only">
             {t.heading}
           </h1>
-          <input
+          <GrowingText
+            single
             value={guide.title}
             maxLength={LIMITS.title}
             aria-label={t.title}
-            onChange={(e) => patch({ title: e.target.value }, "title")}
-            className="w-full rounded-lg px-2 py-1 text-3xl font-bold tracking-tight outline-none hover:bg-surface focus:bg-surface focus:ring-2 focus:ring-brand"
+            onChange={(title) => patch({ title }, "title")}
+            className="rounded-lg text-3xl font-bold tracking-tight focus-within:bg-surface hover:bg-surface"
           />
-          <textarea
+          <GrowingText
             value={guide.summary}
             maxLength={LIMITS.summary}
             aria-label={t.summary}
-            onChange={(e) => patch({ summary: e.target.value }, "summary")}
-            rows={1}
-            className="field-sizing-content mt-1 w-full resize-none rounded-lg px-2 py-1 text-lg text-muted outline-none hover:bg-surface focus:bg-surface focus:ring-2 focus:ring-brand"
+            onChange={(summary) => patch({ summary }, "summary")}
+            className="mt-1 rounded-lg text-lg text-muted focus-within:bg-surface hover:bg-surface"
           />
           <p {...ours} className="px-2 text-sm text-faint">
             {t.hint}
@@ -542,31 +555,30 @@ export default function Editor({ work, editing, published, savedAt, languages, o
                     {i + 1}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <input
+                    <GrowingText
+                      single
                       value={s.title}
                       maxLength={LIMITS.stepTitle}
-                      onChange={(e) => patchStep(s.id, { title: e.target.value }, "title")}
+                      onChange={(title) => patchStep(s.id, { title }, "title")}
                       aria-label={fill(t.stepTitle, { n: i + 1 })}
-                      className="w-full rounded px-2 py-1 font-semibold outline-none hover:bg-sunken focus:ring-2 focus:ring-brand"
+                      className="rounded font-semibold hover:bg-sunken"
                     />
-                    <textarea
+                    <GrowingText
                       value={s.description}
                       maxLength={LIMITS.description}
-                      onChange={(e) => patchStep(s.id, { description: e.target.value }, "description")}
+                      onChange={(description) => patchStep(s.id, { description }, "description")}
                       aria-label={fill(t.stepText, { n: i + 1 })}
                       placeholder={t.describe}
-                      rows={2}
-                      className="field-sizing-content mt-1 w-full resize-none rounded px-2 py-1 text-ink outline-none hover:bg-sunken focus:ring-2 focus:ring-brand"
+                      className="mt-1 rounded text-ink hover:bg-sunken"
                     />
-                    <input
+                    <GrowingText
+                      single
                       value={s.tip ?? ""}
                       maxLength={LIMITS.tip}
-                      onChange={(e) => patchStep(s.id, { tip: e.target.value || undefined }, "tip")}
+                      onChange={(tip) => patchStep(s.id, { tip: tip || undefined }, "tip")}
                       aria-label={fill(t.stepTip, { n: i + 1 })}
                       placeholder={t.addTip}
-                      className={`mt-1 w-full rounded px-2 py-1 text-sm outline-none placeholder:text-faint focus:ring-2 focus:ring-brand ${
-                        s.tip ? "bg-tip text-tip-ink" : "hover:bg-sunken"
-                      }`}
+                      className={`mt-1 rounded text-sm ${s.tip ? "bg-tip text-tip-ink" : "hover:bg-sunken"}`}
                     />
                   </div>
                   <div lang={site.lang} className="flex shrink-0 flex-col text-muted">

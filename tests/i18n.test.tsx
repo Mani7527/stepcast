@@ -99,6 +99,18 @@ describe("translations", () => {
     expect(bold).toEqual([ui.common.newGuide, ui.studio.start, ui.studio.upload, ui.editor.hide, ui.editor.rewrite, ui.editor.publish]);
   });
 
+  it.each(LOCALES)("%s has the words on a button in the name it is called by, so that saying them presses it", (lang) => {
+    const { common, published, studio } = all[lang].ui;
+    const names: [string, string][] = [
+      [common.edit, common.editNamed],
+      [common.delete, common.deleteNamed],
+      [common.copyEditLink, published.copyEditNamed],
+      [studio.resume, studio.resumeNamed],
+      [studio.discard, studio.discardNamed],
+    ];
+    for (const [words, name] of names) expect(name.toLowerCase()).toContain(words.toLowerCase());
+  });
+
   it.each(LOCALES)("%s has its own screenshots for the example guide", (lang) => {
     const guide = sampleGuide(lang, all[lang].pages.sample);
     expect(langProps(guide.lang)).toEqual({ lang: guide.lang, dir: direction(lang) });

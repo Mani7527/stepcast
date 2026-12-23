@@ -245,7 +245,10 @@ export default function Studio({ languages }: { languages: Record<string, string
   useEffect(() => {
     const onHide = () => document.visibilityState === "hidden" && saveNow();
     document.addEventListener("visibilitychange", onHide);
-    return () => document.removeEventListener("visibilitychange", onHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      saveNow(); // you went to another page of this site, where the same guide can be opened again
+    };
   }, [saveNow]);
 
   /** Back to the start page, with the guide that was open among the drafts. */
@@ -819,11 +822,6 @@ export default function Studio({ languages }: { languages: Record<string, string
 
       {phase.kind === "editing" && (
         <>
-          {notKept && (
-            <p role="alert" className="mb-6 rounded-lg border border-mark bg-mark-soft px-4 py-3 text-sm text-ink print:hidden">
-              {t.notKept}
-            </p>
-          )}
           {phase.open.demo && (
             <div className="mb-6 rounded-lg border border-line bg-tip px-4 py-3 text-sm text-tip-ink print:hidden">
               {rich(t.demo, { code: (words) => <code>{words}</code> })}
@@ -836,6 +834,7 @@ export default function Studio({ languages }: { languages: Record<string, string
             published={phase.open.published}
             savedAt={phase.open.savedAt}
             languages={languages}
+            warning={notKept ? t.notKept : null}
             onChange={(work) => change(phase.open.session, work)}
             onPublished={onPublished}
             onReset={reset}

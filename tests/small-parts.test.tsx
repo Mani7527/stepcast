@@ -1,0 +1,122 @@
+// @vitest-environment happy-dom
+// Small parts that many pages share: text boxes, menus, the language of the site, the dialog that makes a video.
+
+import { useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import GrowingText from "@/components/GrowingText";
+import LanguageMenu from "@/components/LanguageMenu";
+import VideoDialog from "@/components/VideoDialog";
+import { LOCALE_NAMES } from "@/lib/i18n/config";
+import { makeVideo } from "@/lib/video";
+import { button, close, fields, pause, press, show, type, ui, until } from "./page";
+
+vi.mock("@/lib/video", () => ({ canMakeVideo: () => true, makeVideo: vi.fn() }));
+afterEach(() => {
+  close();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("GrowingText", () => {
+  const Field = ({ single }: { single: boolean }) => {
+    const [text, setText] = useState("");
+    return <GrowingText single={single} value={text} onChange={setText} />;
+  };
+  /** True when the Enter key would add a line. */
+  const enter = (more = {}) =>
+    fields()[0].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...more }));
+
+  it("keeps a title on one line, also one that was pasted with several", async () => {
+    show(<Field single />);
+    await until(() => fields().length);
+    type(fields()[0], "One \n\n  two\nthree");
+    await until(() => fields()[0].value === "One two three");
+    expect(enter()).toBe(false);
+    expect(enter({ isComposing: true })).toBe(true); // that Enter chooses a word, as in Japanese
+  });
+
+  it("has as many lines as somebody types where they are allowed", async () => {
+    show(<Field single={false} />);
+    await until(() => fields().length);
+    type(fields()[0], "One\ntwo");
+    await until(() => fields()[0].value === "One\ntwo");
+    expect(enter()).toBe(true);
+  });
+});
+
+describe("the menu for the language of the site", () => {
+  const menu = () => document.querySelector("details")!;
+
+  it("closes with Escape, which gives the focus back, and with a tap next to it", async () => {
+    show(<LanguageMenu />);
+    await until(menu);
+    await until(() => {
+      menu().open = true;
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      return !menu().open;
+    });
+    expect(document.activeElement).toBe(menu().querySelector("summary"));
+    menu().open = true;
+    menu().querySelector("li")!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(menu().open).toBe(true);
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(menu().open).toBe(false);
+  });
+
+  it("remembers the choice and opens the same page in that language", async () => {
+    const go = vi.spyOn(location, "assign").mockImplementation(() => {});
+    const again = vi.spyOn(location, "reload").mockImplementation(() => {});
+    history.replaceState(null, "", "/studio?edit=abc123def0#key=x");
+    show(<LanguageMenu />);
+    await press(LOCALE_NAMES.hi);
+    expect(document.cookie).toContain("stepcast_lang=hi");
+    expect(go).toHaveBeenLastCalledWith("/hi/studio?edit=abc123def0#key=x");
+    // A shared guide has one address for all of its readers.
+    history.replaceState(null, "", "/g/abc123def0");
+    await press(LOCALE_NAMES["pt-BR"]);
+    expect(document.cookie).toContain("stepcast_lang=pt-BR");
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(again).toHaveBeenCalledTimes(1);
+    // The one it is in already
+    await press(LOCALE_NAMES.en);
+    expect(document.cookie).toContain("stepcast_lang=en");
+    expect(go.mock.calls.length + again.mock.calls.length).toBe(2);
+  });
+});
+
+describe("the dialog for videos", () => {
+  const guide = { title: "T", summary: "", transcript: "", createdAt: "", steps: [] };
+  const dialog = () => document.querySelector("dialog")!;
+
+  it("stops the video with Cancel, and goes on with it when the dialog is only hidden with its page", async () => {
+    let signal!: AbortSignal;
+    vi.mocked(makeVideo).mockImplementation(
+      (o) =>
+        new Promise((_, reject) => {
+          signal = o.signal;
+          signal.addEventListener("abort", () => reject(new DOMException("", "AbortError")));
+        }),
+    );
+    const onBusy = vi.fn();
+    const onClose = vi.fn();
+    show(<VideoDialog guide={guide} onBusy={onBusy} onClose={onClose} />);
+    await until(() => dialog()?.open);
+    await press(ui.video.make);
+    await until(() => signal);
+    await press(ui.common.cancel);
+    expect(signal.aborted).toBe(true);
+    // Cancelled, not failed: nothing to report, and it can start again.
+    await until(() => onBusy.mock.calls.join() === "true,false");
+    expect(document.querySelector("[role=alert]")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    await press(ui.video.make);
+    await until(() => !signal.aborted);
+    // Escape closes the dialog, and that ends it too.
+    dialog().close();
+    dialog().dispatchEvent(new Event("close"));
+    expect(signal.aborted).toBe(true);
+    expect(onClose).toHaveBeenCalled();
+    await pause();
+    expect(button(ui.video.download)).toBeUndefined();
+  });
+});

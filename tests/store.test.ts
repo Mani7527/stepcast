@@ -377,15 +377,18 @@ describe("getScreenshot", () => {
     expect(decodeURIComponent(fetchMock.mock.calls[0][0])).toContain("select=image:data->steps->1->>image,step:data->steps->1->>id");
   });
 
-  it("finds a step that was moved since the page was opened", async () => {
+  it("finds a step that was moved since the page was opened, still without reading all pictures", async () => {
     fetchMock.mockResolvedValueOnce(json([{ image: "picture a", step: "a" }]));
-    fetchMock.mockResolvedValueOnce(json([{ data: { ...guide, steps } }]));
+    fetchMock.mockResolvedValueOnce(json({ ...guide, steps }));
+    fetchMock.mockResolvedValueOnce(json([{ image: "picture b", step: "b" }]));
     expect(await getScreenshot(id, 0, "b")).toBe("picture b");
+    expect(fetchMock.mock.calls[1][0]).toContain("/rpc/guide_outline?");
+    expect(decodeURIComponent(fetchMock.mock.calls[2][0])).toContain("steps->1->>image");
   });
 
   it("has nothing for a step, a guide or an id that isn't there, and throws when the database is down", async () => {
     fetchMock.mockResolvedValueOnce(json([{ image: "picture a", step: "a" }]));
-    fetchMock.mockResolvedValueOnce(json([{ data: { ...guide, steps } }]));
+    fetchMock.mockResolvedValueOnce(json({ ...guide, steps }));
     expect(await getScreenshot(id, 0, "gone")).toBeNull();
     fetchMock.mockResolvedValueOnce(json([]));
     expect(await getScreenshot(id, 0, "a")).toBeNull();

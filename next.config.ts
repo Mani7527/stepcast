@@ -37,8 +37,8 @@ const nextConfig: NextConfig = {
       },
       // Only the embed player may be shown inside other pages. It gets no directive for that, because even "*" leaves out
       // files opened from disk, sandboxed frames and apps with an address scheme of their own.
-      { source: "/((?!embed/).*)", headers: [{ key: "Content-Security-Policy", value: csp(["frame-ancestors 'self'"]) }] },
-      { source: "/embed/:path*", headers: [{ key: "Content-Security-Policy", value: csp([]) }] },
+      { source: "/((?!embed/[^/]+$).*)", headers: [{ key: "Content-Security-Policy", value: csp(["frame-ancestors 'self'"]) }] },
+      { source: "/embed/:id", headers: [{ key: "Content-Security-Policy", value: csp([]) }] },
     ];
   },
   turbopack: {

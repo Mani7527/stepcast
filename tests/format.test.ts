@@ -100,9 +100,11 @@ describe("toMarkdown", () => {
 
 describe("toHtml", () => {
   const html = toHtml(guide);
-  it("escapes the title", () => {
+  it("escapes the title, and the address of a picture", () => {
     expect(html).toContain("<title>Create a repo &lt;script&gt;");
     expect(html).not.toContain("<script>alert");
+    const image = 'x" onerror="alert(1)';
+    expect(toHtml({ ...guide, steps: [{ ...guide.steps[0], image }] })).toContain('src="x&quot; onerror=&quot;alert(1)"');
   });
   it("draws valid highlights and drops injected ones", () => {
     expect(html).toContain('style="left:90.2%;top:15.85%"');

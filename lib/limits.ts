@@ -1,5 +1,5 @@
-// How big a guide can get. What goes over is refused with a message, by the editor and by the server: cutting a text
-// short without a word would lose someone's work.
+// How big a guide can get. What goes over is refused by the server with a message, because cutting a text short without a
+// word would lose someone's work. The editor itself only stops at the last step.
 
 import { AppError } from "./errors";
 import type { Step } from "./types";

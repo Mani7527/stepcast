@@ -27,6 +27,23 @@ beforeEach(() => {
   saveGuide.mockResolvedValue({ id: "abc123def0", deleteToken: KEY, updatedAt: null });
 });
 
+it("lets nobody publish or delete without end", async () => {
+  const from = (address: string) => ({ "x-forwarded-for": address });
+  const guide = { title: "T", steps: [{ title: "s" }] };
+  const publish = async (address: string) => (await post(guide, from(address))).status;
+  const statuses: number[] = [];
+  for (let n = 0; n < 21; n++) statuses.push(await publish("10.9.0.1"));
+  expect(statuses).toEqual([...Array(20).fill(200), 429]);
+  expect(await publish("10.9.0.2")).toBe(200);
+
+  deletePublished.mockReset().mockResolvedValue(true);
+  const withdraw = async (address: string) =>
+    (await DELETE(new Request("http://localhost/api/guides", { method: "DELETE", headers: { "x-guide-token": KEY, ...from(address) } }))).status;
+  statuses.length = 0;
+  for (let n = 0; n < 31; n++) statuses.push(await withdraw("10.9.0.3"));
+  expect(statuses).toEqual([...Array(30).fill(200), 429]);
+});
+
 describe("POST /api/guides", () => {
   it("returns the id and the delete token", async () => {
     const res = await post({ title: "T", steps: [{ title: "s" }] });
@@ -79,6 +96,11 @@ describe("POST /api/guides", () => {
     await post({ title: "T", steps: [{ id: "i".repeat(100), title: "a", tip: "" }] });
     expect(saved().steps[0].id).toHaveLength(40);
     expect(saved().steps[0]).not.toHaveProperty("tip");
+  });
+
+  it("takes a tip without letters for no tip, and the spaces around one off", async () => {
+    await post({ title: "T", steps: [{ title: "a", tip: " \n " }, { title: "b", tip: " Two words " }] });
+    expect(saved().steps.map((s) => s.tip)).toEqual([undefined, "Two words"]);
   });
 
   it("says what is too long instead of cutting it off", async () => {

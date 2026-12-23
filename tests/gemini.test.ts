@@ -119,6 +119,21 @@ describe("generateGuide", () => {
     }
   });
 
+  it("doesn't ask a model again that took too long", async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockRejectedValueOnce(new DOMException("", "TimeoutError"));
+      for (const status of [404, 503, 404]) fetchMock.mockResolvedValueOnce(new Response("x", { status }));
+      fetchMock.mockResolvedValueOnce(ok(aiGuide([])));
+      const guide = generateGuide({ frames }, Date.now() + 50_000);
+      await vi.advanceTimersByTimeAsync(2100);
+      expect((await guide).title).toBe("T");
+      expect(fetchMock.mock.calls.map(modelOf)[4]).toBe(fetchMock.mock.calls.map(modelOf)[2]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("doesn't start a round it has no time for", async () => {
     fetchMock.mockImplementation(async () => new Response("overloaded", { status: 503 }));
     const err = await generateGuide({ frames }, Date.now() + 9000).catch((e) => e);

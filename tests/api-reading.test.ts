@@ -6,10 +6,12 @@ const store = vi.hoisted(() => ({
   claimGuide: vi.fn(),
   listGuides: vi.fn(),
   sharedRateHit: vi.fn(async () => null),
+  pingStorage: vi.fn(async () => ({ storage: "supabase", ok: true, status: 200 })),
 }));
 vi.mock("@/lib/store", () => store);
 vi.mock("next/server", () => ({ connection: async () => {} }));
 
+import { GET as keepalive } from "@/app/api/keepalive/route";
 import { GET as library, POST as claim } from "@/app/api/library/route";
 import { POST as stats } from "@/app/api/stats/route";
 import { GET as picture } from "@/app/g/[id]/img/[n]/route";
@@ -40,6 +42,19 @@ describe("POST /api/stats", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     store.guideStats.mockRejectedValue(new Error("down"));
     expect((await ask({ guides: [] })).status).toBe(503);
+  });
+});
+
+describe("GET /api/keepalive", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("answers only to who knows the secret, when there is one", async () => {
+    const ask = async (authorization?: string) =>
+      (await keepalive(new Request("http://localhost/api/keepalive", { headers: authorization ? { authorization } : {} }))).status;
+    expect(await ask()).toBe(200);
+    vi.stubEnv("CRON_SECRET", "s");
+    expect([await ask(), await ask("Bearer x"), await ask("Bearer s")]).toEqual([401, 401, 200]);
+    expect(store.pingStorage).toHaveBeenCalledTimes(2);
   });
 });
 

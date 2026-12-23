@@ -482,8 +482,8 @@ export async function getGuide(id: string): Promise<Guide | null> {
 }
 
 /**
- * The screenshot of step `n`, without reading the rest of the guide, which can be 40 times bigger. With `step`, the id
- * of the step it is for: an edit can move steps while someone has the page open.
+ * The screenshot of step `n`, without reading the others, which can make a guide 40 times bigger. With `step`, the id of
+ * the step it is for: an edit can move steps while someone has the page open.
  */
 export async function getScreenshot(id: string, n: number, step: string | null): Promise<string | null> {
   if (!ID.test(id)) return null;
@@ -494,6 +494,8 @@ export async function getScreenshot(id: string, n: number, step: string | null):
     if (!res.ok) throw await supabaseError(res);
     const row = ((await res.json()) as { image: string | null; step: string | null }[])[0];
     if (!row || step === null || row.step === step) return row?.image ?? null;
+    const now = (await loadOutline(id))?.steps.findIndex((s) => s.id === step) ?? -1;
+    return now < 0 ? null : getScreenshot(id, now, step);
   }
   const steps = (await loadGuide(id))?.steps ?? [];
   return (step === null ? steps[n] : steps.find((s) => s.id === step))?.image ?? null;

@@ -31,7 +31,7 @@ export async function readGuide(req: Request): Promise<Guide | Response> {
     createdAt: new Date().toISOString(),
     ...(lang ? { lang } : {}),
     steps: g.steps.map((s, i) => {
-      const tip = text(s?.tip);
+      const tip = text(s?.tip).trim();
       return {
         id: text(s?.id ?? i, 40),
         title: text(s?.title),

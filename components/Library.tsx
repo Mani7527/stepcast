@@ -7,7 +7,7 @@ import { call, send } from "@/lib/api";
 import { listDrafts, subscribeDrafts } from "@/lib/drafts";
 import { focusNext } from "@/lib/focus";
 import { plainText } from "@/lib/format";
-import { forgetPublished, parsePublished, publishedSnapshot, subscribePublished } from "@/lib/history";
+import { forgetDeleted, parsePublished, publishedSnapshot, subscribePublished } from "@/lib/history";
 import { localPath } from "@/lib/i18n/config";
 import { count, date, fill } from "@/lib/i18n/format";
 import { KEYS_AT_ONCE } from "@/lib/limits";
@@ -76,7 +76,7 @@ export default function Library() {
         if (refused.length === 0) continue;
         // The server has numbers for every guide that still exists. One that was deleted elsewhere can go from here, too.
         const { stats } = await (await send("POST", "/api/stats", { guides: refused })).json();
-        for (const { id } of refused) if (!Object.hasOwn(stats, id)) forgetPublished(id);
+        for (const { id } of refused) if (!Object.hasOwn(stats, id)) forgetDeleted(id);
         setTaken((ids) => [...ids, ...refused.map((k) => k.id)]);
       }
       say(added > 0 ? count(lang, t.library.added, added) : t.library.nothingToAdd);
@@ -95,7 +95,7 @@ export default function Library() {
     try {
       await send("DELETE", `/api/guides/${g.id}`, {});
       flushSync(() => {
-        forgetPublished(g.id);
+        forgetDeleted(g.id);
         setGuides((all) => all?.filter((x) => x.id !== g.id) ?? null);
         say(fill(t.library.deleted, { title }));
       });

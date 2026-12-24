@@ -177,7 +177,7 @@ describe("words around values", () => {
     expect(date("de", "2026-12-23T00:00:00Z", "long", "UTC")).toBe("23. Dezember 2026");
     expect(date("ar", "2026-12-23T00:00:00Z", "long", "UTC")).toMatch(/^23 .* 2026$/);
     expect(date("en", "2026-12-23T00:00:00Z", "medium", "America/Lima")).toBe("22 Dec 2026");
-    expect(date("en", "", "short")).toBe(""); // not an error, which would take the whole page down
+    expect(date("en", "", "medium")).toBe(""); // not an error, which would take the whole page down
     expect(percent("de", 0.45)).toBe("45\u00a0%");
     expect(list("es", ["a", "b"])).toBe("a y b");
   });

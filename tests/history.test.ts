@@ -4,11 +4,13 @@ import {
   editLink,
   findLink,
   findPublished,
+  forgetDeleted,
   forgetPublished,
   publishedSnapshot,
   readEditLink,
   rememberPublished,
   type PublishedEntry,
+  wasDeleted,
 } from "@/lib/history";
 
 function memoryStorage() {
@@ -102,6 +104,54 @@ describe("findLink", () => {
     for (const nothing of [{}, { key: null, from: null }, { key: "" }, { key: "other", from: "new:2" }]) expect(findLink(nothing)).toBeNull();
     forgetPublished("b");
     expect(findLink({ key: "kb" })).toBeNull();
+  });
+});
+
+describe("a deleted guide", () => {
+  it("is known as deleted, other than one that was only taken off the list", () => {
+    rememberPublished(entry("a"));
+    rememberPublished(entry("b"));
+    forgetPublished("a");
+    forgetDeleted("b");
+    forgetDeleted("c"); // one of the account, which was never in this browser's list
+    expect(stored()).toEqual([]);
+    expect(["a", "b", "c"].map(wasDeleted)).toEqual([false, true, true]);
+  });
+
+  it("isn't any more once it is published again with its key", () => {
+    forgetDeleted("a");
+    rememberPublished(entry("a"));
+    expect(wasDeleted("a")).toBe(false);
+  });
+
+  it("doesn't make a list without end, and is no error where nothing can be stored", () => {
+    for (let i = 0; i < 150; i++) forgetDeleted(`g${i}`);
+    expect(JSON.parse(localStorage.getItem("stepcast:deleted")!)).toHaveLength(100);
+    expect(["g149", "g50", "g49"].map(wasDeleted)).toEqual([true, true, false]);
+    localStorage.setItem("stepcast:deleted", '{"g149":1}');
+    expect(wasDeleted("g149")).toBe(false);
+    const refuse = () => {
+      throw new DOMException("no", "SecurityError");
+    };
+    vi.stubGlobal("localStorage", { getItem: refuse, setItem: refuse });
+    forgetDeleted("a");
+    expect(wasDeleted("a")).toBe(false);
+  });
+
+  it("goes off the list first, which makes room to note it", () => {
+    rememberPublished(entry("a", "k".repeat(24)));
+    const { getItem, setItem } = localStorage;
+    vi.stubGlobal("localStorage", {
+      getItem,
+      setItem(k: string, v: string) {
+        // Full: only what takes up less than before.
+        const used = (without: string) => ["stepcast:published", "stepcast:deleted"].reduce((n, x) => n + (x === without ? 0 : (getItem(x) ?? "").length), 0);
+        if (used(k) + v.length > 180) throw new DOMException("quota", "QuotaExceededError");
+        setItem(k, v);
+      },
+    });
+    forgetDeleted("a");
+    expect(wasDeleted("a")).toBe(true);
   });
 });
 

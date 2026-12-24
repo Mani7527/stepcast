@@ -7,6 +7,7 @@ const { saveGuide, deletePublished } = vi.hoisted(() => ({ saveGuide: vi.fn(), d
 vi.mock("@/lib/store", () => ({ saveGuide, deletePublished, sharedRateHit: async () => null }));
 
 import { DELETE, POST } from "@/app/api/guides/route";
+import { seal } from "@/lib/auth";
 
 let ip = 0;
 const KEY = "abcdefghijkmnpqrstuvwxyz";
@@ -59,6 +60,16 @@ describe("POST /api/guides", () => {
     expect(saveGuide).toHaveBeenLastCalledWith(expect.anything(), undefined, undefined);
     for (const bad of ["", "short", `${KEY}&id=neq.x`]) expect((await post(guide, { "x-guide-token": bad })).status).toBe(400);
     expect(saveGuide).toHaveBeenCalledTimes(2);
+  });
+
+  it("puts it into the account of whoever is signed in", async () => {
+    vi.stubEnv("SESSION_SECRET", "s");
+    const cookie = `stepcast_session=${seal("session", { id: "google:7", name: "A", picture: null }, 60)}`;
+    for (const [sent, owner] of [[cookie, "google:7"], [`${cookie}x`, undefined]]) {
+      await post({ title: "T", steps: [{ title: "s" }] }, { cookie: sent });
+      expect(saveGuide).toHaveBeenLastCalledWith(expect.anything(), owner, undefined);
+    }
+    vi.unstubAllEnvs();
   });
 
   it("refuses a title that nobody could see", async () => {

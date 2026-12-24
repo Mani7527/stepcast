@@ -23,7 +23,7 @@ const ja: Dictionary = {
       screenshot: "ステップ{n}のスクリーンショット",
       editNamed: "「{title}」を編集",
       deleteNamed: "「{title}」を削除",
-      confirmDelete: "「{title}」を削除しますか？公開リンクは誰も開けなくなります。",
+      confirmDelete: "「{title}」を削除しますか？ガイドは完全に削除され、リンクは誰も開けなくなります。",
       forgets: "StepCastを1週間開かないと、このブラウザに保存された内容が消えることがあります。",
     },
     account: {

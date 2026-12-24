@@ -29,7 +29,7 @@ export const en = {
       screenshot: "Screenshot for step {n}",
       editNamed: 'Edit "{title}"',
       deleteNamed: 'Delete "{title}"',
-      confirmDelete: 'Delete "{title}"? The public link will stop working for everyone.',
+      confirmDelete: 'Delete "{title}"? This deletes the guide for good, and its link stops working for everyone.',
       forgets: "If you don't visit StepCast for a week, this browser can delete what it saved.",
     },
     account: {

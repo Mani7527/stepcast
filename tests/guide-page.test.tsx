@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import Day from "@/components/Day";
 import GuideCard from "@/components/GuideCard";
 import type { Guide } from "@/lib/types";
-import { arrive, close, until } from "./page";
+import { arrive, close, pause, until } from "./page";
 
 afterEach(() => {
   close();
@@ -23,6 +23,13 @@ describe("Day", () => {
     await until(() => document.body.textContent === "24 December 2026");
     expect(document.querySelector("time")!.dateTime).toBe("2026-12-23T20:00:00Z");
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("is there as well in a browser that can't find out where it is", async () => {
+    vi.stubEnv("TZ", "Etc/Unknown"); // which is what Chrome says then
+    arrive(<Day at="2026-12-23T20:00:00Z" lang="en" />, () => {});
+    await pause();
+    expect(document.body.textContent).toBe("23 December 2026");
   });
 });
 

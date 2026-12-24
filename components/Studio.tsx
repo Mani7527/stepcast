@@ -22,7 +22,8 @@ import {
 import { AppError } from "@/lib/errors";
 import { focusNext } from "@/lib/focus";
 import { plainText } from "@/lib/format";
-import { findLink, findPublished, readEditLink, rememberPublished } from "@/lib/history";
+import { withPublic } from "@/lib/hiding";
+import { findLink, findPublished, readEditLink, rememberPublished, wasDeleted } from "@/lib/history";
 import type { Locale } from "@/lib/i18n/config";
 import { count, date, fill, number, plural } from "@/lib/i18n/format";
 import { rich } from "@/lib/i18n/rich";
@@ -332,20 +333,47 @@ export default function Studio({ languages }: { languages: Record<string, string
     if (saved && !draft) saving.current = { open, done: Promise.resolve(null) };
     else if (!(await keep(open)) && keyOf(open) !== key) await removeDraft(key, open.me);
   }, [go, keep]);
-  /** It can also be older than its draft. */
+  /** What is at the link can be newer: another tab published it. With nothing here that would be lost, go on with that. */
+  const followLink = useCallback(async () => {
+    const at = now.current;
+    if (at.kind !== "editing" || !at.open.editing) return;
+    const { open } = at;
+    const { id, base } = at.open.editing;
+    if (base !== "unknown" && (findPublished(id)?.version ?? "") <= (base ?? "")) return;
+    const asBefore = () => now.current === at && saving.current?.open === open && busy.current === 0;
+    if (!asBefore() || (await loadDraft(keyOf(open)).catch(() => true))) return; // a draft isn't at the link yet
+    const theirs = await fetchWork(id).catch(() => null);
+    if (!theirs || !asBefore()) return;
+    const work = withPublic(open.work, theirs);
+    show({ work, editing: { id, base: work.guide.updatedAt ?? null }, published: work.guide });
+  }, [show]);
+  /** The link can be gone, too: its guide was deleted in "My guides". What is here is the only copy then, and a new guide. */
+  const startAnew = useCallback(async () => {
+    const at = now.current;
+    if (at.kind !== "editing" || !at.open.editing || !wasDeleted(at.open.editing.id) || busy.current > 0) return;
+    const { work, sending, me } = at.open;
+    // Made just now, so that nothing takes it for the guide that had the link.
+    const guide = { ...work.guide, createdAt: new Date().toISOString() };
+    const open = show({ work: { ...work, guide }, editing: null, sending });
+    saving.current = null;
+    if (!(await keep(open))) await removeDraft(keyOf(at.open), me);
+  }, [keep, show]);
+  /** What happened to this guide while this page was out of sight. */
   const catchUp = useCallback(async () => {
+    await startAnew();
     await findOwnLink(); // this also waits for what is being saved: that isn't news
     const at = now.current;
     if (at.kind !== "editing") return;
     const key = keyOf(at.open);
     const newer = await newerDraft(key, at.open.me);
-    const draft = newer && (await loadDraft(key).catch(() => null));
+    if (!newer) return followLink();
+    const draft = await loadDraft(key).catch(() => null);
     const then = now.current;
-    if (!newer || !draft || then.kind !== "editing" || then.open.session !== at.open.session) return;
+    if (!draft || then.kind !== "editing" || then.open.session !== at.open.session) return;
     // With nothing here that would be lost, simply go on with the newer one.
     if (saving.current?.open === then.open && busy.current === 0) show(resumed(draft));
     else setUnsaved({ newer });
-  }, [findOwnLink, show]);
+  }, [findOwnLink, followLink, show, startAnew]);
   useEffect(() => {
     // Next.js has let go of this page since a guide was in it that couldn't be saved: go on with that one.
     const link = readEditLink(location);
@@ -389,8 +417,9 @@ export default function Studio({ languages }: { languages: Record<string, string
     const theirs = await loadDraft(keyOf(at.open)).catch(() => null);
     const then = now.current;
     if (then.kind !== "editing" || then.open.session !== at.open.session) return;
-    // The key of a new link that went unanswered there goes along: without it, nobody could take that link back.
-    const sending = then.open.sending ?? theirs?.sending ?? null;
+    // The key of a new link that went unanswered there goes along: without it, nobody could take that link back. One that
+    // is here as well was never sent, because this one was the older.
+    const sending = theirs?.sending ?? then.open.sending;
     const open = { ...then.open, sending, me: { ...then.open.me, from: unsaved.newer } };
     go({ kind: "editing", open });
     void keep(open);
@@ -448,7 +477,8 @@ export default function Studio({ languages }: { languages: Record<string, string
     const write = writeField.current?.value ?? guideLang;
     const speech = speak === speechLang ? first.speech : speak;
     const written = write === guideLang ? first.guide : write;
-    if (speak !== speechLang || write !== guideLang) chooseLanguages(speech, written);
+    // After "Back", a browser can put in again what this page had chosen by itself.
+    if (speech !== first.speech || written !== first.guide) chooseLanguages(speech, written);
     setSpeechLang(speech);
     setGuideLang(written);
     setHint(topicField.current?.value ?? hint);
@@ -814,6 +844,7 @@ export default function Studio({ languages }: { languages: Record<string, string
     if (was && was !== key) await withdraw(was); // a new link went unanswered, and now it is an update after all
     let sent = open();
     if (!sent) return false;
+    if (key && !sent.editing && withLink(sent) !== sent) return false; // published in another tab just now: see catchUp
     if (sent.sending !== key) {
       sent = { ...sent, sending: key };
       go({ kind: "editing", open: sent });
@@ -864,7 +895,7 @@ export default function Studio({ languages }: { languages: Record<string, string
     if (now.current.kind !== "opening") return; // the page was left, or "New guide" was pressed
     if (draft && typeof draft !== "string") {
       show(resumed(draft));
-      return void findOwnLink();
+      return void catchUp();
     }
     setError(draft);
     go({ kind: "idle" }); // it can't be read now, or it is gone, in another tab: this also reads the list again
@@ -980,6 +1011,7 @@ export default function Studio({ languages }: { languages: Record<string, string
                 <span className="text-sm font-medium">{t.speak}</span>
                 <select
                   ref={speakField}
+                  autoComplete="off"
                   value={speechLang}
                   onChange={(e) => chooseLanguages(e.target.value, guideLang)}
                   className="field mt-1"
@@ -995,6 +1027,7 @@ export default function Studio({ languages }: { languages: Record<string, string
                 <span className="text-sm font-medium">{t.write}</span>
                 <select
                   ref={writeField}
+                  autoComplete="off"
                   value={guideLang}
                   onChange={(e) => chooseLanguages(speechLang, e.target.value)}
                   className="field mt-1"

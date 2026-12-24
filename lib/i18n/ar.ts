@@ -24,7 +24,7 @@ const ar: Dictionary = {
       screenshot: "لقطة شاشة للخطوة {n}",
       editNamed: "تعديل «{title}»",
       deleteNamed: "حذف «{title}»",
-      confirmDelete: "هل تريد حذف «{title}»؟ سيتوقف الرابط العام عن العمل لدى الجميع.",
+      confirmDelete: "هل تريد حذف «{title}»؟ سيُحذف الدليل نهائيًا، ويتوقف رابطه عن العمل لدى الجميع.",
       forgets: "إذا لم تزر StepCast لمدة أسبوع، فقد يحذف هذا المتصفح ما حفظه.",
     },
     account: {

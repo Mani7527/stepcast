@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Link from "@/components/Link";
 import Studio from "@/components/Studio";
 import { draftKey, editKey, listDrafts, loadDraft, newWriter, removeDraft, saveDraft } from "@/lib/drafts";
-import { findPublished, forgetPublished, rememberPublished } from "@/lib/history";
+import { remember } from "@/lib/hiding";
+import { findPublished, forgetDeleted, forgetPublished, rememberPublished } from "@/lib/history";
 import { type Locale, LOCALES } from "@/lib/i18n/config";
 import { count, fill } from "@/lib/i18n/format";
 import type { Editing, Flag, Frame, Guide } from "@/lib/types";
@@ -86,6 +87,9 @@ async function open(...draft: Parameters<typeof save>) {
   return render;
 }
 const drafts = async () => (await listDrafts()).map((d) => d.title);
+const places = async () => (await listDrafts()).map((d) => d.key);
+/** Somebody comes back to this tab from another one. */
+const back = () => window.dispatchEvent(new Event("focus"));
 const title = () => fields()[0]?.value;
 const sent = (method: string, path: string) => calls.filter((c) => c.method === method && c.path === path);
 const realOpen = indexedDB.open.bind(indexedDB);
@@ -97,6 +101,23 @@ const breakStorage = (error: string | null) => {
       }
     : realOpen;
 };
+/** The database has no more room for a draft at a place that starts like this. */
+const noRoomAt = (start: string) => {
+  const put = IDBObjectStore.prototype.put;
+  return vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+    if (String(key).startsWith(start)) throw new DOMException("full", "QuotaExceededError");
+    return put.call(this, value, key);
+  });
+};
+/** Counts the files that are made, and leaves the page where it is: a click on a link to a file would open it here. */
+const files = () => {
+  const make = vi.fn(() => "blob:x");
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: make }));
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  return make;
+};
+/** The AI, or whatever else took a while, is done. */
+const idle = () => until(() => button(t.startOver)!.getAttribute("aria-disabled") === "false");
 const leave = () => {
   const e = new Event("beforeunload", { cancelable: true });
   window.dispatchEvent(e);
@@ -287,15 +308,14 @@ describe("publishing", () => {
 
 describe("the same guide in two tabs", () => {
   const own = draftKey(guide("T"), null);
-  const back = () => window.dispatchEvent(new Event("focus"));
-  const places = async () => (await listDrafts()).map((d) => d.key);
   const other = { id: "xyz789abc0", base: null };
+  const newVersion = "2026-12-24T00:00:00.000Z";
 
   it("becomes a change to the link that the other tab made, and asks before it replaces what is public", async () => {
     await open(guide("T"));
     await removeDraft(own, newWriter((await listDrafts())[0].savedAt));
     rememberPublished({ ...published, from: own });
-    back();
+    back(); // what is at the link can't be read now
     await until(() => button(t.update));
     await pause();
     expect(await places()).toEqual([]); // the link has all of it
@@ -304,7 +324,97 @@ describe("the same guide in two tabs", () => {
     server(() => answer({ code: "changedElsewhere", version: "2" }, 409));
     await press(t.update);
     await says(ui.errors.changedElsewhere);
-    expect(calls).toMatchObject([{ method: "PUT", path: `/api/guides/${ID}`, key: KEY, version: "unknown" }]);
+    expect(calls.filter((c) => c.method !== "GET")).toMatchObject([{ method: "PUT", path: `/api/guides/${ID}`, key: KEY, version: "unknown" }]);
+  });
+
+  it("goes on with what the other tab has published, once, and keeps its own screenshots to choose from", async () => {
+    const frames = [{ t: 0, dataUrl: "data:unused" }];
+    await open(guide("T"), null, [], { frames });
+    await removeDraft(own, newWriter((await listDrafts())[0].savedAt));
+    rememberPublished({ ...published, from: own });
+    const step = guide("").steps[0];
+    server(() => answer(guide("Theirs", { steps: [{ ...step, image: "data:theirs" }] })));
+    back();
+    await until(() => title() === "Theirs");
+    // The other tab changes the link once more.
+    rememberPublished({ ...published, version: newVersion });
+    server(({ method }) => answer(method === "GET" ? guide("Theirs again", { updatedAt: newVersion }) : { id: ID, updatedAt: newVersion }));
+    back();
+    await until(() => title() === "Theirs again");
+    const { length } = calls;
+    back();
+    await pause();
+    expect(calls).toHaveLength(length);
+    expect(await places()).toEqual([]);
+    type(fields()[0], "Mine");
+    const draft = await until(() => loadDraft(editKey(ID)));
+    expect(draft.frames.map((f) => f.dataUrl)).toEqual(["data:unused", "data:theirs", "data:shot"]);
+    await press(t.update);
+    await until(() => calls.at(-1)!.version === newVersion);
+  });
+
+  it("leaves what isn't published here alone, whatever the other tab publishes", async () => {
+    await open(guide("Mine"), { id: ID, base: null });
+    rememberPublished({ ...published, version: newVersion });
+    server(() => answer(guide("Theirs", { updatedAt: newVersion })));
+    back();
+    await pause(60);
+    expect([title(), calls.length]).toEqual(["Mine", 0]);
+    close();
+    // The same for what is typed while the public version is on its way, and while the AI is at work.
+    await removeDraft(editKey(ID), newWriter((await listDrafts())[0].savedAt));
+    rememberPublished(published);
+    server(() => answer(guide("Public")));
+    visit(`/studio?edit=${ID}`);
+    await until(() => title() === "Public");
+    rememberPublished({ ...published, version: newVersion });
+    const wait = later();
+    server(() => wait.reply);
+    calls.length = 0;
+    back();
+    await until(() => calls.length);
+    type(fields()[0], "Typed meanwhile");
+    wait.give(answer(guide("Theirs", { updatedAt: newVersion })));
+    await until(async () => (await drafts())[0] === "Typed meanwhile");
+    expect(title()).toBe("Typed meanwhile");
+  });
+
+  it("doesn't take the public version while the AI is at work on this one", async () => {
+    server(() => answer(guide("Public")));
+    visit(`/studio?edit=${ID}`);
+    await until(() => title() === "Public");
+    const wait = later();
+    server(({ method }) => (method === "GET" ? answer(guide("Theirs", { updatedAt: newVersion })) : wait.reply));
+    await press(t.simplify);
+    rememberPublished({ ...published, version: newVersion });
+    back();
+    await pause(60);
+    expect(title()).toBe("Public");
+    wait.give(answer({}, 500));
+    await idle();
+  });
+
+  it("keeps the draft where it is when it can't be saved as a change to the link", async () => {
+    await open(guide("T"));
+    type(fields()[0], "Mine");
+    await until(async () => (await drafts())[0] === "Mine");
+    const full = noRoomAt(editKey(ID));
+    rememberPublished({ ...published, from: own });
+    back();
+    await says(ui.studio.notKept);
+    await pause();
+    expect(await places()).toEqual([own]);
+    full.mockRestore();
+    type(fields()[0], "Mine!");
+    await until(async () => (await places()).includes(editKey(ID)));
+  });
+
+  it("makes no second link when the other tab has published it just now", async () => {
+    await open(guide("T"));
+    rememberPublished({ ...published, from: own });
+    await press(t.publish); // before this tab had a look
+    await until(() => button(t.update));
+    expect(sent("POST", "/api/guides")).toEqual([]);
   });
 
   it("brings along the draft that was left behind", async () => {
@@ -378,14 +488,55 @@ describe("the same guide in two tabs", () => {
   });
 
   it("keeps the key of a link that went unanswered in the other tab, when its draft is replaced", async () => {
+    for (const tried of [false, true]) {
+      await open(guide("T"));
+      const theirs = { guide: guide("Other tab"), frames: [], flags: [], editing: null, sending: KEY };
+      await saveDraft(own, theirs, newWriter((await listDrafts())[0].savedAt));
+      type(fields()[0], "This tab");
+      await says(ui.errors.changedElsewhere);
+      if (tried) {
+        await press(t.publish); // which sends nothing, so the key it made up for that is worth nothing
+        await pause(60);
+        expect(calls).toEqual([]);
+      }
+      await press(t.replace);
+      await until(async () => (await drafts())[0] === "This tab");
+      expect((await listDrafts())[0].sending).toBe(KEY);
+      close();
+      await removeDraft(own, newWriter((await listDrafts())[0].savedAt));
+    }
+  });
+
+  it("points out what the other tab has hidden when this one's pictures take the place of those", async () => {
     await open(guide("T"));
-    const theirs = { guide: guide("Other tab"), frames: [], flags: [], editing: null, sending: KEY };
+    remember(new Map([[email.image, { to: "data:hidden", items: [email] }]]));
+    const theirs = { guide: guide("Other tab"), frames: [], flags: [], editing: null, sending: null };
     await saveDraft(own, theirs, newWriter((await listDrafts())[0].savedAt));
     type(fields()[0], "This tab");
     await says(ui.errors.changedElsewhere);
+    expect(button(t.hideAll)).toBeUndefined();
     await press(t.replace);
-    await until(async () => (await drafts())[0] === "This tab");
-    expect((await listDrafts())[0].sending).toBe(KEY);
+    await until(() => button(t.hideAll));
+    await until(async () => (await loadDraft(own))!.flags.length === 1);
+  });
+
+  it("asks before anything leaves this tab in which the other one has hidden something", async () => {
+    await open(guide("T"));
+    remember(new Map([[email.image, { to: "data:hidden", items: [email] }]]));
+    const file = files();
+    agree = false;
+    await press("Markdown");
+    await press(t.publish);
+    expect(questions).toEqual(Array(2).fill(count("en", t.confirmFlags, 1)));
+    expect([calls.length, file.mock.calls.length]).toEqual([0, 0]);
+    await until(() => button(t.hideAll)); // and shows where
+    agree = true;
+    server(() => answer(stored));
+    await press(t.publish);
+    await until(() => button(t.update));
+    expect(button(t.hideAll)).toBeUndefined();
+    await press("Markdown"); // the author has said that it can stay
+    expect([questions.length, file.mock.calls.length]).toEqual([3, 1]);
   });
 
   it("goes on with its own when the newer one is gone", async () => {
@@ -399,6 +550,77 @@ describe("the same guide in two tabs", () => {
     await until(async () => (await drafts())[0] === "This tab");
     await until(() => !document.body.textContent!.includes(ui.errors.changedElsewhere));
     expect(title()).toBe("This tab");
+  });
+});
+
+describe("a guide whose link was deleted in 'My guides'", () => {
+  const anew = async () => {
+    await until(() => button(t.publish) && !button(t.update));
+    const [first, ...more] = await until(async () => ((await listDrafts())[0]?.published === false ? listDrafts() : null));
+    expect(more).toEqual([]);
+    return first;
+  };
+
+  it("is a new one again, and is saved, because it is nowhere else any more", async () => {
+    // Another link was made from the same guide. That isn't this one's.
+    const same = draftKey(guide("Public"), null);
+    rememberPublished({ ...published, id: "xyz789abc0", from: same });
+    rememberPublished(published);
+    server(() => answer(guide("Public")));
+    visit(`/studio?edit=${ID}`);
+    await until(() => button(t.update));
+    forgetDeleted(ID);
+    back();
+    const { key, title } = await anew();
+    expect(title).toBe("Public");
+    expect(key).not.toBe(same);
+    back();
+    await pause();
+    expect(await places()).toEqual([key]);
+    server(({ key }) => answer({ ...stored, id: "new456abc0", deleteToken: key }));
+    await press(t.publish);
+    await until(() => button(t.update));
+    expect(sent("POST", "/api/guides")).toHaveLength(1);
+  });
+
+  it("brings along the changes that were left as a draft, unless there is no room for that", async () => {
+    forgetDeleted(ID);
+    const full = noRoomAt("new:");
+    await open(guide("Mine"), { id: ID, base: null });
+    await says(ui.studio.notKept);
+    await pause();
+    expect(await places()).toEqual([editKey(ID)]);
+    full.mockRestore();
+    close();
+    await pause();
+    for (const { key, savedAt } of await listDrafts()) await removeDraft(key, newWriter(savedAt));
+    await open(guide("Mine"), { id: ID, base: null });
+    expect((await anew()).title).toBe("Mine");
+  });
+
+  it("still has its link when it was only taken off the list", async () => {
+    rememberPublished(published);
+    await open(guide("Mine"), { id: ID, base: null });
+    forgetPublished(ID);
+    back();
+    await pause();
+    expect(button(t.update)).toBeTruthy();
+    expect(await places()).toEqual([editKey(ID)]);
+  });
+
+  it("stays as it is while something is on its way", async () => {
+    await open(guide("Mine"), { id: ID, base: null });
+    const wait = later();
+    server(() => wait.reply);
+    await press(t.simplify);
+    forgetDeleted(ID);
+    back();
+    await pause();
+    expect(button(t.update)).toBeTruthy();
+    wait.give(answer({}, 500));
+    await idle();
+    back();
+    await anew();
   });
 });
 
@@ -418,6 +640,8 @@ describe("updating", () => {
     // Not "whatever is there": it can have changed once more since the author was asked.
     expect(calls[1]).toMatchObject({ method: "PUT", version: theirs });
     await says(t.updatedCopied);
+    // The link stays the one that was given to people, from the day it was made.
+    expect(findPublished(ID)).toEqual({ ...published, title: "Mine", version: "2026-12-24T00:00:00.000Z" });
     // From now on, this is the version that changes are made to.
     type(fields()[0], "Mine again");
     await press(t.update);
@@ -431,11 +655,17 @@ describe("updating", () => {
 
   it("can take the public version instead, and Undo brings the changes back", async () => {
     await open(guide("Mine"), { id: ID, base: null });
-    server(({ method }) => (method === "GET" ? answer(guide("Theirs", { updatedAt: theirs })) : answer({ code: "changedElsewhere", version: theirs }, 409)));
+    const steps = [{ ...guide("").steps[0], image: "data:theirs" }];
+    server(({ method }) =>
+      method === "GET" ? answer(guide("Theirs", { updatedAt: theirs, steps })) : answer({ code: "changedElsewhere", version: theirs }, 409),
+    );
     await press(t.update);
     await press(t.usePublic);
     await until(() => title() === "Theirs");
     await until(async () => (await drafts()).length === 0);
+    // Its screenshots are there to choose from.
+    await press(t.changeScreenshot);
+    await until(() => document.querySelector<HTMLImageElement>("button[title] > img[alt='']")?.src === "data:theirs");
     await press(t.undo);
     await until(() => title() === "Mine");
     server(() => answer({ id: ID, updatedAt: theirs }));
@@ -525,9 +755,7 @@ describe("the AI and private details", () => {
 
   it("asks before any export while they can be seen, and still points at them after it", async () => {
     await open(guide("T"), null, [email]);
-    const file = vi.fn(() => "blob:x");
-    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: file }));
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const file = files();
     window.print = vi.fn();
     agree = false;
     const exports = [t.exportVideo, "PDF", t.exportHtml, "Markdown"];
@@ -650,6 +878,48 @@ describe("drafts", () => {
     await press("New");
     await says(ui.studio.continue);
     expect(await drafts()).toEqual(["Mine"]);
+  });
+
+  it("are being saved while the start page is there already, and the browser asks until they are", async () => {
+    await open(guide("T"));
+    type(fields()[0], "Mine");
+    await press("New");
+    expect(leave()).toBe("asks");
+    await until(async () => (await drafts())[0] === "Mine");
+    await until(() => leave() === "goes");
+  });
+
+  it("are looked at again when the Back button brings this page out again", async () => {
+    const render = await open(guide("T"));
+    render(<App shown={false} />);
+    await pause();
+    const other = { guide: guide("Other page"), frames: [], flags: [], editing: null, sending: null };
+    await saveDraft(draftKey(guide("T"), null), other, newWriter((await listDrafts())[0].savedAt));
+    render(<App />);
+    await until(() => title() === "Other page");
+  });
+
+  it("brings back the guide of an edit link, not another one that couldn't be saved either", async () => {
+    const two = "xyz789abc0";
+    await save(guide("A"), { id: ID, base: null });
+    await save(guide("B"), { id: two, base: null });
+    for (const [id, name] of [[ID, "A"], [two, "B"]]) {
+      breakStorage(null);
+      visit(`/studio?edit=${id}`);
+      await until(() => title() === name);
+      breakStorage("QuotaExceededError");
+      type(fields()[0], `Mine ${name}`);
+      await says(ui.studio.notKept);
+      close();
+    }
+    breakStorage(null);
+    for (const [id, name] of [[ID, "Mine A"], [two, "Mine B"]]) {
+      visit(`/studio?edit=${id}`);
+      await until(() => title()?.startsWith("Mine"));
+      expect(title()).toBe(name);
+      await until(async () => (await drafts()).includes(name));
+      close();
+    }
   });
 
   it("brings back what couldn't be saved after Next.js has let go of the page", async () => {
@@ -1044,21 +1314,43 @@ describe("the form for a new guide", () => {
     await until(() => chosen().join() === "en-US,ja-JP");
   });
 
+  it("doesn't take its own choice for one of the author's when the Back button fills in the form again", async () => {
+    browser("de-AT");
+    const remembered = () => localStorage.getItem("stepcast:languages");
+    const filledIn = async (...codes: string[]) => {
+      history.replaceState(null, "", "/studio");
+      arrive(<App />, (page) => page.querySelectorAll("select").forEach((select, i) => (select.value = codes[i])));
+      await until(() => chosen().join() === codes.join());
+      await pause();
+      close();
+    };
+    await filledIn("de-DE", "de-DE");
+    expect(remembered()).toBeNull();
+    await filledIn("hi-IN", "ja-JP");
+    expect(JSON.parse(remembered()!)).toEqual({ speech: "hi-IN", guide: "ja-JP" });
+  });
+
   it("takes over what was filled in before the page worked", async () => {
     browser("en-US");
     const wait = later();
     server(() => wait.reply);
     history.replaceState(null, "", "/studio");
+    const field = <T extends HTMLElement = HTMLInputElement>(which: string) => document.querySelector<T>(which)!;
+    let file!: HTMLInputElement;
     arrive(<App />, (page) => {
-      page.querySelector<HTMLInputElement>("input.field")!.value = "Typed early";
+      field("input.field").value = "Typed early";
       page.querySelectorAll("select")[1].value = "hi-IN";
-      page.querySelector<HTMLInputElement>("input[type=file]")!.files = video;
+      field("input[type=checkbox]").checked = false;
+      file = field("input[type=file]");
+      file.files = video;
     });
     await until(() => calls.length);
+    expect(file.files).toHaveLength(0); // or it would be taken once more when this page is shown again
     expect(calls[0].body).toMatchObject({ hint: "Typed early", language: "hi-IN" });
     wait.give(answer({ code: "aiBusy" }, 503));
     await says(ui.errors.aiBusy);
-    expect(document.querySelector<HTMLInputElement>("input.field")!.value).toBe("Typed early");
+    expect(field("input.field").value).toBe("Typed early");
+    expect(field("input[type=checkbox]").checked).toBe(false);
     expect(chosen()).toEqual(["en-US", "hi-IN"]);
     await press(ui.studio.discardRecording);
   });

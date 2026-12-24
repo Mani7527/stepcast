@@ -24,7 +24,7 @@ const es: Dictionary = {
       screenshot: "Captura del paso {n}",
       editNamed: "Editar “{title}”",
       deleteNamed: "Eliminar “{title}”",
-      confirmDelete: "¿Eliminar “{title}”? El enlace público dejará de funcionar para todo el mundo.",
+      confirmDelete: "¿Eliminar “{title}”? La guía se borrará para siempre y su enlace dejará de funcionar para todo el mundo.",
       forgets: "Si no visitas StepCast durante una semana, este navegador puede borrar lo que tiene guardado.",
     },
     account: {

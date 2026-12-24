@@ -163,7 +163,12 @@ export async function saveGuide(guide: Guide, owner: string | null = null, token
       if (!plain.ok) throw await supabaseError(plain);
       return { id, deleteToken: null, updatedAt: null };
     }
-    if (!res.ok) throw await supabaseError(res);
+    if (!res.ok) {
+      const problem = await supabaseError(res);
+      // A database without room says so before it looks whether the guide is there already.
+      if (problem.code === "storageFull" && (await loadGuide(id))) return saveAgain(id, token, guide);
+      throw problem;
+    }
     return { id, deleteToken: token, updatedAt: null };
   }
   if (storageMode() === "none") throw setup("Publishing needs SUPABASE_URL and SUPABASE_SECRET_KEY.");

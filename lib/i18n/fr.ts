@@ -24,7 +24,7 @@ const fr: Dictionary = {
       screenshot: "Capture d’écran de l’étape {n}",
       editNamed: "Modifier « {title} »",
       deleteNamed: "Supprimer « {title} »",
-      confirmDelete: "Supprimer « {title} » ? Le lien public ne fonctionnera plus pour personne.",
+      confirmDelete: "Supprimer « {title} » ? Le guide sera supprimé définitivement et son lien ne fonctionnera plus pour personne.",
       forgets: "Si vous ne visitez pas StepCast pendant une semaine, ce navigateur peut effacer ce qu’il a enregistré.",
     },
     account: {

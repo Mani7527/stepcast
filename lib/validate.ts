@@ -27,7 +27,7 @@ export function cleanImage(v: unknown): string | null {
 
 /** Coerce to a string that the database can store, and cap its length if a limit is given. */
 export function text(v: unknown, max = Infinity): string {
-  if (v === null || v === undefined) return "";
+  if (v === undefined || typeof v === "object") return ""; // null as well
   // Postgres takes neither a NUL character nor half an emoji, which is what cutting can leave.
   return String(v).slice(0, max).replaceAll("\0", "").toWellFormed();
 }

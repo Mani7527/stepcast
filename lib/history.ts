@@ -13,12 +13,16 @@ export interface PublishedEntry {
   deleteToken?: string | null;
   /** Where its draft was before it had a link: a page that still has that draft open finds its way to the link with this. */
   from?: string;
+  /** The `updatedAt` of the version that this browser published last. A page that has an older one open is behind. */
+  version?: string | null;
 }
 
 const STORED = "stepcast:published";
+const DELETED = "stepcast:deleted";
 const EVENT = "stepcast:published-changed";
 /** Entries without a delete key are only a convenience, so keep just the newest ones. */
 const MAX_WITHOUT_TOKEN = 50;
+const MAX_DELETED = 100;
 /** What the browser refused to store, so that the links published just now can still be changed until this page is closed. */
 const unsaved = new Map<string, PublishedEntry>();
 
@@ -72,6 +76,26 @@ export function forgetPublished(id: string) {
   } catch {}
   window.dispatchEvent(new Event(EVENT));
 }
+
+function deletedIds(): unknown[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(DELETED) || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The guide itself is gone, not only its entry here. An editor can still have it open, on this page or in another tab. */
+export function forgetDeleted(id: string) {
+  forgetPublished(id); // first, because that makes room
+  try {
+    localStorage.setItem(DELETED, JSON.stringify([id, ...deletedIds()].slice(0, MAX_DELETED)));
+  } catch {}
+}
+
+/** Whether somebody deleted this guide in this browser. */
+export const wasDeleted = (id: string) => deletedIds().includes(id) && !findPublished(id);
 
 /**
  * The private link that opens a guide for editing in any browser. The key comes after the #, a part of the address

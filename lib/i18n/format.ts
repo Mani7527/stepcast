@@ -59,8 +59,6 @@ const DATES = {
   long: { day: "numeric", month: "long", year: "numeric" },
   /** 23 Dec 2026 */
   medium: { dateStyle: "medium" },
-  /** 23 Dec */
-  short: { day: "numeric", month: "short" },
 } satisfies Record<string, Intl.DateTimeFormatOptions>;
 
 /**

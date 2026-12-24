@@ -24,7 +24,7 @@ const id: Dictionary = {
       screenshot: "Tangkapan layar langkah {n}",
       editNamed: "Edit “{title}”",
       deleteNamed: "Hapus “{title}”",
-      confirmDelete: "Hapus “{title}”? Tautan publiknya tidak akan bisa dibuka lagi oleh siapa pun.",
+      confirmDelete: "Hapus “{title}”? Panduan ini akan dihapus selamanya, dan tautannya tidak akan bisa dibuka lagi oleh siapa pun.",
       forgets: "Jika Anda tidak membuka StepCast selama seminggu, browser ini bisa menghapus yang sudah disimpannya.",
     },
     account: {

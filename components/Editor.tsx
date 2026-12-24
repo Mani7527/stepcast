@@ -8,7 +8,7 @@ import { copyText } from "@/lib/clipboard";
 import { draftKey } from "@/lib/drafts";
 import { AppError } from "@/lib/errors";
 import { download, embedCode, plainText, slugify, toHtml, toMarkdown } from "@/lib/format";
-import { applyCoverings, byPicture, type Coverings, flagExposed, remember, type Target } from "@/lib/hiding";
+import { applyCoverings, byPicture, flagExposed, forget, type Made, remember, type Target, withPublic } from "@/lib/hiding";
 import { editLink, findPublished, rememberPublished } from "@/lib/history";
 import { count, date, fill, list, number, plural, seconds } from "@/lib/i18n/format";
 import { rich } from "@/lib/i18n/rich";
@@ -50,7 +50,7 @@ interface Props {
   /** Another editor has saved this guide since, so nothing is saved here until the author chooses one of the two. */
   newer: boolean;
   onTakeNewer: () => void;
-  onReplaceNewer: () => void;
+  onReplaceNewer: () => Promise<void>;
   /** Something that takes a while has begun, or has ended. */
   onBusy: (on: boolean) => void;
   /** `typing` when more of the same will follow. False when this guide isn't open any more. */
@@ -167,14 +167,12 @@ export default function Editor(props: Props) {
     say(null); // "Updated" isn't true any more
     return replace({ ...before, ...next }, key !== null);
   };
-  /** What was hidden in which picture, because Undo brings it back into view. */
-  const coverings = useRef<Coverings>(new Map());
   const canUndo = !busy && !preview && history.past.length > 0;
   const canRedo = !busy && !preview && history.future.length > 0;
   const travel = (step: typeof undoStep) => {
     const to = step(history, work);
     if (!to) return;
-    const next = flagExposed(to.value, coverings.current);
+    const next = flagExposed(to.value); // Undo brings back what was hidden
     setHistory(to.history);
     replace(next, true);
     say(null);
@@ -231,21 +229,32 @@ export default function Editor(props: Props) {
   const full = guide.steps.length >= LIMITS.steps;
 
   /** Private details in the screenshots of the guide. There can be more in the ones that no step uses. */
-  const inGuide = new Set(guide.steps.map((s) => s.image));
-  const flags = work.flags.filter((f) => inGuide.has(f.image));
+  const flagsIn = ({ guide, flags }: Work) => flags.filter((f) => guide.steps.some((s) => s.image === f.image));
+  const flags = flagsIn(work);
   /** The author looked at them, and they can stay visible. */
   const keepVisible = () => {
-    for (const f of flags) coverings.current.delete(f.image);
-    change({ flags: latest.current.flags.filter((f) => !flags.includes(f)) });
+    const seen = flagsIn(latest.current);
+    if (seen.length === 0) return;
+    forget(seen.map((f) => f.image));
+    change({ flags: latest.current.flags.filter((f) => !seen.includes(f)) });
     holdFocus();
   };
+  /** Another tab can have hidden something that is still visible in the pictures here. */
+  const pointOut = () => {
+    const next = flagExposed(latest.current);
+    if (next !== latest.current) replace(next, false);
+  };
   /** Asked before the guide leaves this page in any way. */
-  const mayBeSeen = () => flags.length === 0 || confirm(count(site.lang, t.confirmFlags, flags.length));
+  const mayBeSeen = () => {
+    pointOut();
+    const n = flagsIn(latest.current).length;
+    return n === 0 || confirm(count(site.lang, t.confirmFlags, n));
+  };
 
   /** Cover private details: the pixels are replaced in the picture itself, everywhere it is used. */
   const hide = (targets: Target[]) =>
     during(t.hiding, async () => {
-      const made: Coverings = new Map();
+      const made: Made = new Map();
       try {
         for (const [image, items] of byPicture(targets)) {
           made.set(image, { to: await redactImage(image, items.map((i) => i.area)), items });
@@ -253,7 +262,7 @@ export default function Editor(props: Props) {
       } catch {
         return say(t.hideFailed);
       }
-      remember(made, coverings.current);
+      remember(made);
       change(applyCoverings(latest.current, made));
       say(t.hidden);
     });
@@ -297,7 +306,7 @@ export default function Editor(props: Props) {
    */
   async function publish(update: Editing | null, over: string | null = null) {
     if (!mayBeSeen()) return;
-    if (flags.length > 0) keepVisible();
+    keepVisible();
     setConflict(null);
     const draft = draftKey(guide, editing);
     /** What a new link can be changed with. Sent again after a lost answer, it leads to the same link. */
@@ -340,7 +349,7 @@ export default function Editor(props: Props) {
       const url = `${shareBase()}/g/${id}`;
       const token = (update ? known?.deleteToken : answer.deleteToken) ?? null;
       const entry = update ? known : { id, url, at: new Date().toISOString(), deleteToken: token, from: draft };
-      const stored = !entry || rememberPublished({ ...entry, title: guide.title });
+      const stored = !entry || rememberPublished({ ...entry, title: guide.title, version: answer.updatedAt });
       const changeable = !token ? (update ? "inAccount" : "noKey") : stored ? "canChange" : "keyNotSaved";
       const copied = await copyText(url);
       setLink({ id, url, isNew: !update, changeable, token });
@@ -355,11 +364,7 @@ export default function Editor(props: Props) {
     during(site.t.studio.opening, async () => {
       const theirs = await fetchWork(id);
       if (!(await props.onSending(null))) return; // a new link that went unanswered isn't wanted any more
-      const now = latest.current;
-      const have = new Set(now.frames.map((f) => f.dataUrl));
-      const mixed = { ...now, guide: theirs.guide, frames: [...now.frames, ...theirs.frames.filter((f) => !have.has(f.dataUrl))] };
-      // It can show something again that was hidden here.
-      if (!change(flagExposed(mixed, coverings.current))) return;
+      if (!change(withPublic(latest.current, theirs))) return;
       setConflict(null);
       await props.onPublished(draftKey(theirs.guide, editing), theirs.guide, { id, base: theirs.guide.updatedAt ?? null });
       say(t.usingPublic);
@@ -491,7 +496,7 @@ export default function Editor(props: Props) {
                   <button className="btn" disabled={!!busy} onClick={props.onTakeNewer}>
                     {t.useNewer}
                   </button>
-                  <button className="btn" disabled={!!busy} onClick={props.onReplaceNewer}>
+                  <button className="btn" disabled={!!busy} onClick={() => props.onReplaceNewer().then(pointOut)}>
                     {t.replace}
                   </button>
                 </>

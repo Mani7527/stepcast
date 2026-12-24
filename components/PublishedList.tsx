@@ -8,6 +8,7 @@ import { focusNext } from "@/lib/focus";
 import { plainText } from "@/lib/format";
 import {
   editLink,
+  forgetDeleted,
   forgetPublished,
   parsePublished,
   type PublishedEntry,
@@ -60,9 +61,9 @@ export default function PublishedList({ only }: { only?: string[] }) {
   const named = (e: PublishedEntry) => ({ title: plainText(e.title) || t.common.untitled });
 
   /** Take row `i` off the list and say why. The keyboard goes on from the next one. */
-  function drop(e: PublishedEntry, i: number, why: string) {
+  function drop(e: PublishedEntry, i: number, why: string, forget = forgetPublished) {
     flushSync(() => {
-      forgetPublished(e.id);
+      forget(e.id);
       say(fill(why, named(e)));
     });
     focusNext(rows.current, i, heading.current);
@@ -74,7 +75,7 @@ export default function PublishedList({ only }: { only?: string[] }) {
     say(null);
     try {
       await send("DELETE", `/api/guides/${e.id}`, { token: e.deleteToken });
-      drop(e, i, t.published.deleted);
+      drop(e, i, t.published.deleted, forgetDeleted);
     } catch (err) {
       say(explain(err));
     } finally {

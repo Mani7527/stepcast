@@ -24,7 +24,7 @@ const ptBR: Dictionary = {
       screenshot: "Captura de tela do passo {n}",
       editNamed: "Editar “{title}”",
       deleteNamed: "Excluir “{title}”",
-      confirmDelete: "Excluir “{title}”? O link público vai parar de funcionar para todo mundo.",
+      confirmDelete: "Excluir “{title}”? O guia será apagado de vez, e o link vai parar de funcionar para todo mundo.",
       forgets: "Se você passar uma semana sem visitar o StepCast, este navegador pode apagar o que salvou.",
     },
     account: {

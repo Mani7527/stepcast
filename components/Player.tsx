@@ -167,7 +167,8 @@ export default function Player({ guide, fill = false, takeFocus = false }: Props
       <div className="h-1 shrink-0 bg-sunken" aria-hidden="true">
         <div className="h-full bg-brand transition-[width] duration-300" style={{ width: `${((i + 1) / steps.length) * 100}%` }} />
       </div>
-      {/* As a fixed panel, it fades out at the bottom, or nothing would show that there is more to scroll to. */}
+      {/* As a panel, it fades out at the bottom, or nothing would show that there is more to scroll to. In a low frame it
+          gives way to the buttons. */}
       <div
         ref={words}
         lang={lang}
@@ -175,7 +176,7 @@ export default function Player({ guide, fill = false, takeFocus = false }: Props
         aria-live={playing ? "off" : "polite"}
         className={`px-5 pt-4 wrap-anywhere ${
           fill
-            ? "h-40 shrink-0 overflow-y-auto pb-5 [mask-image:linear-gradient(#000_calc(100%-1.25rem),transparent)] upright:h-56 sideways:h-auto"
+            ? "h-40 min-h-28 overflow-y-auto pb-5 [mask-image:linear-gradient(#000_calc(100%-1.25rem),transparent)] upright:h-56 sideways:h-auto sideways:min-h-0"
             : "min-h-32"
         }`}
       >

@@ -5,7 +5,7 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Library from "@/components/Library";
 import { newWriter, removeDraft, saveDraft } from "@/lib/drafts";
-import { parsePublished, publishedSnapshot, rememberPublished } from "@/lib/history";
+import { parsePublished, publishedSnapshot, rememberPublished, wasDeleted } from "@/lib/history";
 import { count, fill } from "@/lib/i18n/format";
 import { KEYS_AT_ONCE } from "@/lib/limits";
 import { answer, button, type Call, calls, close, KEY, pause, press, says, server, show, ui, until } from "./page";
@@ -21,6 +21,8 @@ const knows = (n: number) => {
   for (let i = 0; i < n; i++) rememberPublished({ id: id(i), title: `Guide **${i}**`, url: `/g/${id(i)}`, at: "2026-12-01", deleteToken: KEY });
 };
 const known = () => parsePublished(publishedSnapshot()).map((e) => e.id);
+/** Which of them are gone for everyone. The Studio can still have one of those open. */
+const gone = () => [0, 1, 2, 7].filter((n) => wasDeleted(id(n)));
 const inAccount = (...ids: string[]) => ids.map((id) => ({ id, title: `Mine ${id}`, createdAt: "2026-12-01", updatedAt: null, views: 1, helpful: 0, unhelpful: 0 }));
 const numbers = { views: 3, helpful: 1, unhelpful: 1 };
 const statsFor = (c: Call, gone: string[] = []) =>
@@ -49,6 +51,7 @@ describe("signed out", () => {
     await says(fill(ui.published.deleted, { title: "Guide 1" }));
     expect(calls.find((c) => c.method === "DELETE")).toMatchObject({ path: `/api/guides/${id(1)}`, body: { token: KEY } });
     expect(known()).toEqual([id(2), id(0)]);
+    expect(gone()).toEqual([1]);
     // The keyboard goes on from the row that came in its place.
     expect(document.activeElement?.closest("li")?.textContent).toContain("Guide 0");
   });
@@ -60,6 +63,7 @@ describe("signed out", () => {
     await press(fill(ui.published.removeNamed, { title: "Guide 0" }));
     await says(fill(ui.published.removed, { title: "Guide 0" }));
     expect(document.activeElement?.textContent).toBe(ui.published.title);
+    expect(gone()).toEqual([]); // its link still works
   });
 
   it("shows the private link when the browser doesn't let us copy it", async () => {
@@ -124,6 +128,7 @@ describe("signed in", () => {
     await press(ui.library.add);
     await says(ui.library.nothingToAdd);
     expect(known()).toEqual([id(1)]);
+    expect(gone()).toEqual([0]);
     // It can still be changed from here, but isn't offered again.
     await until(() => button(fill(ui.common.editNamed, { title: "Guide 1" })));
     expect(button(ui.library.add)).toBeUndefined();
@@ -138,6 +143,7 @@ describe("signed in", () => {
     await says(fill(ui.library.deleted, { title: `Mine ${id(0)}` }));
     expect(calls.at(-1)).toMatchObject({ method: "DELETE", path: `/api/guides/${id(0)}`, body: {} });
     expect(known()).toEqual([]);
+    expect(gone()).toEqual([0]);
     expect(document.activeElement?.closest("li")?.textContent).toContain(id(7));
   });
 });

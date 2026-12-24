@@ -24,7 +24,7 @@ const de: Dictionary = {
       screenshot: "Screenshot zu Schritt {n}",
       editNamed: "„{title}“ bearbeiten",
       deleteNamed: "„{title}“ löschen",
-      confirmDelete: "„{title}“ löschen? Der öffentliche Link funktioniert dann für niemanden mehr.",
+      confirmDelete: "„{title}“ löschen? Die Anleitung ist dann endgültig weg, und ihr Link funktioniert für niemanden mehr.",
       forgets: "Wenn du StepCast eine Woche lang nicht besuchst, kann dieser Browser das Gespeicherte löschen.",
     },
     account: {

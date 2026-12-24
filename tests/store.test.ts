@@ -62,8 +62,11 @@ const KEY = "abcdefghijkmnpqrstuvwxyz";
 const hash = createHash("sha256").update(KEY).digest("hex");
 
 type Row = { id: string; delete_hash: string | null; owner_id: string | null; data: Guide };
-/** A table of guides, for the filters that we send. `beforeChange` runs just before a change is made: somebody else's. */
-function database(rows: Row[] = [], beforeChange = () => {}) {
+/**
+ * A table of guides, for the filters that we send. `beforeChange` runs just before a change is made: somebody else's.
+ * Without `room`, it takes no new guide, and says so before it looks at the id, as the trigger in supabase.sql does.
+ */
+function database(rows: Row[] = [], beforeChange = () => {}, room = () => true) {
   const holds = (row: Row, column: string, is: string) => {
     const value = column === "data->>updatedAt" ? (row.data.updatedAt ?? null) : row[column as "id"];
     return is === "is.null" ? value === null : is === `eq.${value}`;
@@ -71,6 +74,7 @@ function database(rows: Row[] = [], beforeChange = () => {}) {
   fetchMock.mockImplementation(async (url: string, { method, body }: { method: string; body?: string }) => {
     const query = new URL(url).searchParams;
     if (method === "POST") {
+      if (!room()) return json({ code: "P0001", message: "StepCast storage is full" }, 400);
       const row = { delete_hash: null, owner_id: null, ...JSON.parse(body!) } as Row;
       if (rows.some((r) => r.id === row.id)) return json({ code: "23505", message: "duplicate key" }, 409);
       rows.push(row);
@@ -117,6 +121,17 @@ describe("saveGuide", () => {
     expect(await saveGuide({ ...guide, title: "New", createdAt: "later" }, null, KEY)).toEqual({ ...first, updatedAt: "later" });
     expect(rows.map((r) => r.data)).toEqual([{ ...guide, title: "New", updatedAt: "later" }]);
     expect((await saveGuide(guide, null, KEY.replace("a", "b"))).id).not.toBe(first.id);
+  });
+
+  it("still finds the link of a guide whose answer got lost when there is no room for new ones any more", async () => {
+    let room = true;
+    const rows = database([], undefined, () => room);
+    const first = await saveGuide(guide, null, KEY);
+    room = false;
+    expect(await saveGuide(guide, null, KEY)).toEqual(first);
+    expect(await saveGuide({ ...guide, title: "New", createdAt: "later" }, null, KEY)).toEqual({ ...first, updatedAt: "later" });
+    await expect(saveGuide(guide, null, KEY.replace("a", "b"))).rejects.toMatchObject({ code: "storageFull" });
+    expect(rows.map((r) => r.data.title)).toEqual(["New"]);
   });
 
   it("makes ids that nobody can work out from a key without knowing our secret", async () => {

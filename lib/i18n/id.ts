@@ -156,7 +156,7 @@ const id: Dictionary = {
       discard: "Buang",
       resumeNamed: "Lanjut mengedit “{title}”",
       discardNamed: "Buang “{title}”",
-      confirmDrop: "Buang “{title}”? Panduan ini belum pernah diterbitkan, jadi tidak bisa dikembalikan.",
+      confirmDrop: "Buang “{title}”? Setelah itu, panduan ini tidak bisa dikembalikan lagi.",
       confirmDropChanges: "Buang perubahan Anda pada “{title}”? Tautan yang sudah diterbitkan tetap seperti semula.",
       confirmStop:
         "Berhenti mengedit panduan ini? Perubahan sejak pembaruan terakhir akan hilang; tautan yang sudah diterbitkan tetap seperti semula.",

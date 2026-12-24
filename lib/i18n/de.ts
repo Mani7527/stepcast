@@ -172,7 +172,7 @@ const de: Dictionary = {
       discard: "Verwerfen",
       resumeNamed: "„{title}“ weiter bearbeiten",
       discardNamed: "„{title}“ verwerfen",
-      confirmDrop: "„{title}“ verwerfen? Die Anleitung wurde nie veröffentlicht und lässt sich nicht wiederherstellen.",
+      confirmDrop: "„{title}“ verwerfen? Die Anleitung lässt sich nicht wiederherstellen.",
       confirmDropChanges: "Deine Änderungen an „{title}“ verwerfen? Der veröffentlichte Link bleibt, wie er ist.",
       confirmStop:
         "Diese Anleitung nicht weiter bearbeiten? Änderungen seit der letzten Aktualisierung gehen verloren; der veröffentlichte Link bleibt, wie er ist.",

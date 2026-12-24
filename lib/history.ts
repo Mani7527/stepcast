@@ -86,16 +86,20 @@ function deletedIds(): unknown[] {
   }
 }
 
-/** The guide itself is gone, not only its entry here. An editor can still have it open, on this page or in another tab. */
+/**
+ * The guide itself is gone, not only its entry here. An editor can still have it open, on this page or in another tab,
+ * and one that never learned of the link knows only where the draft was.
+ */
 export function forgetDeleted(id: string) {
+  const from = findPublished(id)?.from;
   forgetPublished(id); // first, because that makes room
   try {
-    localStorage.setItem(DELETED, JSON.stringify([id, ...deletedIds()].slice(0, MAX_DELETED)));
+    localStorage.setItem(DELETED, JSON.stringify([id, ...(from ? [from] : []), ...deletedIds()].slice(0, MAX_DELETED)));
   } catch {}
 }
 
-/** Whether somebody deleted this guide in this browser. */
-export const wasDeleted = (id: string) => deletedIds().includes(id) && !findPublished(id);
+/** Whether somebody deleted this guide in this browser. `id` can also be where its draft was before it had a link. */
+export const wasDeleted = (id: string) => deletedIds().includes(id) && !findPublished(id) && !findLink({ from: id });
 
 /**
  * The private link that opens a guide for editing in any browser. The key comes after the #, a part of the address

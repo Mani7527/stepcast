@@ -154,7 +154,7 @@ const ja: Dictionary = {
       discard: "破棄",
       resumeNamed: "「{title}」の編集を再開",
       discardNamed: "「{title}」を破棄",
-      confirmDrop: "「{title}」を破棄しますか？一度も公開していないため、元に戻せません。",
+      confirmDrop: "「{title}」を破棄しますか？元に戻すことはできません。",
       confirmDropChanges: "「{title}」への変更を破棄しますか？公開済みのリンクはそのまま残ります。",
       confirmStop:
         "このガイドの編集をやめますか？最後に更新したあとの変更は失われます。公開済みのリンクはそのまま残ります。",

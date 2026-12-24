@@ -118,6 +118,14 @@ describe("a deleted guide", () => {
     expect(["a", "b", "c"].map(wasDeleted)).toEqual([false, true, true]);
   });
 
+  it("is also known by where its draft was, until another link is made from that", () => {
+    rememberPublished({ ...entry("a"), from: "new:1" });
+    forgetDeleted("a");
+    expect(["a", "new:1", "new:2"].map(wasDeleted)).toEqual([true, true, false]);
+    rememberPublished({ ...entry("b"), from: "new:1" });
+    expect(["a", "new:1"].map(wasDeleted)).toEqual([true, false]);
+  });
+
   it("isn't any more once it is published again with its key", () => {
     forgetDeleted("a");
     rememberPublished(entry("a"));

@@ -22,7 +22,7 @@ import {
 import { AppError } from "@/lib/errors";
 import { focusNext } from "@/lib/focus";
 import { plainText } from "@/lib/format";
-import { withPublic } from "@/lib/hiding";
+import { flagExposed, withPublic } from "@/lib/hiding";
 import { findLink, findPublished, readEditLink, rememberPublished, wasDeleted } from "@/lib/history";
 import type { Locale } from "@/lib/i18n/config";
 import { count, date, fill, number, plural } from "@/lib/i18n/format";
@@ -285,6 +285,7 @@ export default function Studio({ languages }: { languages: Record<string, string
         sending: null,
         demo: false,
         ...opened,
+        work: flagExposed(opened.work),
         session: ++sessions,
         me: newWriter(opened.savedAt ?? null),
       };
@@ -350,7 +351,7 @@ export default function Studio({ languages }: { languages: Record<string, string
   /** The link can be gone, too: its guide was deleted in "My guides". What is here is the only copy then, and a new guide. */
   const startAnew = useCallback(async () => {
     const at = now.current;
-    if (at.kind !== "editing" || !at.open.editing || !wasDeleted(at.open.editing.id) || busy.current > 0) return;
+    if (at.kind !== "editing" || !wasDeleted(at.open.editing?.id ?? keyOf(at.open)) || busy.current > 0) return;
     const { work, sending, me } = at.open;
     // Made just now, so that nothing takes it for the guide that had the link.
     const guide = { ...work.guide, createdAt: new Date().toISOString() };
@@ -520,11 +521,12 @@ export default function Studio({ languages }: { languages: Record<string, string
         const work: Work = draft ?? (await fetchWork(id));
         // A private edit link gives this browser its key. One that is here already stays, unless only the new one works.
         const known = findPublished(id)?.deleteToken;
-        const take = token && token !== known && (!known || (await keyWorks(id, token)));
+        const take = token && !wasDeleted(id) && token !== known && (!known || (await keyWorks(id, token)));
         if (!wanted()) return;
         const { title, createdAt, updatedAt } = work.guide;
         if (take) rememberPublished({ id, title, url: `${shareBase()}/g/${id}`, at: createdAt, deleteToken: token });
         show(draft ? resumed(draft) : { work, editing: { id, base: updatedAt ?? null }, published: work.guide });
+        if (draft) void catchUp();
       } catch (e) {
         if (!wanted()) return;
         // Otherwise the link stays in the address, for a reload to try again.
@@ -537,7 +539,7 @@ export default function Studio({ languages }: { languages: Record<string, string
       alive = false;
       if (now.current.kind === "opening") go({ kind: "idle" });
     };
-  }, [explain, go, show]);
+  }, [catchUp, explain, go, show]);
 
   // When what had the focus is gone, as after "Start over", the keyboard goes on from what came in its place.
   const heading = useRef<HTMLHeadingElement>(null);
@@ -554,7 +556,9 @@ export default function Studio({ languages }: { languages: Record<string, string
   useEffect(() => {
     if (!idle) return;
     let alive = true;
-    const refresh = () => void listDrafts().then((list) => alive && setDrafts(list));
+    /** Once a guide was deleted in "My guides", the changes to it aren't changes to a link any more. They are all there is. */
+    const asNow = (d: DraftInfo) => (wasDeleted(d.key.slice(editKey("").length)) ? { ...d, published: false } : d);
+    const refresh = () => void listDrafts().then((list) => alive && setDrafts(list.map(asNow)));
     refresh();
     const stop = subscribeDrafts(refresh);
     return () => {

@@ -165,7 +165,7 @@ const es: Dictionary = {
       discard: "Descartar",
       resumeNamed: "Seguir editando “{title}”",
       discardNamed: "Descartar “{title}”",
-      confirmDrop: "¿Descartar “{title}”? Nunca se publicó, así que no se puede recuperar.",
+      confirmDrop: "¿Descartar “{title}”? Después no se podrá recuperar.",
       confirmDropChanges: "¿Descartar tus cambios en “{title}”? El enlace publicado se queda como está.",
       confirmStop:
         "¿Dejar de editar esta guía? Se perderán los cambios hechos desde la última actualización; el enlace publicado se queda como está.",

@@ -1,7 +1,7 @@
 // What hiding private details does to a guide in progress. Pictures are told apart by their data URL, so hiding
 // something in one reaches every step that uses it, and the screenshots there are to choose from.
 
-import { covers, sameSpot } from "./redact";
+import { type Area, covers, sameSpot } from "./redact";
 import type { Flag, Work } from "./types";
 
 /** Something to hide, in one picture. */
@@ -11,11 +11,14 @@ export type Target = Pick<Flag, "image" | "area" | "what">;
 export type Made = Map<string, { to: string; items: Target[] }>;
 
 /** Targets per picture. */
-export function byPicture(targets: Target[]): Map<string, Target[]> {
-  const out = new Map<string, Target[]>();
+export function byPicture<T extends Target>(targets: T[]): Map<string, T[]> {
+  const out = new Map<string, T[]>();
   for (const t of targets) out.set(t.image, [...(out.get(t.image) ?? []), t]);
   return out;
 }
+
+/** Whether a mark is dealt with. For something hidden before and taken back, a new attempt at the same spot will do. */
+const settles = (items: Target[], flag: Flag) => items.some((i) => (flag.undone ? sameSpot : covers)(i.area, flag.area));
 
 /** The work with new pictures in place of the ones that something was hidden in. */
 export function applyCoverings(work: Work, made: Made): Work {
@@ -27,44 +30,51 @@ export function applyCoverings(work: Work, made: Made): Work {
       ? { ...work.guide, steps: work.guide.steps.map((s) => (s.image && made.has(s.image) ? { ...s, image: swap(s.image) } : s)) }
       : work.guide,
     frames: work.frames.map((f) => (made.has(f.dataUrl) ? { ...f, dataUrl: swap(f.dataUrl) } : f)),
-    // What is hidden now is dealt with. For something hidden before and taken back, a new attempt at the same spot will do.
     flags: work.flags.flatMap((f) => {
       const m = made.get(f.image);
       if (!m) return [f];
-      const done = m.items.some((i) => (f.undone ? sameSpot : covers)(i.area, f.area));
-      return done ? [] : [{ ...f, image: m.to }];
+      return settles(m.items, f) ? [] : [{ ...f, image: m.to }];
     }),
   };
 }
 
-// What was hidden in this browser, in any tab. The picture from before can come back: with Undo, with the public version,
-// or in another tab that still has it open. It is known by its fingerprint only. The picture itself would keep in this
+// What was hidden in this browser, in any tab. A picture that still shows it can come back: with Undo, with the public
+// version, or in another tab. So the browser remembers, for each screenshot, which pictures there have been of it, what is
+// covered in each, and what should be. It knows a picture by its fingerprint only. The picture itself would keep in this
 // browser what somebody wanted to get rid of.
 
-type Coverings = Map<string, { to: string; items: Pick<Flag, "area" | "what">[] }>;
+type Detail = Pick<Flag, "area" | "what">;
+
+/** One screenshot: as it was recorded, with something hidden, or made smaller for its link. */
+interface Shot {
+  /** Its pictures by fingerprint, with the areas that are covered in each. */
+  pictures: Record<string, Area[]>;
+  /** What the author wants to be covered in all of them. */
+  hidden: Detail[];
+}
 
 const STORED = "stepcast:hidden";
-/** The last pictures that something was hidden in. Each takes up about 150 bytes. */
-const MAX_COVERED = 500;
+/** The last screenshots that something was hidden in, or that were made smaller. Each takes up about 300 bytes. */
+const MAX_SHOTS = 1000;
 /** What this browser refused to store. Then only this page knows. */
-let unsaved: Coverings | null = null;
+let unsaved: Shot[] | null = null;
 
-function readCoverings(): Coverings {
+function readShots(): Shot[] {
   if (unsaved) return unsaved;
   try {
     const v = JSON.parse(localStorage.getItem(STORED) || "[]");
-    return new Map(v.filter((e: [string, { items?: unknown }]) => Array.isArray(e?.[1]?.items)));
+    return v.filter((s: Partial<Shot> | null) => s?.pictures && Array.isArray(s.hidden));
   } catch {
-    return new Map();
+    return [];
   }
 }
 
-function saveCoverings(coverings: Coverings) {
+function saveShots(shots: Shot[]) {
   try {
-    localStorage.setItem(STORED, JSON.stringify([...coverings].slice(-MAX_COVERED)));
+    localStorage.setItem(STORED, JSON.stringify(shots.slice(-MAX_SHOTS)));
     unsaved = null;
   } catch {
-    unsaved = coverings;
+    unsaved = shots;
   }
 }
 
@@ -80,43 +90,51 @@ export function fingerprint(image: string): string {
   return [image.length, a >>> 0, b >>> 0].map((n) => n.toString(36)).join("-");
 }
 
-/** What can be seen in a picture that was hidden in the ones made from it. */
-function exposed(print: string, coverings: Coverings) {
-  const out: Pick<Flag, "area" | "what">[] = [];
-  // The limit is for the day when covering a picture gives back exactly an earlier one: this would go round for ever.
-  for (let m = coverings.get(print); m && out.length < 1000; m = coverings.get(m.to)) out.push(...m.items);
-  return out;
+/** What should be covered in a picture, and can be seen there. */
+function exposed(image: string, shots: Shot[]): Detail[] {
+  const print = fingerprint(image);
+  const shot = shots.find((s) => s.pictures[print]);
+  return shot ? shot.hidden.filter((d) => !shot.pictures[print].some((area) => covers(area, d.area))) : [];
 }
 
-/** Keep what was hidden just now, next to what was hidden from the same picture before and taken back. */
-export function remember(made: Made) {
-  const coverings = readCoverings();
+/**
+ * Keep what was hidden just now. `flags` are the marks that the author had in view: a new attempt takes the place of the
+ * one before it. With no `items`, `to` is only one more picture of the same screenshot.
+ */
+export function remember(made: Made, flags: Flag[]) {
+  let shots = readShots();
+  const alike = (a: Area, b: Area) => covers(a, b) && covers(b, a);
   for (const [image, { to, items }] of made) {
     if (to === image) continue;
-    const print = fingerprint(image);
-    const all = [...exposed(print, coverings), ...items.map(({ area, what }) => ({ area, what }))];
-    const once = new Map(all.map((i) => [JSON.stringify(i.area), i])); // hidden, taken back, and hidden again
-    coverings.delete(print); // so that it is among the last ones again
-    coverings.set(print, { to: fingerprint(to), items: [...once.values()] });
+    const [before, after] = [fingerprint(image), fingerprint(to)];
+    const known = shots.filter(({ pictures }) => pictures[before] || pictures[after]);
+    const pictures: Shot["pictures"] = Object.assign({ [before]: [] }, ...known.map((s) => s.pictures));
+    pictures[after] = [...pictures[before], ...items.map((i) => i.area)];
+    const replaced = [...items, ...flags.filter((f) => f.image === image && settles(items, f))];
+    const others = known.flatMap((s) => s.hidden).filter((d) => !replaced.some((r) => alike(r.area, d.area)));
+    const hidden = [...others, ...items.map(({ area, what }) => ({ area, what }))];
+    shots = [...shots.filter((s) => !known.includes(s)), { pictures, hidden }]; // the last one again
   }
-  saveCoverings(coverings);
+  saveShots(shots);
 }
 
-/** The author says that what was hidden in these pictures can stay visible. */
-export function forget(images: string[]) {
-  const coverings = readCoverings();
-  const known = images.filter((image) => coverings.delete(fingerprint(image)));
-  if (known.length > 0) saveCoverings(coverings);
+/** The author looked at these marks and says that what is there can stay visible. */
+export function forget(flags: Flag[]) {
+  const shots = readShots();
+  const fine = [...byPicture(flags)].flatMap(([image, marks]) =>
+    exposed(image, shots).filter((d) => marks.some((f) => covers(f.area, d.area))),
+  );
+  if (fine.length > 0) saveShots(shots.map((s) => ({ ...s, hidden: s.hidden.filter((d) => !fine.includes(d)) })));
 }
 
 /** Points out what was hidden and can be seen here. The same object when there is nothing new to point out. */
 export function flagExposed(work: Work): Work {
-  const coverings = readCoverings();
-  if (coverings.size === 0) return work;
+  const shots = readShots();
+  if (shots.length === 0) return work;
   const images = new Set([...work.guide.steps.flatMap((s) => s.image ?? []), ...work.frames.map((f) => f.dataUrl)]);
   const missing: Flag[] = [];
   for (const image of images) {
-    for (const { area, what } of exposed(fingerprint(image), coverings)) {
+    for (const { area, what } of exposed(image, shots)) {
       // A smaller mark inside it isn't enough: hiding that one would leave the rest in view.
       const known = [...work.flags, ...missing].some((f) => f.image === image && covers(f.area, area));
       if (!known) missing.push({ image, area, what, undone: true });

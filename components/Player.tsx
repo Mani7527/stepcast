@@ -191,7 +191,8 @@ export default function Player({ guide, fill = false, takeFocus = false }: Props
           />
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-2 px-5 py-4 text-sm">
+      {/* In a low frame, a second row of buttons would leave no room for the words. In French, they are long. */}
+      <div className="flex flex-wrap items-center gap-2 px-5 py-4 text-sm low:gap-1.5 low:px-3 low:py-2 low:[&_button]:px-2">
         <button
           className="btn-primary min-w-20"
           onClick={() => {
@@ -207,8 +208,8 @@ export default function Player({ guide, fill = false, takeFocus = false }: Props
             {aloud && hasVoice ? t.stopReading : t.readAloud}
           </button>
         )}
-        <div className="ms-auto flex items-center gap-2">
-          <span className="text-faint tabular-nums">
+        <div className="ms-auto flex items-center gap-2 low:gap-1.5">
+          <span className="whitespace-nowrap text-faint tabular-nums">
             {put(t.position, { n: number(site.lang, i + 1), total: number(site.lang, steps.length) })}
           </span>
           <button className="btn" aria-disabled={i === 0} onClick={() => go(i - 1)}>

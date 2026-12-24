@@ -166,7 +166,7 @@ const fr: Dictionary = {
       discard: "Supprimer",
       resumeNamed: "Reprendre « {title} »",
       discardNamed: "Supprimer « {title} »",
-      confirmDrop: "Supprimer « {title} » ? Ce guide n’a jamais été publié : vous ne pourrez pas le récupérer.",
+      confirmDrop: "Supprimer « {title} » ? Vous ne pourrez pas récupérer ce guide.",
       confirmDropChanges: "Supprimer vos changements dans « {title} » ? Le lien publié reste tel quel.",
       confirmStop:
         "Arrêter de modifier ce guide ? Les changements faits depuis la dernière mise à jour seront perdus ; le lien publié reste tel quel.",

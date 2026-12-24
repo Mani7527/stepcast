@@ -235,7 +235,7 @@ export default function Editor(props: Props) {
   const keepVisible = () => {
     const seen = flagsIn(latest.current);
     if (seen.length === 0) return;
-    forget(seen.map((f) => f.image));
+    forget(seen);
     change({ flags: latest.current.flags.filter((f) => !seen.includes(f)) });
     holdFocus();
   };
@@ -262,7 +262,7 @@ export default function Editor(props: Props) {
       } catch {
         return say(t.hideFailed);
       }
-      remember(made);
+      remember(made, latest.current.flags);
       change(applyCoverings(latest.current, made));
       say(t.hidden);
     });
@@ -319,9 +319,16 @@ export default function Editor(props: Props) {
       let body = JSON.stringify(shared);
       if (body.length > PUBLISH_SHRINK_ABOVE) {
         // Shrink screenshots: keeps the request under serverless limits and the share page fast.
+        const made: Made = new Map();
         const small = await Promise.all(
-          guide.steps.map(async (s) => (s.image ? { ...s, image: await shrink(s.image, 1024, 0.6) } : s)),
+          guide.steps.map(async (s) => {
+            if (!s.image) return s;
+            const image = await shrink(s.image, 1024, 0.6);
+            made.set(s.image, { to: image, items: [] });
+            return { ...s, image };
+          }),
         );
+        remember(made, []); // they can come back, with the public version
         body = JSON.stringify({ ...shared, steps: small });
       }
       let answer: { id: string; deleteToken?: string | null; updatedAt: string | null };
@@ -348,7 +355,8 @@ export default function Editor(props: Props) {
       const { id } = answer;
       const url = `${shareBase()}/g/${id}`;
       const token = (update ? known?.deleteToken : answer.deleteToken) ?? null;
-      const entry = update ? known : { id, url, at: new Date().toISOString(), deleteToken: token, from: draft };
+      // Another tab can have deleted the guide in the meantime: then it isn't on the list any more, and mustn't come back.
+      const entry = update ? findPublished(id) : { id, url, at: new Date().toISOString(), deleteToken: token, from: draft };
       const stored = !entry || rememberPublished({ ...entry, title: guide.title, version: answer.updatedAt });
       const changeable = !token ? (update ? "inAccount" : "noKey") : stored ? "canChange" : "keyNotSaved";
       const copied = await copyText(url);
@@ -591,8 +599,8 @@ export default function Editor(props: Props) {
       </div>
 
       {preview ? (
-        // Without a link there is no day it was published on.
-        <GuideView guide={editing ? guide : { ...guide, createdAt: "" }} lang={site.lang} dir={site.dir} t={site.t} />
+        // The day is that of the link, and this can be newer.
+        <GuideView guide={{ ...guide, createdAt: "", updatedAt: undefined }} lang={site.lang} dir={site.dir} t={site.t} />
       ) : (
         <div className="mx-auto max-w-3xl" lang={lang} dir={dir}>
           <GrowingText

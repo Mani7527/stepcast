@@ -18,10 +18,10 @@ const work = (flags: Flag[]): Work => ({
   flags,
 });
 const images = (w: Work) => [w.guide.steps.map((s) => s.image), w.frames.map((f) => f.dataUrl)];
-/** As the editor does it, with "A" becoming "A*". */
-function hide(w: Work, targets: Target[]) {
-  const made: Made = new Map([...byPicture(targets)].map(([image, items]) => [image, { to: `${image}*`, items }]));
-  remember(made);
+/** As the editor does it, with "A" becoming "A*", or whatever `name` says. */
+function hide(w: Work, targets: Target[], name = "*") {
+  const made: Made = new Map([...byPicture(targets)].map(([image, items]) => [image, { to: `${image}${name}`, items }]));
+  remember(made, w.flags);
   return applyCoverings(w, made);
 }
 
@@ -73,6 +73,9 @@ describe("hiding", () => {
   });
 });
 
+/** What is pointed out in a guide with this picture, by where it is. */
+const shown = (image: string) => flagExposed({ ...work([]), guide: { ...work([]).guide, steps: [] }, frames: [{ dataUrl: image }] }).flags.map((f) => f.area.x);
+
 describe("taking it back", () => {
   it("points out what can be seen again, also what was hidden in two goes", () => {
     const start = work([flag("A")]);
@@ -85,8 +88,8 @@ describe("taking it back", () => {
 
   it("also points out what was hidden and taken back before something else was hidden there", () => {
     const start = work([]);
-    hide(start, [{ image: "A", area: box(10, 10), what: "" }]);
-    hide(start, [{ image: "A", area: box(60, 60), what: "" }]);
+    hide(start, [{ image: "A", area: box(10, 10), what: "" }], "1");
+    hide(start, [{ image: "A", area: box(60, 60), what: "" }], "2");
     expect(flagExposed(start).flags.map((f) => f.area.x)).toEqual([10, 60]);
   });
 
@@ -102,12 +105,6 @@ describe("taking it back", () => {
     expect(flagExposed(start).flags).toEqual([...start.flags, { image: "A", area: box(10, 10), what: "", undone: true }]);
   });
 
-  it("ends when covering a picture gave back an earlier one", () => {
-    const items = [{ image: "", area: box(10, 10), what: "" }];
-    remember(new Map([["A", { to: "B", items }], ["B", { to: "A", items }]]));
-    expect(flagExposed(work([])).flags.map((f) => f.image)).toEqual(["A", "B"]);
-  });
-
   it("changes nothing when everything is still hidden", () => {
     const after = hide(work([flag("A")]), [flag("A")]);
     expect(flagExposed(after)).toBe(after);
@@ -119,15 +116,88 @@ describe("taking it back", () => {
     // The AI's own mark stays until it really is covered.
     expect(hide(work([flag("A")]), [{ image: "A", area: box(13, 13, 7, 7), what: "" }]).flags).toHaveLength(1);
   });
+
+  it("goes by the last attempt at a spot, not by the ones before it", () => {
+    // Too much was hidden, so the author takes that back, sees the mark, and hides less.
+    hide(work([]), [{ image: "A", area: box(10, 10, 20, 10), what: "" }], "1");
+    const second = hide(flagExposed(work([])), [{ image: "A", area: box(12, 10, 12, 10), what: "" }], "2");
+    expect(flagExposed(second)).toBe(second);
+    expect([shown("A"), shown("A1"), shown("A2")]).toEqual([[12], [], []]);
+    // The other way round, the picture from the first attempt still shows some of it.
+    hide(work([]), [{ image: "B", area: box(10, 10, 5, 10), what: "" }], "1");
+    hide(flagExposed(work([])), [{ image: "B", area: box(10, 10, 12, 10), what: "" }], "2");
+    expect([shown("B1"), shown("B2")]).toEqual([[10], []]);
+  });
+});
+
+describe("the same screenshot in two tabs", () => {
+  // Tab 1 hides something at 10 in picture A, and tab 2 something at 60. Neither has seen what the other did.
+  const both = () => {
+    hide(work([]), [flag("A")], "1");
+    hide(work([]), [{ image: "A", area: box(60, 60), what: "phone" }], "2");
+  };
+
+  it("points out to each what only the other one has hidden", () => {
+    both();
+    expect([shown("A1"), shown("A2"), shown("A")]).toEqual([[60], [10], [10, 60]]);
+    hide({ ...work([]), frames: [{ dataUrl: "A1" }] }, [{ image: "A1", area: box(60, 60), what: "" }]);
+    expect([shown("A1*"), shown("A2")]).toEqual([[], [10]]);
+  });
+
+  it("doesn't take what is hidden in one for another attempt at what is hidden in the other", () => {
+    const wide = { image: "A", area: box(10, 10, 20, 10), what: "email and phone" };
+    hide(work([]), [wide], "1");
+    // A mark that is in view here, but in another screenshot.
+    hide(work([{ ...wide, image: "B", undone: true }]), [{ image: "A", area: box(10, 10, 12, 10), what: "email" }], "2");
+    expect(shown("A2")).toEqual([10]);
+    expect(flagExposed({ ...work([]), frames: [{ dataUrl: "A2" }] }).flags[0].what).toBe("email and phone");
+  });
+
+  it("doesn't lose a small detail at the edge of a big one", () => {
+    hide(work([]), [{ image: "A", area: box(10, 10, 2, 10), what: "" }], "1");
+    hide(work([]), [{ image: "A", area: box(10, 10, 40, 10), what: "" }], "2");
+    hide(work([]), [{ image: "A", area: box(12.5, 10, 37.5, 10), what: "" }], "3"); // nearly all of the big one
+    expect([shown("A2"), shown("A3")]).toEqual([[], [10]]);
+  });
+
+  it("takes the author's word only for what was pointed out", () => {
+    both();
+    forget([{ image: "A", area: box(59, 59, 12, 12), what: "phone" }]);
+    expect([shown("A"), shown("A1"), shown("A2")]).toEqual([[10], [], [10]]);
+    // What lies under a cover isn't visible, so nobody was asked about it.
+    forget([{ image: "A1", area: box(5, 5, 60, 60), what: "a big mark" }]);
+    expect(shown("A")).toEqual([10]);
+  });
+
+  it("knows a picture that was made smaller for its link as the same screenshot", () => {
+    const smaller = (image: string) => remember(new Map([[image, { to: `small ${image}`, items: [] }]]), []);
+    smaller("A");
+    expect([shown("A"), shown("small A")]).toEqual([[], []]);
+    const after = hide(work([]), [flag("A")]);
+    expect([shown("A"), shown("small A")]).toEqual([[10], [10]]);
+    smaller("A*");
+    expect(shown("small A*")).toEqual([]);
+    // Hidden in the smaller one, somewhere else.
+    hide(after, [{ image: "small A*", area: box(60, 60), what: "" }]);
+    expect([shown("A*"), shown("small A*"), shown("small A**")]).toEqual([[60], [60], []]);
+  });
+
+  it("puts together what it knew of two pictures before it knew that they are one screenshot", () => {
+    hide(work([]), [flag("small A")]);
+    hide(work([]), [{ image: "A", area: box(60, 60), what: "" }]);
+    expect([shown("small A"), shown("A")]).toEqual([[10], [60]]);
+    remember(new Map([["A", { to: "small A", items: [] }]]), []);
+    expect([shown("small A").sort(), shown("A").sort(), shown("A*"), shown("small A*")]).toEqual([[10, 60], [10, 60], [10], [60]]);
+  });
 });
 
 describe("what this browser remembers of it", () => {
-  const known = () => JSON.parse(stored.get("stepcast:hidden") ?? "[]") as [string, { to: string; items: object[] }][];
+  const known = () => JSON.parse(stored.get("stepcast:hidden") ?? "[]") as { pictures: Record<string, object[]>; hidden: object[] }[];
   const pointed = (w: Work) => flagExposed(w).flags.map((f) => f.image);
 
   it("is never the picture, only enough to know it by", () => {
     hide(work([]), [{ image: "A", area: box(10, 10), what: "email" }]);
-    expect(known()).toEqual([[fingerprint("A"), { to: fingerprint("A*"), items: [{ area: box(10, 10), what: "email" }] }]]);
+    expect(known()).toEqual([{ pictures: { [fingerprint("A")]: [], [fingerprint("A*")]: [box(10, 10)] }, hidden: [{ area: box(10, 10), what: "email" }] }]);
     const picture = `data:image/jpeg;base64,${"abcd".repeat(1000)}`;
     expect(fingerprint(picture).length).toBeLessThan(25);
     // One letter anywhere makes it another one, and so do two that change places.
@@ -136,22 +206,29 @@ describe("what this browser remembers of it", () => {
     expect(new Set([picture, swapped, ...others].map(fingerprint)).size).toBe(6);
   });
 
-  it("ends for a picture that the author says can stay visible", () => {
+  it("ends for what the author says can stay visible", () => {
     hide(work([]), [flag("A"), flag("B")]);
-    forget(["A", "C"]);
+    forget([flag("A"), flag("C"), flag("B", box(60, 60))]);
     expect(pointed(work([]))).toEqual(["B"]);
   });
 
   it("doesn't grow when the same spot is hidden and taken back again and again", () => {
-    for (let n = 0; n < 5; n++) hide(work([]), [flag("A")]);
-    expect(known()[0][1].items).toHaveLength(1);
+    for (let n = 0; n < 5; n++) hide(work([]), [flag("A", box(10 + n / 10, 10))], String(n));
+    expect(known().map((s) => s.hidden.length)).toEqual([1]);
   });
 
-  it("is about the last 500 pictures", () => {
-    remember(new Map(Array.from({ length: 510 }, (_, i) => [`${i}`, { to: `${i}*`, items: [flag(`${i}`)] }])));
+  it("is nothing new when a picture stayed as it was", () => {
+    remember(new Map([["A", { to: "A", items: [flag("A")] }]]), []);
+    expect(known()).toEqual([]);
+  });
+
+  it("is about the last 1000 screenshots", () => {
     hide(work([]), [flag("A")]);
-    expect(known()).toHaveLength(500);
-    expect(known().at(-1)![0]).toBe(fingerprint("A"));
+    hide(work([]), [flag("B")]);
+    hide(work([]), [flag("A")]); // so it is newer than B
+    remember(new Map(Array.from({ length: 999 }, (_, i) => [`${i}`, { to: `${i}*`, items: [flag(`${i}`)] }])), []);
+    expect(known()).toHaveLength(1000);
+    expect(pointed(work([]))).toEqual(["A"]);
   });
 
   it("lasts until the page is closed when the browser refuses to store it", () => {
@@ -165,7 +242,7 @@ describe("what this browser remembers of it", () => {
   });
 
   it("is nothing when something else was stored there", () => {
-    for (const odd of ["{", "null", "{}", '["x", null, ["A"], ["A", {"to": "B"}]]']) {
+    for (const odd of ["{", "null", "{}", '["x", null, ["A"], ["A", {"to": "B"}], {"pictures": {}}, {"hidden": []}]']) {
       stored.set("stepcast:hidden", odd);
       expect(pointed(work([]))).toEqual([]);
     }

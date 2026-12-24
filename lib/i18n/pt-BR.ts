@@ -166,7 +166,7 @@ const ptBR: Dictionary = {
       discard: "Descartar",
       resumeNamed: "Continuar editando “{title}”",
       discardNamed: "Descartar “{title}”",
-      confirmDrop: "Descartar “{title}”? Ele nunca foi publicado, então não dá para recuperar.",
+      confirmDrop: "Descartar “{title}”? Depois não dá para recuperar.",
       confirmDropChanges: "Descartar suas alterações em “{title}”? O link publicado continua como está.",
       confirmStop:
         "Parar de editar este guia? As alterações feitas desde a última atualização serão perdidas; o link publicado continua como está.",

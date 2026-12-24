@@ -61,6 +61,7 @@ const guide = (title: string, more: Partial<Guide> = {}): Guide => ({
 /** What a field for a file has when a video was chosen. */
 const video = [new File(["x"], "a.mp4")] as unknown as FileList;
 const email: Flag = { image: "data:shot", area: { x: 10, y: 10, w: 10, h: 10 }, what: "email" };
+const phone: Flag = { image: "data:shot", area: { x: 60, y: 60, w: 10, h: 10 }, what: "phone" };
 const published = { id: ID, title: "Public", url: "u", at: "2026-12-01", deleteToken: KEY };
 const stored = { id: ID, deleteToken: KEY, updatedAt: null };
 
@@ -507,11 +508,19 @@ describe("the same guide in two tabs", () => {
     }
   });
 
+  /** The other tab saves the guide, with this picture in it. */
+  const theirs = async (image = "data:hidden") => {
+    const steps = [{ ...guide("").steps[0], image }];
+    const draft = { guide: guide("Other tab", { steps }), frames: [], flags: [], editing: null, sending: null };
+    await saveDraft(own, draft, newWriter((await listDrafts())[0].savedAt));
+  };
+  /** The other tab hides something in the screenshot that both had. */
+  const hiddenThere = (item: Flag) => remember(new Map([[item.image, { to: "data:hidden", items: [item] }]]), []);
+
   it("points out what the other tab has hidden when this one's pictures take the place of those", async () => {
     await open(guide("T"));
-    remember(new Map([[email.image, { to: "data:hidden", items: [email] }]]));
-    const theirs = { guide: guide("Other tab"), frames: [], flags: [], editing: null, sending: null };
-    await saveDraft(own, theirs, newWriter((await listDrafts())[0].savedAt));
+    hiddenThere(email);
+    await theirs();
     type(fields()[0], "This tab");
     await says(ui.errors.changedElsewhere);
     expect(button(t.hideAll)).toBeUndefined();
@@ -520,9 +529,51 @@ describe("the same guide in two tabs", () => {
     await until(async () => (await loadDraft(own))!.flags.length === 1);
   });
 
+  it("points out what is hidden here and can be seen in the other tab's version, when that one is used", async () => {
+    await open(guide("T"));
+    await theirs("data:other"); // so this tab doesn't save any more
+    remember(new Map([[email.image, { to: "data:other", items: [phone] }]]), []);
+    type(fields()[0], "This tab");
+    await says(ui.errors.changedElsewhere);
+    remember(new Map([[email.image, { to: "data:mine", items: [email] }]]), []);
+    await press(t.useNewer);
+    await until(() => title() === "Other tab" && button(t.hideAll));
+    await says("email");
+    expect(document.body.textContent).not.toContain("phone");
+  });
+
+  it("asks about what the other tab has hidden in the same screenshot, after something else was hidden here", async () => {
+    await open(guide("T"), null, [phone]);
+    hiddenThere(email);
+    await press(t.hideAll);
+    await says(t.hidden);
+    agree = false;
+    await press(t.publish);
+    expect([questions, calls]).toEqual([[count("en", t.confirmFlags, 1)], []]);
+    await until(() => button(t.hideAll));
+    await press(t.hideAll);
+    await until(async () => (await loadDraft(own))?.guide.steps[0].image === "data:shot-60-10");
+    server(() => answer(stored));
+    await press(t.publish);
+    await until(() => button(t.update));
+    expect(questions).toHaveLength(1);
+  });
+
+  it("takes 'They're fine' only for what was shown", async () => {
+    await open(guide("T"), null, [phone]);
+    hiddenThere(email);
+    await press(t.keepAll);
+    await until(() => !button(t.hideAll));
+    agree = false;
+    await press(t.publish);
+    expect([questions, calls]).toEqual([[count("en", t.confirmFlags, 1)], []]);
+    await says("email");
+    expect(document.body.textContent).not.toContain("phone");
+  });
+
   it("asks before anything leaves this tab in which the other one has hidden something", async () => {
     await open(guide("T"));
-    remember(new Map([[email.image, { to: "data:hidden", items: [email] }]]));
+    hiddenThere(email);
     const file = files();
     agree = false;
     await press("Markdown");
@@ -594,8 +645,59 @@ describe("a guide whose link was deleted in 'My guides'", () => {
     close();
     await pause();
     for (const { key, savedAt } of await listDrafts()) await removeDraft(key, newWriter(savedAt));
-    await open(guide("Mine"), { id: ID, base: null });
+    // A second link was on its way, too. It may have to be taken back.
+    await open(guide("Mine"), { id: ID, base: null }, [], { sending: KEY });
+    expect(await anew()).toMatchObject({ title: "Mine", sending: KEY });
+  });
+
+  it("is a new one also in a tab that never learned of the link", async () => {
+    const own = draftKey(guide("T"), null);
+    await open(guide("T"));
+    // Publishing it in the other tab moved the draft, and deleting it there took it off the list.
+    await removeDraft(own, newWriter((await listDrafts())[0].savedAt));
+    rememberPublished({ ...published, from: own });
+    forgetDeleted(ID);
+    back();
+    const [{ key }] = await until(async () => ((await listDrafts()).length ? listDrafts() : null));
+    expect(key).not.toBe(own);
+    back();
+    await pause();
+    expect(await places()).toEqual([key]);
+    expect(title()).toBe("T");
+  });
+
+  it("has no link that stays when its changes are discarded", async () => {
+    await save(guide("Mine"), { id: ID, base: null });
+    visit("/studio");
+    await says("with changes that aren't published yet");
+    close();
+    forgetDeleted(ID);
+    visit("/studio");
+    await says("not published yet");
+    expect(document.body.textContent).not.toContain("with changes that aren't published yet");
+    await press(ui.studio.discard);
+    expect(questions).toEqual([fill(ui.studio.confirmDrop, { title: "Mine" })]);
+  });
+
+  it("goes on with the changes to it when its old edit link is opened, and doesn't put it back on the list", async () => {
+    await save(guide("Mine"), { id: ID, base: null });
+    forgetDeleted(ID);
+    visit(`/studio?edit=${ID}#key=${KEY}`);
     expect((await anew()).title).toBe("Mine");
+    expect(findPublished(ID)).toBeNull();
+  });
+
+  it("doesn't come back on the list with the late answer to an update", async () => {
+    rememberPublished(published);
+    await open(guide("Mine"), { id: ID, base: null });
+    const wait = later();
+    server(() => wait.reply);
+    await press(t.update);
+    await until(() => calls.length);
+    forgetDeleted(ID);
+    wait.give(answer({ id: ID, updatedAt: "2026-12-24T00:00:00.000Z" }));
+    await says(t.updatedCopied);
+    expect(findPublished(ID)).toBeNull();
   });
 
   it("still has its link when it was only taken off the list", async () => {
@@ -742,6 +844,14 @@ describe("the AI and private details", () => {
     const draft = (await loadDraft(draftKey(guide("T"), null)))!;
     expect(draft.frames.map((f) => f.dataUrl)).toEqual(["data:shot-10", "data:unused-10"]);
     expect(draft.guide.steps[0].image).toBe("data:shot-10");
+  });
+
+  it("keeps the marks in screenshots that no step uses, when the author says that the ones in view are fine", async () => {
+    const frames = ["data:shot", "data:unused"].map((dataUrl, t) => ({ t, dataUrl }));
+    await open(guide("T"), null, [email, { ...email, image: "data:unused" }], { frames });
+    await press(t.keepAll);
+    await until(() => !button(t.hideAll));
+    await until(async () => (await loadDraft(draftKey(guide("T"), null)))?.flags.map((f) => f.image).join() === "data:unused");
   });
 
   it("says so when a screenshot can't be covered, and goes on pointing at the detail", async () => {
@@ -1400,12 +1510,12 @@ describe("the steps", () => {
   });
 });
 
-it("previews a guide as readers will see it, with a day only once it has a link", async () => {
+it("previews a guide as readers will see it, but without a day: that is the link's, and this can be newer", async () => {
   for (const editing of [null, { id: ID, base: null }]) {
-    await open(guide("Use **Save**"), editing);
+    await open(guide("Use **Save**", { updatedAt: "2026-12-02T00:00:00.000Z" }), editing);
     await press(t.preview);
     await until(() => document.querySelector("article strong")?.textContent === "Save");
-    expect(document.querySelector("article time")?.getAttribute("datetime")).toBe(editing ? guide("").createdAt : undefined);
+    expect(document.querySelector("article time")).toBeNull();
     await press(t.back);
     await until(() => title() === "Use **Save**");
     close();
@@ -1430,14 +1540,22 @@ it("asks before 'Start over' throws something away, and says when it couldn't ta
   expect(questions.at(-1)).toBe(ui.studio.confirmStop);
 });
 
-it("makes the screenshots of a big guide smaller before they are sent", async () => {
+it("makes the screenshots of a big guide smaller before they are sent, and knows them when they come back", async () => {
   const big = `data:${"x".repeat(1_600_000)}`;
-  await open(guide("T", { steps: [{ id: "a", title: "s", description: "", image: big }] }));
+  const steps = (image: string) => [{ id: "a", title: "s", description: "", image }];
+  await open(guide("T", { steps: steps(big) }));
   server(() => answer(stored));
   await press(t.publish);
   await until(() => button(t.update));
   expect(calls[0].body.steps[0].image).toBe("data:1024");
   expect((await until(() => document.querySelector("img")))!.src).toBe(big);
+  server(({ method }) => (method === "GET" ? answer(guide("Public", { steps: steps("data:1024") })) : answer({ code: "changedElsewhere", version: "2" }, 409)));
+  await press(t.update);
+  await says(ui.errors.changedElsewhere);
+  // Another tab hides something in the big one. The small one shows it, too.
+  remember(new Map([[big, { to: "data:hidden", items: [email] }]]), []);
+  await press(t.usePublic);
+  await until(() => title() === "Public" && button(t.hideAll));
 });
 
 describe("choosing another screenshot", () => {

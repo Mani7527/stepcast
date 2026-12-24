@@ -175,7 +175,7 @@ export const en = {
       discard: "Discard",
       resumeNamed: 'Resume editing "{title}"',
       discardNamed: 'Discard "{title}"',
-      confirmDrop: 'Discard "{title}"? It was never published, so this can\'t be undone.',
+      confirmDrop: 'Discard "{title}"? This can\'t be undone.',
       confirmDropChanges: 'Discard your changes to "{title}"? The published link stays as it is.',
       confirmStop: "Stop editing this guide? Changes since your last update are lost; the published link stays as it is.",
       confirmDiscard: "Discard this guide and start a new recording? Publish or export it first if you want to keep it.",

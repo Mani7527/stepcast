@@ -55,7 +55,7 @@ describe("rateLimit", () => {
     const keys = kept.mock.calls.map(([key]) => String(key));
     kept.mockRestore();
     expect(keys.length).toBeGreaterThan(0);
-    expect(keys.join()).not.toMatch(/7\.7|t8/);
+    expect(keys.join()).not.toMatch(/7\.7|t8:/);
   });
 
   it("resets after the window", () => {

@@ -109,17 +109,24 @@ function exposed(image: string, shots: Shot[]): Detail[] {
   return shot ? shot.hidden.filter((d) => !covers(shot.pictures[print], d.area)) : [];
 }
 
-/** The parts of a detail that are covered in each of these pictures: nobody who looked at it there could see them. */
-function unseen({ area, what }: Detail, pictures: Area[][]): Detail[] {
+/** Without those that lie inside another one. */
+function outer(areas: Area[]): Area[] {
+  const kept: Area[] = [];
+  for (const a of [...areas].sort((a, b) => b.w * b.h - a.w * a.h)) if (!kept.some((k) => covers([k], a))) kept.push(a);
+  return kept;
+}
+
+/** The parts of an area that are covered in each of these pictures: nobody who looked at it there could see them. */
+function unseen(area: Area, pictures: Area[][]): Area[] {
   // Not a strip along its edge: there is nothing to be seen in that.
   const under = (a: Area, boxes: Area[]) => boxes.filter((b) => !covers(around(a, b), a)).map((b) => common(a, b));
-  return pictures.reduce((parts, boxes) => parts.flatMap((p) => under(p, boxes)), [area]).map((a) => ({ area: a, what }));
+  return pictures.reduce((parts, boxes) => outer(parts.flatMap((p) => under(p, boxes))), [area]);
 }
 
 /** What is still to be covered once the author has dealt with `gone`: the rest, and what they couldn't see of those. */
 function without(gone: Detail[], rest: Detail[], seenIn: (d: Detail) => Area[][]): Detail[] {
   const lost = gone.filter((d) => !covers(rest.map((r) => r.area), d.area));
-  const parts = lost.flatMap((d) => unseen(d, seenIn(d)));
+  const parts = lost.flatMap((d) => unseen(d.area, seenIn(d)).map((area) => ({ area, what: d.what })));
   return [...parts.filter((p) => !rest.some((r) => covers([r.area], p.area))), ...rest];
 }
 

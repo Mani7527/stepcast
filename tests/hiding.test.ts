@@ -271,6 +271,14 @@ describe("the same screenshot in two tabs", () => {
     expect([shown("A"), shown("A1"), shown("A1*")]).toEqual([[12], [12], []]);
   });
 
+  it("nor its edge when the same spot is hidden once more", () => {
+    hide(work([]), at("A", box(10, 10, 3, 10)), "1");
+    forget(marked("A").flags);
+    hide(marked("A"), at("A", box(11, 10, 39, 10)), "2");
+    hide(marked("A1"), at("A1", box(12, 10, 38, 10)), "3");
+    expect(shown("A")).toEqual([12]);
+  });
+
   it("nor when something beside it is hidden, and a strip of it", () => {
     hide(work([]), at("A", box(0, 0, 50, 80)), "1");
     forget(marked("A").flags);
@@ -281,6 +289,14 @@ describe("the same screenshot in two tabs", () => {
     hide(marked("A1"), at("A1", box(40, 30, 30, 5)), "4");
     hide(marked("A1"), at("A1", box(52, 30, 18, 5)), "5");
     expect(marked("A").flags.map((f) => f.area).slice(0, 1)).toEqual([box(40, 30, 10, 5)]);
+  });
+
+  it("remembers no part that lies inside another one", () => {
+    const [first, bigger] = [box(10, 10, 40, 20), box(10, 10, 40, 40)];
+    hide(hide(work([]), at("A", first), "1"), at("A1", bigger), "2");
+    hide(marked("A"), at("A", box(10, 10, 40, 80)), "3");
+    forget(marked("A12").flags);
+    expect(marked("A").flags.map((f) => f.area)).toEqual([bigger]);
   });
 
   it("remembers the first part once when the second is tried again", () => {

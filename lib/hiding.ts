@@ -1,7 +1,7 @@
 // What hiding private details does to a guide in progress. Pictures are told apart by their data URL, so hiding
 // something in one reaches every step that uses it, and the screenshots there are to choose from.
 
-import { type Area, covers, sameSpot, shared } from "./redact";
+import { type Area, around, common, covers, sameSpot } from "./redact";
 import type { Flag, Work } from "./types";
 
 /** Something to hide, in one picture. */
@@ -109,6 +109,20 @@ function exposed(image: string, shots: Shot[]): Detail[] {
   return shot ? shot.hidden.filter((d) => !covers(shot.pictures[print], d.area)) : [];
 }
 
+/** The parts of a detail that are covered in each of these pictures: nobody who looked at it there could see them. */
+function unseen({ area, what }: Detail, pictures: Area[][]): Detail[] {
+  // Not a strip along its edge: there is nothing to be seen in that.
+  const under = (a: Area, boxes: Area[]) => boxes.filter((b) => !covers(around(a, b), a)).map((b) => common(a, b));
+  return pictures.reduce((parts, boxes) => parts.flatMap((p) => under(p, boxes)), [area]).map((a) => ({ area: a, what }));
+}
+
+/** What is still to be covered once the author has dealt with `gone`: the rest, and what they couldn't see of those. */
+function without(gone: Detail[], rest: Detail[], seenIn: (d: Detail) => Area[][]): Detail[] {
+  const lost = gone.filter((d) => !covers(rest.map((r) => r.area), d.area));
+  const parts = lost.flatMap((d) => unseen(d, seenIn(d)));
+  return [...parts.filter((p) => !rest.some((r) => covers([r.area], p.area))), ...rest];
+}
+
 /**
  * Keep what was hidden just now. `flags` are the marks that the author had in view: a new attempt takes the place of the
  * one before it. With no `items`, `to` is only one more picture of the same screenshot.
@@ -125,11 +139,8 @@ export function remember(made: Made, flags: Flag[]) {
     const done = flags.filter((f) => f.image === image && settles(f, items, pictures[before]));
     const all = known.flatMap((s) => s.hidden);
     const gone = all.filter((d) => [...items, ...done].some((r) => alike(r.area, d.area)));
-    const hidden = [...all.filter((d) => !gone.includes(d)), ...items.map(({ area, what }) => ({ area, what }))];
-    // A part of what goes can be covered here already, and be known only with the whole: that is how another tab hid it.
-    const lost = gone.filter((d) => !covers(hidden.map((h) => h.area), d.area));
-    const part = (area: Area) => lost.some((d) => shared(area, d.area) > 0) && !hidden.some((d) => covers([d.area], area));
-    hidden.unshift(...pictures[before].filter(part).map((area) => ({ area, what: "" })));
+    const rest = [...all.filter((d) => !gone.includes(d)), ...items.map(({ area, what }) => ({ area, what }))];
+    const hidden = without(gone, rest, () => [pictures[before]]);
     shots = [...shots.filter((s) => !known.includes(s)), { pictures, hidden }]; // the last one again
   }
   saveShots(shots);
@@ -141,12 +152,15 @@ const letGo = new WeakMap<Flag, Detail[]>();
 /** The author looked at these marks and says that what is there can stay visible. */
 export function forget(flags: Flag[]) {
   const shots = readShots();
-  const fine = flags.flatMap((f) => {
-    const there = exposed(f.image, shots).filter((d) => covers([f.area], d.area));
-    letGo.set(f, there);
-    return there;
+  for (const f of flags) letGo.set(f, exposed(f.image, shots).filter((d) => covers([f.area], d.area)));
+  /** The pictures it was pointed out in. */
+  const seenIn = (d: Detail) => new Set(flags.filter((f) => letGo.get(f)!.includes(d)).map((f) => fingerprint(f.image)));
+  const left = shots.map(({ pictures, hidden }) => {
+    const gone = hidden.filter((d) => seenIn(d).size > 0);
+    const rest = hidden.filter((d) => !gone.includes(d));
+    return { pictures, hidden: without(gone, rest, (d) => [...seenIn(d)].map((print) => pictures[print])) };
   });
-  if (fine.length > 0) saveShots(shots.map((s) => ({ ...s, hidden: s.hidden.filter((d) => !fine.includes(d)) })));
+  if (flags.some((f) => letGo.get(f)!.length > 0)) saveShots(left);
 }
 
 /** These marks are there again after Undo. If the author had said that they are fine, that isn't so any more. */
@@ -156,7 +170,7 @@ export function recall(flags: Flag[]) {
   const shots = readShots();
   for (const f of again) {
     const hidden = shots.find((s) => s.pictures[fingerprint(f.image)])?.hidden;
-    hidden?.push(...letGo.get(f)!.filter((d) => !hidden.includes(d)));
+    hidden?.unshift(...letGo.get(f)!.filter((d) => !hidden.includes(d))); // first, so that its mark does for the parts of it
     letGo.delete(f);
   }
   saveShots(shots);

@@ -21,11 +21,19 @@ export function areaFrom(a: { x: number; y: number }, b: { x: number; y: number 
 }
 
 /** The part two areas have in common. */
-export const shared = (a: Area, b: Area) =>
-  Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+export function common(a: Area, b: Area): Area {
+  const [x, y] = [Math.max(a.x, b.x), Math.max(a.y, b.y)];
+  return { x, y, w: Math.max(0, Math.min(a.x + a.w, b.x + b.w) - x), h: Math.max(0, Math.min(a.y + a.h, b.y + b.h) - y) };
+}
+
+/** How big that is. */
+function shared(a: Area, b: Area): number {
+  const { w, h } = common(a, b);
+  return w * h;
+}
 
 /** What is left of `area` around `by`, in up to four pieces. */
-function around(area: Area, by: Area): Area[] {
+export function around(area: Area, by: Area): Area[] {
   if (shared(area, by) === 0) return [area];
   const y = Math.max(area.y, by.y);
   const h = Math.min(area.y + area.h, by.y + by.h) - y;

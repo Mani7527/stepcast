@@ -271,6 +271,18 @@ describe("the same screenshot in two tabs", () => {
     expect([shown("A"), shown("A1"), shown("A1*")]).toEqual([[12], [12], []]);
   });
 
+  it("nor when something beside it is hidden, and a strip of it", () => {
+    hide(work([]), at("A", box(0, 0, 50, 80)), "1");
+    forget(marked("A").flags);
+    hide(marked("A1"), at("A1", box(49, 10, 21, 5)), "2"); // taken back
+    hide(marked("A1"), at("A1", box(52, 10, 18, 5)), "3");
+    expect(shown("A")).toEqual([52]);
+    // More than a strip counts, but not all of the big box.
+    hide(marked("A1"), at("A1", box(40, 30, 30, 5)), "4");
+    hide(marked("A1"), at("A1", box(52, 30, 18, 5)), "5");
+    expect(marked("A").flags.map((f) => f.area).slice(0, 1)).toEqual([box(40, 30, 10, 5)]);
+  });
+
   it("remembers the first part once when the second is tried again", () => {
     hide(work([]), at("A", box(10, 10, 18, 10)), "1");
     hide(marked("A1"), at("A1", box(10, 10, 40, 10)), "2"); // taken back
@@ -299,6 +311,26 @@ describe("the same screenshot in two tabs", () => {
     // What lies under a cover isn't visible, so nobody was asked about it.
     forget([{ image: "A1", area: box(5, 5, 60, 60), what: "a big mark" }]);
     expect(shown("A")).toEqual([10]);
+  });
+
+  it("takes the author's word for a list only where it could be seen", () => {
+    const list = { image: "A", area: box(10, 10, 40, 80), what: "customers" };
+    const halves = [box(10, 10, 40, 40), box(10, 51, 40, 39)]; // with a line between them
+    const both = () => {
+      stored.clear();
+      hide(hide(work([]), at("A", halves[0]), "1"), at("A1", halves[1]), "2");
+      hide(marked("A"), [list], "3"); // takes their place
+      return [...marked("A12").flags, ...marked("A").flags];
+    };
+    const [between, all] = both();
+    expect([between.area, all.area]).toEqual([list.area, list.area]);
+    forget([between]);
+    expect(shown("A12")).toEqual([]);
+    expect(marked("A").flags).toEqual(halves.map((area) => ({ ...list, area, undone: true })));
+    recall([between]); // Undo
+    expect([marked("A12").flags, marked("A").flags]).toEqual([[between], [all]]);
+    forget(both()); // all of it can be seen in the second one
+    expect(shown("A")).toEqual([]);
   });
 
   it("knows a picture that was made smaller for its link as the same screenshot", () => {

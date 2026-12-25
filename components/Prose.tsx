@@ -19,7 +19,7 @@ export default async function Prose({ title, updated, sections }: { title: strin
   const { lang, pages } = await getI18n();
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-12">
-      <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
+      <h1 className="text-3xl font-bold tracking-tight max-[22rem]:text-[1.75rem]">{title}</h1>
       <p className="mt-2 text-sm text-faint">
         {rich(pages.updated, { date: <time dateTime={updated}>{date(lang, updated, "long", "UTC")}</time> })}
       </p>

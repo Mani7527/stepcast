@@ -1,7 +1,7 @@
 // What hiding private details does to a guide in progress. Pictures are told apart by their data URL, so hiding
 // something in one reaches every step that uses it, and the screenshots there are to choose from.
 
-import { type Area, covers, sameSpot } from "./redact";
+import { type Area, covers, sameSpot, shared } from "./redact";
 import type { Flag, Work } from "./types";
 
 /** Something to hide, in one picture. */
@@ -21,7 +21,7 @@ export function byPicture<T extends Target>(targets: T[]): Map<string, T[]> {
  * Whether a mark is dealt with, when `items` are hidden and `before` was already. For something hidden before and taken back,
  * a new attempt at the same spot will do.
  */
-const settles = (items: Target[], before: Area[], flag: Flag) =>
+const settles = (flag: Flag, items: Target[], before: Area[]) =>
   covers([...before, ...items.map((i) => i.area)], flag.area) || (flag.undone && items.some((i) => sameSpot(i.area, flag.area)));
 
 /** The work with new pictures in place of the ones that something was hidden in. */
@@ -39,7 +39,7 @@ export function applyCoverings(work: Work, made: Made): Work {
     flags: work.flags.flatMap((f) => {
       const m = made.get(f.image);
       if (!m) return [f];
-      return settles(m.items, before.get(f.image)!, f) ? [] : [{ ...f, image: m.to }];
+      return settles(f, m.items, before.get(f.image)!) ? [] : [{ ...f, image: m.to }];
     }),
   };
 }
@@ -122,9 +122,14 @@ export function remember(made: Made, flags: Flag[]) {
     const known = shots.filter(({ pictures }) => pictures[before] || pictures[after]);
     const pictures: Shot["pictures"] = Object.assign({ [before]: [] }, ...known.map((s) => s.pictures));
     pictures[after] = [...pictures[before], ...items.map((i) => i.area)];
-    const replaced = [...items, ...flags.filter((f) => f.image === image && settles(items, pictures[before], f))];
-    const others = known.flatMap((s) => s.hidden).filter((d) => !replaced.some((r) => alike(r.area, d.area)));
-    const hidden = [...others, ...items.map(({ area, what }) => ({ area, what }))];
+    const done = flags.filter((f) => f.image === image && settles(f, items, pictures[before]));
+    const all = known.flatMap((s) => s.hidden);
+    const gone = all.filter((d) => [...items, ...done].some((r) => alike(r.area, d.area)));
+    const hidden = [...all.filter((d) => !gone.includes(d)), ...items.map(({ area, what }) => ({ area, what }))];
+    // A part of what goes can be covered here already, and be known only with the whole: that is how another tab hid it.
+    const lost = gone.filter((d) => !covers(hidden.map((h) => h.area), d.area));
+    const part = (area: Area) => lost.some((d) => shared(area, d.area) > 0) && !hidden.some((d) => covers([d.area], area));
+    hidden.unshift(...pictures[before].filter(part).map((area) => ({ area, what: "" })));
     shots = [...shots.filter((s) => !known.includes(s)), { pictures, hidden }]; // the last one again
   }
   saveShots(shots);

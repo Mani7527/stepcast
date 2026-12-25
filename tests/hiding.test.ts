@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { applyCoverings, byPicture, fingerprint, flagExposed, forget, type Made, recall, remember, type Target, withPublic } from "@/lib/hiding";
-import { covers, sameSpot } from "@/lib/redact";
+import { type Area, covers, sameSpot } from "@/lib/redact";
 import type { Flag, Work } from "@/lib/types";
 
 const box = (x: number, y: number, w = 10, h = 10) => ({ x, y, w, h });
+const at = (image: string, ...areas: Area[]): Target[] => areas.map((area) => ({ image, area, what: "" }));
 const flag = (image: string, area = box(10, 10), what = "email"): Flag => ({ image, area, what });
 /** Two steps with picture A, one with B; C is only among the screenshots to choose from. */
 const work = (flags: Flag[]): Work => ({
@@ -61,11 +62,15 @@ describe("areas", () => {
     const from = (y: number, x = 9) => box(x, y, 51 - x, 91 - y);
     expect(covers([upTo(80), from(80)], list)).toBe(true);
     expect(covers([from(79), upTo(80)], list)).toBe(true); // they overlap
-    expect(covers([upTo(80), from(80.8)], list)).toBe(true);
+    expect(covers([upTo(80), from(80.2)], list)).toBe(true);
+    // Less than a strip along the edge may show, but small print could be read in it.
+    expect(covers([upTo(80), from(80.8)], list)).toBe(false);
+    expect(covers([box(9, 9, 21, 82), box(30.8, 9, 20.2, 82)], list)).toBe(false);
+    expect(covers([upTo(89.2)], list)).toBe(true);
     expect(covers([upTo(80), from(82)], list)).toBe(false);
     expect(covers([upTo(80), from(80, 20)], list)).toBe(false); // the beginning of the last lines
     // Small boxes at the side of what is left don't make strips of it.
-    const small = [83.5, 84.5, 85.5, 86.5, 87.5, 88.5, 89.5].map((y) => box(9, y, 3, 0.5));
+    const small = Array.from({ length: 18 }, (_, i) => box(9, 83.1 + i * 0.4, 3, 0.2));
     expect(covers([upTo(83), ...small, from(83, 30)], list)).toBe(false);
     expect(covers([upTo(83), ...small, from(83, 30), box(12, 83, 18, 7)], list)).toBe(true);
   });
@@ -98,7 +103,7 @@ describe("hiding", () => {
 
   it("deals with a mark in several goes, too, and has nothing to point out after that", () => {
     const list = box(10, 10, 40, 80);
-    const third = (n: number, image: string): Target => ({ image, area: box(9, 9 + n * 27.4, 42, 27.4), what: "" });
+    const third = (n: number, image: string): Target => ({ image, area: box(9, 9 + n * 27.3, 42, 27.3), what: "" });
     for (const mark of [flag("A", list), { ...flag("A", list), undone: true }]) {
       stored.clear();
       hide(work([mark]), [mark], "1"); // all of it at once, and taken back
@@ -119,8 +124,10 @@ describe("hiding", () => {
   });
 });
 
-/** What is pointed out in a guide with this picture, by where it is. */
-const shown = (image: string) => flagExposed({ ...work([]), guide: { ...work([]).guide, steps: [] }, frames: [{ dataUrl: image }] }).flags.map((f) => f.area.x);
+/** What is pointed out in a guide with this picture. */
+const marked = (image: string) => flagExposed({ ...work([]), guide: { ...work([]).guide, steps: [] }, frames: [{ dataUrl: image }] });
+/** The same, by where it is. */
+const shown = (image: string) => marked(image).flags.map((f) => f.area.x);
 
 describe("taking it back", () => {
   it("points out what can be seen again, also what was hidden in two goes", () => {
@@ -237,6 +244,38 @@ describe("the same screenshot in two tabs", () => {
     hide(work([]), [{ image: "A", area: box(10, 10, 40, 10), what: "" }], "2");
     hide(work([]), [{ image: "A", area: box(10.9, 10, 39.1, 10), what: "" }], "3"); // nearly all of the big one
     expect([shown("A2"), shown("A3")]).toEqual([[], [10]]);
+  });
+
+  it("doesn't forget the first part of a detail when the rest of it is hidden as well", () => {
+    // The rest is less than two fifths of it, so that together they cover it; or more, as another go at the same spot.
+    for (const end of [35, 30]) {
+      stored.clear();
+      const number = box(10, 10, 40, 10);
+      const first = box(10, 10, end - 10, 10); // ends too early
+      const rest = box(end, 10, 50 - end, 10);
+      hide(work([]), at("A", first, box(60, 60)), "1");
+      forget(marked("A").flags.filter((f) => f.area.x === 60)); // that one can stay
+      hide(marked("A"), at("A", number), "2"); // takes the place of the first one
+      expect(marked("A1").flags.map((f) => f.area)).toEqual([number]);
+      expect(hide(marked("A1"), at("A1", rest), "3").flags).toEqual([]);
+      expect(shown("A13")).toEqual([]);
+      expect(marked("A").flags.map((f) => f.area)).toEqual([first, rest]);
+    }
+  });
+
+  it("doesn't bring back what the author let go of when something around it is hidden", () => {
+    hide(work([]), [flag("A")], "1");
+    forget(marked("A").flags);
+    hide(marked("A"), at("A", box(12, 10, 38, 10)), "2");
+    hide(marked("A1"), at("A1", box(12, 10, 38, 10)));
+    expect([shown("A"), shown("A1"), shown("A1*")]).toEqual([[12], [12], []]);
+  });
+
+  it("remembers the first part once when the second is tried again", () => {
+    hide(work([]), at("A", box(10, 10, 18, 10)), "1");
+    hide(marked("A1"), at("A1", box(10, 10, 40, 10)), "2"); // taken back
+    expect(hide(marked("A1"), at("A1", box(32, 10, 18, 10)), "3").flags).toEqual([]);
+    expect(JSON.parse(stored.get("stepcast:hidden")!)[0].hidden.map((d: Target) => d.area.x)).toEqual([10, 32]);
   });
 
   it("knows that a big one is covered by two together", () => {

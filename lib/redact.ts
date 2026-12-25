@@ -21,7 +21,7 @@ export function areaFrom(a: { x: number; y: number }, b: { x: number; y: number 
 }
 
 /** The part two areas have in common. */
-const shared = (a: Area, b: Area) =>
+export const shared = (a: Area, b: Area) =>
   Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
 /** What is left of `area` around `by`, in up to four pieces. */
@@ -37,21 +37,25 @@ function around(area: Area, by: Area): Area[] {
   ].filter((a) => a.w > 0 && a.h > 0);
 }
 
-/** A strip this wide (percent of the image) is too narrow for a line of text. */
+/** A strip this wide (percent of the image) along the edge of a detail doesn't show a line of text. */
 const MAX_STRIP = 1;
+/** In the middle of it, small print can be read in a gap like that between two boxes. In this one it can't. */
+const MAX_GAP = 0.25;
 
 /**
  * Whether `area` is hidden when all of `by` are. A drag seldom reaches every last pixel of the AI's box, so nearly all of it
  * will do. But a tenth of a long list is a line or two, so what is left over may only be narrow strips.
  */
 export function covers(by: Area[], area: Area): boolean {
-  const left = by.reduce((rest, b) => rest.flatMap((a) => around(a, b)), [area]);
-  const open = (spot: Area) => left.reduce((sum, a) => sum + shared(a, spot), 0);
-  if (open(area) > 0.1 * area.w * area.h) return false;
-  // Is there a spot in it that is more than a strip? Then there is also one that begins where two of the pieces do.
-  const w = Math.min(area.w, 1.01 * MAX_STRIP);
-  const h = Math.min(area.h, 1.01 * MAX_STRIP);
-  return !left.some(({ x }) => left.some(({ y }) => open({ x, y, w, h }) > 0.999999 * w * h));
+  const left = (of: Area) => by.reduce((rest, b) => rest.flatMap((a) => around(a, b)), [of]);
+  if (left(area).reduce((sum, a) => sum + a.w * a.h, 0) > 0.1 * area.w * area.h) return false;
+  // So far in from the edges that a strip there is as good as covered when no more than a gap of it is left.
+  const [dx, dy] = [area.w, area.h].map((side) => (side > 2 * MAX_STRIP ? MAX_STRIP - MAX_GAP : 0));
+  const middle = left({ x: area.x + dx, y: area.y + dy, w: area.w - 2 * dx, h: area.h - 2 * dy });
+  // Is there a spot in it that is wider than a gap both ways? Then there is also one that begins where two of the pieces do.
+  const size = 1.01 * MAX_GAP;
+  const open = (spot: Area) => middle.reduce((sum, a) => sum + shared(a, spot), 0) > 0.999999 * size * size;
+  return !middle.some(({ x }) => middle.some(({ y }) => open({ x, y, w: size, h: size })));
 }
 
 /** Whether `by` is another go at `area`: around the same thing, but nobody draws the same box twice. */

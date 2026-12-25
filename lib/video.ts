@@ -3,6 +3,8 @@
 // highlight, captions, and an optional AI voice-over. Rendered frame by frame with WebCodecs, so it runs faster
 // than real time, doesn't need the tab to stay in front, and the video never leaves the computer.
 
+import { send } from "./api";
+import { AppError } from "./errors";
 import { plainText, segments } from "./format";
 import { langProps } from "./languages";
 import type { Guide } from "./types";
@@ -170,11 +172,14 @@ async function loadImage(src: string): Promise<HTMLImageElement | null> {
 /** Whether this browser can encode video at all (Chrome, Edge, Safari 16.4+, Firefox 130+ on desktop). */
 export const canMakeVideo = () => typeof VideoEncoder !== "undefined" && typeof OffscreenCanvas !== "undefined";
 
+/** What it is doing now: names in the "video" part of the dictionaries. */
+export type VideoStage = "starting" | "recording" | "making";
+
 export interface VideoOptions {
   guide: Guide;
   /** AI voice name, or null for captions only. */
   voice: string | null;
-  onProgress: (label: string, fraction: number) => void;
+  onProgress: (stage: VideoStage, fraction: number) => void;
   signal: AbortSignal;
 }
 
@@ -186,20 +191,13 @@ async function voiceOver(text: string, { voice, signal }: VideoOptions): Promise
   const done = recorded.get(key);
   if (done) return done;
   for (let attempt = 1; ; attempt++) {
-    const res = await fetch("/api/voice", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, voice }),
-      signal,
-    });
-    if (res.ok) {
-      const wav = await res.blob();
+    try {
+      const wav = await (await send("POST", "/api/voice", { text, voice }, { signal })).blob();
       recorded.set(key, wav);
       return wav;
-    }
-    // 502: the voice models are overloaded, which usually passes. Anything else won't change by asking again.
-    if (res.status !== 502 || attempt === 3) {
-      throw new Error((await res.json().catch(() => null))?.error || `The AI voice failed (${res.status}).`);
+    } catch (e) {
+      // 502: the voice models are overloaded, which usually passes. Anything else won't change by asking again.
+      if (!(e instanceof AppError) || e.status !== 502 || attempt === 3) throw e;
     }
     await new Promise((r) => setTimeout(r, attempt * 2500));
   }
@@ -231,7 +229,7 @@ async function fetchVoices(o: VideoOptions): Promise<(AudioBuffer | undefined)[]
     while (next < jobs.length) {
       const { step, i, text } = jobs[next++];
       parts[step][i] = await decoder.decodeAudioData(await (await voiceOver(text, o)).arrayBuffer());
-      o.onProgress("Recording the voice-over", ++done / jobs.length);
+      o.onProgress("recording", ++done / jobs.length);
     }
   };
   await Promise.all([worker(), worker(), worker()]);
@@ -276,11 +274,11 @@ export async function makeVideo(o: VideoOptions): Promise<Blob> {
   const format = new mb.Mp4OutputFormat({ fastStart: "in-memory" });
   const size = { width: WIDTH, height: HEIGHT };
   const videoCodec = await mb.getFirstEncodableVideoCodec(format.getSupportedVideoCodecs(), size);
-  if (!videoCodec) throw new Error("This browser can't make video files. Use a recent desktop Chrome, Edge or Safari.");
+  if (!videoCodec) throw new AppError("cantMakeVideo");
   const audioCodec = o.voice
     ? await mb.getFirstEncodableAudioCodec(format.getSupportedAudioCodecs(), { numberOfChannels: 1, sampleRate: 48000 })
     : null;
-  if (o.voice && !audioCodec) throw new Error("This browser can't add sound to a video. Choose captions only.");
+  if (o.voice && !audioCodec) throw new AppError("cantAddSound");
 
   const target = new mb.BufferTarget();
   const output = new mb.Output({ format, target });
@@ -306,7 +304,7 @@ export async function makeVideo(o: VideoOptions): Promise<Blob> {
         if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
         draw(ctx, s, f / FPS, rtl);
         await video.add(frame / FPS, 1 / FPS);
-        if (frame % 15 === 0) o.onProgress("Making the video", frame / total);
+        if (frame % 15 === 0) o.onProgress("making", frame / total);
       }
     }
     await output.finalize();

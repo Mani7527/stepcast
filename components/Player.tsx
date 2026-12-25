@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { inlineMd, segments } from "@/lib/format";
+import { fill as put, number } from "@/lib/i18n/format";
 import { langProps } from "@/lib/languages";
 import type { Guide } from "@/lib/types";
 import { cleanHighlight } from "@/lib/validate";
 import { narration, sceneSeconds } from "@/lib/video";
 import { Highlight } from "./GuideView";
+import { useI18n } from "./I18n";
 
 const never = () => () => {};
 
@@ -19,6 +21,8 @@ const sentences = (text: string, lang: string) =>
  * device's own voice, so readers need no account and nothing is sent anywhere.
  */
 export default function Player({ guide, fill = false }: { guide: Guide; fill?: boolean }) {
+  const site = useI18n();
+  const t = site.t.player;
   const [i, setI] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [aloud, setAloud] = useState(false);
@@ -74,13 +78,13 @@ export default function Player({ guide, fill = false }: { guide: Guide; fill?: b
     <div
       ref={box}
       role="group"
-      aria-roledescription="walkthrough"
+      aria-roledescription={t.role}
       aria-label={guide.title}
       onKeyDown={(e) => {
         const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
         if (!d) return;
         e.preventDefault();
-        go(i + (dir === "rtl" ? -d : d));
+        go(i + (site.dir === "rtl" ? -d : d)); // the way the bar fills and the buttons are laid out
       }}
       className={`flex flex-col overflow-hidden rounded-xl border border-line bg-surface ${fill ? "h-full" : ""}`}
     >
@@ -93,12 +97,12 @@ export default function Player({ guide, fill = false }: { guide: Guide; fill?: b
               style={at ? { transformOrigin: `${at.x}% ${at.y}%`, animation: "zoom-in 1.1s cubic-bezier(.3,.7,.2,1) .5s both" } : undefined}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={step.image} alt={`Screenshot for step ${i + 1}`} className="block max-h-[100cqh] max-w-[100cqw]" />
+              <img src={step.image} alt={put(site.t.common.screenshot, { n: i + 1 })} className="block max-h-[100cqh] max-w-[100cqw]" />
               <Highlight at={step.highlight} animate />
             </div>
           </div>
         ) : (
-          <p className="grid h-full place-items-center p-8 text-faint">This step has no screenshot.</p>
+          <p className="grid h-full place-items-center p-8 text-faint">{t.noScreenshot}</p>
         )}
       </div>
       <div className="h-1 bg-sunken" aria-hidden="true">
@@ -112,21 +116,21 @@ export default function Player({ guide, fill = false }: { guide: Guide; fill?: b
       </div>
       <div className="flex flex-wrap items-center gap-2 px-5 py-4 text-sm">
         <button className="btn-primary min-w-20" onClick={() => (!playing && i === last && setI(0), setPlaying(!playing))}>
-          {playing ? "Pause" : i === last ? "Replay" : "Play"}
+          {playing ? t.pause : i === last ? t.replay : t.play}
         </button>
         {canSpeak && (
           <button className="btn" aria-pressed={aloud} onClick={() => setAloud(!aloud)}>
-            {aloud ? "Stop reading" : "Read aloud"}
+            {aloud ? t.stopReading : t.readAloud}
           </button>
         )}
         <span className="ms-auto text-faint tabular-nums">
-          {i + 1} of {steps.length}
+          {put(t.position, { n: number(site.lang, i + 1), total: number(site.lang, steps.length) })}
         </span>
         <button className="btn" aria-disabled={i === 0} onClick={() => go(i - 1)}>
-          Back
+          {t.back}
         </button>
         <button className="btn" aria-disabled={i === last} onClick={() => go(i + 1)}>
-          Next
+          {t.next}
         </button>
       </div>
     </div>

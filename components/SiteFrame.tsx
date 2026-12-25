@@ -1,29 +1,33 @@
-import Link from "next/link";
+import { getI18n } from "@/lib/i18n/server";
 import AccountMenu from "./AccountMenu";
+import LanguageMenu from "./LanguageMenu";
+import Link from "./Link";
 import Logo from "./Logo";
 
 /** Header and footer around every page except embeds. */
-export default function SiteFrame({ children }: { children: React.ReactNode }) {
+export default async function SiteFrame({ children }: { children: React.ReactNode }) {
+  const { ui, pages } = await getI18n();
   const link = "text-muted hover:text-ink hover:underline";
   return (
     <>
       <a href="#main" className="btn sr-only z-50 focus:not-sr-only focus:absolute focus:m-2">
-        Skip to content
+        {pages.site.skip}
       </a>
       <header className="border-b border-line bg-surface print:hidden">
-        <nav aria-label="Main" className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 text-sm">
+        <nav aria-label={pages.site.nav} className="relative mx-auto flex max-w-6xl flex-wrap items-center justify-end gap-x-3 gap-y-2 px-4 py-3 text-sm sm:gap-x-5">
           <Link href="/" className="me-auto flex items-center gap-2 text-base font-bold">
             <Logo /> StepCast
           </Link>
           <Link href="/example" className={`${link} hidden sm:inline`}>
-            Example
+            {pages.site.example}
           </Link>
           <Link href="/library" className={link}>
-            My guides
+            {ui.common.myGuides}
           </Link>
           <AccountMenu />
+          <LanguageMenu />
           <Link href="/studio" className="btn-primary">
-            New guide
+            {ui.common.newGuide}
           </Link>
         </nav>
       </header>
@@ -32,15 +36,15 @@ export default function SiteFrame({ children }: { children: React.ReactNode }) {
       </main>
       <footer className="mt-16 border-t border-line print:hidden">
         <div className="mx-auto flex max-w-6xl flex-wrap gap-x-6 gap-y-2 px-4 py-8 text-sm">
-          <span className="me-auto text-muted">StepCast. Show it once, share the guide.</span>
+          <span className="me-auto text-muted">{pages.site.tagline}</span>
           <Link href="/privacy" className={link}>
-            Privacy
+            {pages.site.privacy}
           </Link>
           <Link href="/terms" className={link}>
-            Terms
+            {pages.site.terms}
           </Link>
           <a href="https://github.com/Mani7527/stepcast" className={link}>
-            Source code
+            {pages.site.source}
           </a>
         </div>
       </footer>

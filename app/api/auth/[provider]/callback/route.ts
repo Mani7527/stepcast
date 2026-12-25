@@ -13,10 +13,15 @@ export async function GET(req: Request, ctx: RouteContext<"/api/auth/[provider]/
   };
 
   const flow = unseal<Flow>("flow", readCookie(req, FLOW_COOKIE));
+  /** Back to where signing in started, which is in the right language, to say how it went. */
+  const sorry = (why: "failed" | "cancelled") => {
+    const [path] = (flow?.next ?? "/library").split("?");
+    return go(`${path}?signin=${why}`);
+  };
   const code = url.searchParams.get("code");
   if (!flow || flow.provider !== provider || !code || url.searchParams.get("state") !== flow.state) {
     // Also where "Cancel" on the provider's page ends up.
-    return go(`/library?signin=${url.searchParams.get("error") === "access_denied" ? "cancelled" : "failed"}`);
+    return sorry(url.searchParams.get("error") === "access_denied" ? "cancelled" : "failed");
   }
   try {
     const p = PROVIDERS[flow.provider];
@@ -46,6 +51,6 @@ export async function GET(req: Request, ctx: RouteContext<"/api/auth/[provider]/
     return go(flow.next, [cookie(req, SESSION_COOKIE, seal("session", user, SESSION_AGE_S), SESSION_AGE_S)]);
   } catch (e) {
     console.error("Sign-in failed:", (e as Error).message);
-    return go("/library?signin=failed");
+    return sorry("failed");
   }
 }

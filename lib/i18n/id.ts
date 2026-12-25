@@ -1,0 +1,488 @@
+// Indonesian: "Anda". What each text is for: en.ts.
+
+import type { Dictionary } from "./en";
+
+const id: Dictionary = {
+  ui: {
+    common: {
+      language: "Bahasa",
+      close: "Tutup",
+      cancel: "Batal",
+      edit: "Edit",
+      delete: "Hapus",
+      tryAgain: "Coba lagi",
+      copyLink: "Salin tautan",
+      newGuide: "Panduan baru",
+      myGuides: "Panduan saya",
+      untitled: "Panduan tanpa judul",
+      screenshot: "Tangkapan layar langkah {n}",
+      editNamed: "Edit “{title}”",
+      deleteNamed: "Hapus “{title}”",
+      confirmDelete: "Hapus “{title}”? Tautan publiknya tidak akan bisa dibuka lagi oleh siapa pun.",
+    },
+    account: {
+      signIn: "Masuk",
+      signOut: "Keluar",
+      menu: "Akun: {name}",
+    },
+    guide: {
+      steps: { other: "{n} langkah" },
+      published: "{steps}, diterbitkan {date}",
+      updated: "{steps}, diperbarui {date}",
+      failed: "Panduan ini tidak bisa dimuat",
+      failedText: "Ada masalah di sisi kami. Coba lagi sebentar lagi.",
+      home: "Beranda",
+    },
+    player: {
+      role: "panduan langkah demi langkah",
+      noScreenshot: "Langkah ini tidak punya tangkapan layar.",
+      play: "Putar",
+      pause: "Jeda",
+      replay: "Putar ulang",
+      readAloud: "Bacakan",
+      stopReading: "Berhenti membaca",
+      position: "{n} dari {total}",
+      back: "Kembali",
+      next: "Lanjut",
+    },
+    reactions: {
+      question: "Apakah panduan ini membantu?",
+      yes: "Ya",
+      no: "Tidak",
+      thanks: "Terima kasih. Pembuat panduan bisa melihat berapa banyak orang yang terbantu.",
+    },
+    share: {
+      open: "Pandu saya langkah demi langkah",
+      walkthrough: "Panduan langkah demi langkah",
+      pdf: "Simpan sebagai PDF",
+      loadingPdf: "Memuat tangkapan layar…",
+      copied: "Tautan disalin",
+    },
+    video: {
+      title: "Ekspor sebagai video",
+      intro:
+        "Setiap langkah menjadi adegan yang memperbesar bagian yang harus diklik, lengkap dengan teks. Video dibuat di komputer Anda; untuk suaranya, teks langkah dikirim ke Google Gemini.",
+      voice: "Suara",
+      kore: "Kore (jelas, tegas)",
+      aoede: "Aoede (ringan, santai)",
+      puck: "Puck (ceria)",
+      charon: "Charon (berat, informatif)",
+      silent: "Tanpa suara, hanya teks",
+      progress: "{doing}: {percent}",
+      starting: "Memulai",
+      recording: "Merekam suara",
+      making: "Membuat video",
+      make: "Buat video",
+      download: "Unduh video",
+    },
+    library: {
+      signInFailed: "Gagal masuk. Coba lagi.",
+      signInCancelled: "Proses masuk dibatalkan.",
+      signInWhy:
+        "Masuk agar panduan Anda tersedia di semua perangkat dan Anda bisa melihat berapa banyak orang yang membacanya. Anda tidak perlu akun untuk menerbitkan.",
+      continueWith: "Lanjutkan dengan {provider}",
+      loading: "Memuat panduan Anda…",
+      emptyTitle: "Belum ada panduan",
+      emptyText: "Panduan yang Anda terbitkan muncul di sini, jadi Anda bisa mengedit atau menghapusnya.",
+      toAdd: { other: "Browser ini punya {n} panduan yang belum ada di akun Anda." },
+      add: "Tambahkan ke akun saya",
+      added: { other: "{n} panduan ditambahkan ke akun Anda." },
+      nothingToAdd: "Tidak ada yang perlu ditambahkan: panduan itu sudah dihapus atau ada di akun lain.",
+      deleted: "“{title}” sudah dihapus. Tautannya tidak berfungsi lagi.",
+      published: "Diterbitkan {date}",
+      updated: "Diperbarui {date}",
+      views: "Dilihat",
+      helpful: "Membantu",
+      noAnswers: "Belum ada jawaban",
+      share: "{percent} dari {n}",
+    },
+    published: {
+      title: "Diterbitkan dari browser ini",
+      deleting: "Menghapus…",
+      deleted:
+        "“{title}” sudah dihapus. Tautannya tidak berfungsi lagi. Salinan tangkapan layarnya bisa tetap ada di cache hingga 5 menit, dan di browser orang yang sudah membukanya.",
+      remove: "Keluarkan dari daftar ini (tautan tetap aktif)",
+      removeNamed: "Keluarkan “{title}” dari daftar ini",
+      confirmRemove:
+        "Keluarkan “{title}” dari daftar ini? Tautannya tetap aktif, dan browser ini akan melupakan kunci penghapusnya. Setelah itu, Anda tidak bisa mengubah atau menghapusnya lagi.",
+      removed: "“{title}” sudah dikeluarkan dari daftar ini. Tautannya tetap aktif.",
+      note: "Daftar ini hanya tersimpan di browser ini, termasuk kunci untuk mengedit atau menghapus setiap tautan. Jika Anda menghapus data situs ini, kunci itu ikut hilang. “Hapus” menonaktifkan tautan; ✕ hanya mengeluarkannya dari daftar ini.",
+    },
+    studio: {
+      intro:
+        "Bagikan sebuah tab atau jendela, lakukan tugasnya sekali sambil menjelaskan, lalu hentikan rekaman. StepCast memilih tangkapan layar yang penting dan menulis panduannya.",
+      topic: "Apa yang ingin Anda tunjukkan? (opsional)",
+      topicExample: "Misal: Membuat repositori GitHub",
+      speak: "Saya berbicara dalam",
+      write: "Tulis panduan dalam",
+      narrate: "Rekam suara saya",
+      captions: "(teks langsung hanya ada di Chrome atau Edge)",
+      start: "Mulai merekam",
+      or: "atau",
+      upload: "Unggah video",
+      note: "Maksimal 5 menit. Rekaman tetap ada di browser Anda; tangkapan layar yang penting dan narasi Anda dikirim ke Google Gemini untuk menulis panduan, jadi jangan merekam kata sandi atau data pribadi.",
+      earlier: "Mencari panduan yang pernah Anda buat? <link>Buka Panduan saya</link>",
+      confirmNew:
+        "Mulai panduan baru? Panduan yang sedang Anda kerjakan, “{title}”, akan diganti setelah yang baru siap.",
+      recording: "Sedang merekam",
+      captured: { other: "tangkapan layar penting tersimpan" },
+      talk: "Mulailah berbicara. Kata-kata Anda muncul di sini.",
+      audioOnly: "Merekam suara…",
+      stop: "Berhenti dan tulis panduan",
+      tip: "Tips: pindah ke tab yang dibagikan dan lakukan tugas Anda. Kembali ke sini untuk berhenti.",
+      opening: "Membuka panduan Anda…",
+      reading: "Membaca video Anda…",
+      finding: "Mencari momen penting dalam video Anda…",
+      preparing: { other: "Menyiapkan {n} tangkapan layar penting…" },
+      writing: "Menulis panduan Anda…",
+      retry: { other: "Rekaman Anda masih ada ({n} tangkapan layar). Anda bisa mencoba lagi tanpa merekam ulang." },
+      discardRecording: "Buang rekaman",
+      draft: { other: "Lanjutkan yang terakhir Anda kerjakan: {title} ({n} langkah, belum diterbitkan sejak terakhir diedit)" },
+      resume: "Lanjut mengedit",
+      discard: "Buang",
+      confirmStop:
+        "Berhenti mengedit panduan ini? Perubahan sejak pembaruan terakhir akan hilang; tautan yang sudah diterbitkan tetap seperti semula.",
+      confirmDiscard:
+        "Buang panduan ini dan mulai rekaman baru? Terbitkan atau ekspor dulu jika Anda ingin menyimpannya.",
+      demo: "Mode demo: <code>GEMINI_API_KEY</code> belum diatur di server, jadi langkah-langkah ini hanya contoh.",
+    },
+    editor: {
+      heading: "Edit panduan",
+      preview: "Pratinjau",
+      back: "Kembali mengedit",
+      undo: "Urungkan",
+      redo: "Ulangi",
+      rewrite: "Tulis ulang dengan AI",
+      simplify: "Sederhanakan untuk pemula",
+      concise: "Buat lebih singkat",
+      detailed: "Tambahkan detail",
+      fix: "Perbaiki tata bahasa",
+      translate: "Terjemahkan ke",
+      chooseLanguage: "Pilih bahasa",
+      export: "Ekspor",
+      exportVideo: "Video dengan suara (MP4)",
+      exportHtml: "Halaman web (HTML)",
+      startOver: "Mulai dari awal",
+      publish: "Terbitkan tautan",
+      publishNew: "Terbitkan sebagai tautan baru",
+      update: "Perbarui tautan",
+      rewriting: "Menulis ulang dengan AI…",
+      translating: "Menerjemahkan…",
+      rewritten: "Selesai. Pakai Urungkan jika Anda lebih suka yang sebelumnya.",
+      publishing: "Menerbitkan…",
+      updating: "Memperbarui…",
+      hiding: "Menyembunyikan…",
+      hidden: "Sudah disembunyikan. Piksel itu sudah dihapus dari tangkapan layar, bukan hanya ditutupi.",
+      hideFailed: "Tangkapan layar itu tidak bisa diubah. Hapus atau pilih yang lain.",
+      flags: {
+        other:
+          "<b>{n} data pribadi mungkin terlihat:</b> {details}. Letaknya ditandai pada tangkapan layar di bawah. AI bisa saja melewatkan sesuatu, jadi periksa juga sendiri.",
+      },
+      privateDetail: "data pribadi",
+      hideAll: "Sembunyikan semua",
+      keepAll: "Biarkan saja",
+      publishedAt: "Diterbitkan:",
+      publishedCopied: "Diterbitkan, tautan disalin:",
+      updatedAt: "Diperbarui:",
+      updatedCopied: "Diperbarui, tautan disalin:",
+      copyFailed: "Tidak bisa menyalin otomatis. Pilih tautannya, lalu salin.",
+      copyEmbed: "Salin kode sematan",
+      embedCopied: "Kode sematan disalin. Tempelkan ke HTML situs Anda.",
+      anyone: "Siapa pun yang punya tautan ini bisa melihatnya.",
+      canChange: "Untuk mengubah atau menghapusnya nanti, buka Panduan saya.",
+      keyNotSaved:
+        "Browser ini tidak bisa menyimpan kunci penghapusnya, jadi Anda tidak akan bisa mengubah atau menghapus tautan ini nanti.",
+      noKey:
+        "Tautan ini tidak bisa diubah atau dihapus nanti: database situs ini perlu diperbarui (jika ini situs Anda, jalankan lagi supabase.sql).",
+      changed: "Anda sudah mengedit panduan ini setelah diterbitkan. Pilih Perbarui tautan untuk membagikan versi terbaru.",
+      title: "Judul panduan",
+      summary: "Ringkasan",
+      hint: "Apit nama tombol dengan **dua tanda bintang** agar menjadi tebal. Klik tangkapan layar untuk memindahkan lingkaran merahnya, atau gunakan tombol panah.",
+      drag: "Seret untuk mengubah urutan",
+      stepTitle: "Judul langkah {n}",
+      stepText: "Penjelasan langkah {n}",
+      stepTip: "Tips untuk langkah {n}",
+      describe: "Jelaskan langkah ini…",
+      addTip: "Tambahkan tips (opsional)",
+      moveUp: "Naikkan",
+      moveDown: "Turunkan",
+      moveUpStep: "Naikkan langkah {n}",
+      moveDownStep: "Turunkan langkah {n}",
+      deleteStep: "Hapus langkah {n}",
+      moveRing: "Tangkapan layar langkah {n}. Gunakan tombol panah untuk memindahkan lingkaran merah.",
+      changeScreenshot: "Ganti tangkapan layar",
+      addScreenshot: "Tambahkan tangkapan layar",
+      removeScreenshot: "Hapus tangkapan layar",
+      removeRing: "Hapus lingkaran",
+      hide: "Sembunyikan data pribadi",
+      doneHiding: "Selesai menyembunyikan",
+      hideHint: "Seret di atas nama, email, atau nomor pada tangkapan layar untuk menghapusnya.",
+      addBelow: "Tambahkan langkah di bawah",
+      addStep: "Tambahkan langkah",
+      newStep: "Langkah baru",
+      transcript: "Transkrip narasi",
+    },
+    errors: {
+      unknown: "Ada yang salah. Coba lagi.",
+      offline: "Tidak bisa terhubung ke StepCast. Periksa koneksi Anda, lalu coba lagi.",
+      server: { other: "Kesalahan server ({n}). Coba lagi sebentar lagi." },
+      waitMinutes: { other: "Terlalu banyak permintaan. Tunggu {n} menit, lalu coba lagi." },
+      waitSeconds: { other: "Terlalu banyak permintaan. Tunggu {n} detik, lalu coba lagi." },
+      badRequest: "Permintaan itu tidak valid. Muat ulang halaman, lalu coba lagi.",
+      cantRecord:
+        "Browser ini tidak bisa merekam layar. Gunakan Chrome, Edge, Firefox, atau Safari di komputer, atau unggah video.",
+      sharingStopped: "Berbagi layar berhenti sebelum rekaman dimulai. Mulai lagi jika Anda sudah siap.",
+      micBlocked: "Mikrofon diblokir, jadi rekaman ini tidak punya narasi.",
+      noPicture: "Layar yang dibagikan tidak bisa ditampilkan. Mulai lagi.",
+      noScreenshots: "Tidak ada tangkapan layar yang tersimpan. Coba merekam beberapa detik lebih lama.",
+      videoFormat: "Browser Anda tidak bisa membaca format video ini.",
+      aiBusy: "Layanan AI sedang sibuk. Coba lagi dalam satu menit.",
+      aiEmpty: "AI tidak memberikan jawaban. Mungkin AI menolak apa yang ada di layar.",
+      aiRefused: "Layanan AI tidak bisa memproses ini. Coba lagi dengan rekaman yang lebih singkat.",
+      noAiKey: "Untuk menulis ulang dengan AI, GEMINI_API_KEY harus diatur di server.",
+      chooseLanguage: "Pilih bahasa untuk terjemahannya.",
+      cantMakeVideo:
+        "Browser ini tidak bisa membuat file video. Gunakan Chrome, Edge, atau Safari versi terbaru di komputer.",
+      cantAddSound: "Browser ini tidak bisa menambahkan suara ke video. Pilih “Tanpa suara, hanya teks”.",
+      noVoiceKey: "Untuk suara AI, GEMINI_API_KEY harus diatur di server.",
+      nothingToRead: "Tidak ada yang bisa dibacakan.",
+      voiceLimit: "Suara AI sudah mencapai batasnya untuk saat ini. Coba lagi nanti, atau buat video dengan teks saja.",
+      voiceBusy: "Suara AI tidak merespons. Coba lagi dalam satu menit, atau buat video dengan teks saja.",
+      emptyGuide: "Panduan ini kosong. Tambahkan judul dan minimal satu langkah.",
+      tooLarge: "Panduan ini terlalu besar untuk diterbitkan. Hapus beberapa tangkapan layar, lalu coba lagi.",
+      notFound: "Panduan tidak ditemukan.",
+      notYours: "Panduan tidak ditemukan, atau diterbitkan dari browser atau akun lain.",
+      cantLoad: "Panduan tidak bisa dimuat. Coba lagi sebentar lagi.",
+      storageFull: "Penyimpanan penuh, jadi panduan baru belum bisa diterbitkan.",
+      storageSetup:
+        "Penyimpanan panduan di situs ini belum diatur dengan benar. Jika ini situs Anda, log server menjelaskan apa yang perlu diperbaiki.",
+      signInFirst: "Masuk untuk memakai pustaka Anda.",
+      noProvider: "Cara masuk ini tidak tersedia.",
+    },
+  },
+
+  pages: {
+    site: {
+      title: "StepCast: ubah rekaman layar menjadi panduan langkah demi langkah",
+      description:
+        "Rekam layar Anda sekali sambil menjelaskan. StepCast memilih tangkapan layar yang penting dan menulis panduan yang bisa Anda edit, terjemahkan, bagikan, dan ekspor sebagai video bernarasi.",
+      skip: "Langsung ke konten",
+      nav: "Utama",
+      example: "Contoh",
+      tagline: "StepCast. Tunjukkan sekali, bagikan panduannya.",
+      privacy: "Privasi",
+      terms: "Ketentuan",
+      source: "Kode sumber",
+    },
+    home: {
+      title: "Tunjukkan sekali. Bagikan panduannya.",
+      intro:
+        "Rekam layar Anda sambil menjelaskan sebuah tugas. StepCast mengubahnya menjadi panduan langkah demi langkah dengan tangkapan layar, siap diedit, diterjemahkan, dan dibagikan.",
+      record: "Rekam panduan",
+      example: "Lihat contohnya",
+      free: "Gratis, tanpa akun. Perekaman berfungsi di browser komputer.",
+      abilitiesTitle: "Lebih sedikit waktu untuk tangkapan layar, lebih banyak untuk menjelaskan",
+      abilities: [
+        {
+          title: "Menyimpan tangkapan layar yang penting",
+          text: "Saat Anda merekam, browser membandingkan gambar dan menyimpan momen ketika layar berubah. Videonya sendiri tidak pernah diunggah.",
+        },
+        {
+          title: "Menulis langkah dan menemukan tombolnya",
+          text: "AI membaca tangkapan layar bersama narasi Anda, menulis setiap langkah dengan nama tombol yang tepat, dan menaruh lingkaran merah di tempat yang harus diklik.",
+        },
+        {
+          title: "Menghapus data pribadi untuk selamanya",
+          text: "AI menunjukkan email, nomor telepon, dan kunci rahasia yang terlihat. Seret di atas hal lain yang ingin dihapus. Pikselnya diganti, jadi tidak ada yang tersisa di baliknya untuk dipulihkan.",
+        },
+        {
+          title: "Selalu terbaru",
+          text: "Saat sebuah layar berubah, edit panduan yang sudah Anda terbitkan. Tautan, sematan, dan pratinjaunya langsung menampilkan versi baru.",
+        },
+      ],
+      languagesTitle: "Bicara dalam satu bahasa, terbitkan dalam bahasa lain",
+      languages: {
+        other:
+          "Bicara dan tulis dalam salah satu dari {n} bahasa, lalu terjemahkan panduan yang sudah jadi tanpa merekam ulang.",
+      },
+      outputsTitle: "Taruh di tempat orang bertanya",
+      outputs: [
+        {
+          title: "Tautan",
+          text: "Halaman cepat dengan kartu pratinjau, panduan langkah demi langkah, dan pertanyaan “apakah ini membantu?”.",
+        },
+        {
+          title: "Sematan",
+          text: "Tempelkan satu baris kode untuk menaruh panduan di pusat bantuan, wiki, atau kursus.",
+        },
+        {
+          title: "Video bernarasi",
+          text: "MP4 yang memperbesar setiap klik, dengan teks dan suara AI dalam bahasa panduan.",
+        },
+        { title: "PDF, HTML, atau Markdown", text: "Untuk dicetak, diarsipkan, atau dimasukkan ke dokumen yang sudah Anda punya." },
+      ],
+      closingTitle: "Apa yang terus ditanyakan orang kepada Anda?",
+      closing: "Rekam jawabannya sekarang. Orang berikutnya tinggal menerima tautan.",
+    },
+    card: {
+      alt: "StepCast: tunjukkan sekali, bagikan panduannya",
+      line1: "Tunjukkan sekali.",
+      line2: "Bagikan panduannya.",
+      text: "Ubah rekaman layar menjadi panduan langkah demi langkah",
+    },
+    example: { title: "Contoh panduan", description: "Seperti apa panduan yang diterbitkan dengan StepCast." },
+    studio: {
+      description: "Rekam layar Anda atau unggah video, dan dapatkan panduan langkah demi langkah yang bisa diedit.",
+    },
+    notFound: {
+      title: "Halaman tidak ditemukan",
+      text: "Tidak ada apa pun di alamat ini.",
+      home: "Buka beranda",
+    },
+    guide: {
+      notFoundTitle: "Panduan tidak ditemukan",
+      notFound: "Panduan ini tidak ada di sini",
+      notFoundText: "Mungkin tautannya salah ketik, atau orang yang menerbitkannya sudah menghapusnya.",
+      make: "Buat panduan Anda sendiri",
+      what: "Apa itu StepCast?",
+      madeWith: "Dibuat dengan <link>StepCast</link>",
+      cardAlt: "Pratinjau panduan langkah demi langkah yang dibuat dengan StepCast",
+    },
+    embed: {
+      title: "Panduan",
+      open: "Buka panduan lengkap di StepCast",
+      notFoundText: "Mungkin orang yang menerbitkannya sudah menghapusnya.",
+    },
+    updated: "Terakhir diperbarui: {date}",
+    privacy: {
+      title: "Privasi",
+      description: "Apa yang disimpan StepCast, apa yang dikirim ke pihak lain, dan cara menghapusnya.",
+      sections: [
+        {
+          title: "Saat Anda merekam",
+          text: [
+            "Rekaman tetap ada di browser Anda. StepCast tidak pernah mengunggah videonya.",
+            "Untuk menulis panduan, maksimal 24 tangkapan layar dan narasi Anda dikirim melalui server kami ke Gemini API milik Google. Server kami hanya meneruskannya dan tidak menyimpannya. Google memprosesnya sesuai <gemini>ketentuan Gemini API</gemini>, yang untuk pemakaian gratis bisa mencakup peninjauan dan pembelajaran dari data itu. Jangan merekam kata sandi atau hal rahasia apa pun.",
+            "Di Chrome dan Edge, teks langsung memakai pengenalan suara milik browser, yang mungkin mengirim audio ke Google atau Microsoft.",
+          ],
+        },
+        {
+          title: "Saat Anda mengedit",
+          text: [
+            "Draf hanya disimpan di browser Anda. Menulis ulang, menerjemahkan, dan membuat video dengan suara AI mengirim teks panduan ke Gemini. Saat Anda menyembunyikan suatu area, pikselnya diganti di komputer Anda sebelum apa pun diterbitkan.",
+          ],
+        },
+        {
+          title: "Saat Anda menerbitkan",
+          text: [
+            "Teks dan tangkapan layar panduan disimpan di database kami (Supabase) dan ditampilkan melalui layanan hosting kami (Vercel). Siapa pun yang punya tautannya bisa melihatnya. Kami meminta mesin telusur untuk tidak menampilkan panduan yang diterbitkan. Narasi Anda tidak diterbitkan.",
+            "Anda bisa menghapus panduan dari Panduan saya kapan saja. Salinan tangkapan layarnya bisa tetap ada di jaringan pengiriman kami hingga 5 menit, dan di browser orang yang sudah membukanya.",
+          ],
+        },
+        {
+          title: "Saat Anda membaca panduan",
+          text: [
+            "Kami menghitung jumlah tayangan dan jawaban “apakah ini membantu?” hanya sebagai total. Tidak ada data tentang siapa Anda yang ikut disimpan, dan tidak ada cookie iklan atau pelacakan.",
+          ],
+        },
+        {
+          title: "Jika Anda memilih bahasa",
+          text: [
+            "Bahasa yang Anda pilih untuk situs ini disimpan dalam cookie di browser Anda hingga satu tahun. Tidak ada hal lain di dalamnya.",
+          ],
+        },
+        {
+          title: "Jika Anda masuk",
+          text: [
+            "Kami menerima nama, foto, dan nomor akun Anda dari Google atau GitHub, bukan alamat email atau kata sandi Anda. Nama dan foto Anda disimpan dalam cookie di browser Anda hingga 60 hari. Nomor akun Anda disimpan bersama panduan yang Anda terbitkan, agar panduan itu muncul di daftar Anda.",
+          ],
+        },
+        {
+          title: "Mencegah penyalahgunaan",
+          text: [
+            "Untuk membatasi seberapa sering layanan ini bisa dipakai, kami menghitung permintaan berdasarkan bentuk teracak dari alamat jaringan Anda. Layanan hosting kami juga menyimpan log teknis untuk waktu singkat.",
+          ],
+        },
+        {
+          title: "Pertanyaan",
+          text: [
+            "Tanyakan di <issues>GitHub</issues>. Tulisan di sana bersifat publik, jadi jangan cantumkan data pribadi.",
+          ],
+        },
+      ],
+    },
+    terms: {
+      title: "Ketentuan",
+      description: "Aturan memakai StepCast.",
+      sections: [
+        {
+          title: "Panduan Anda milik Anda",
+          text: [
+            "Semua hak atas karya Anda tetap milik Anda. Dengan menerbitkan panduan, Anda mengizinkan StepCast menyimpannya dan menampilkannya kepada siapa pun yang membuka tautannya, sampai Anda menghapusnya.",
+          ],
+        },
+        {
+          title: "Yang tidak boleh diterbitkan",
+          list: [
+            "Informasi pribadi orang lain, atau layar yang tidak boleh Anda bagikan",
+            "Apa pun yang melanggar hukum, penuh kebencian, atau dibuat untuk menipu, seperti petunjuk masuk palsu",
+            "Konten yang melanggar hak orang lain",
+          ],
+        },
+        {
+          title: "Periksa tulisan AI",
+          text: [
+            "Langkah, terjemahan, dan saran privasi dibuat oleh AI dan bisa salah atau tidak lengkap. Baca panduan sebelum menerbitkannya.",
+          ],
+        },
+        {
+          title: "Layanan ini",
+          text: [
+            "StepCast gratis dan disediakan apa adanya, tanpa jaminan. Pemakaiannya dibatasi, layanannya bisa berubah atau berhenti, dan panduan yang melanggar aturan ini bisa dihapus. Ekspor semua yang tidak boleh sampai hilang.",
+          ],
+        },
+        {
+          title: "Laporkan panduan",
+          text: ["Buka issue di <issues>GitHub</issues> dengan tautan panduan itu. Issue bersifat publik."],
+        },
+      ],
+    },
+    sample: {
+      title: "Buat panduan pertama Anda dengan StepCast",
+      summary: "Rekam sebuah tugas sekali, periksa tulisan AI, lalu bagikan sebagai tautan.",
+      steps: [
+        {
+          title: "Mulai panduan baru",
+          text: "Pilih **Panduan baru** di bagian atas halaman mana pun. Anda tidak perlu akun.",
+        },
+        {
+          title: "Rekam tugasnya",
+          text: "Pilih bahasa yang akan Anda ucapkan dan bahasa panduannya, lalu pilih **Mulai merekam**. Lakukan tugasnya sekali sambil menjelaskan.",
+          tip: "Sudah punya video? Pilih **Unggah video**.",
+        },
+        {
+          title: "Periksa langkah-langkahnya",
+          text: "Setiap kalimat dan tangkapan layar bisa diubah. Klik tangkapan layar untuk memindahkan lingkaran merah, atau pilih **Sembunyikan data pribadi** dan seret di atas apa pun yang tidak boleh dilihat pembaca.",
+        },
+        {
+          title: "Terjemahkan",
+          text: "Buka **Tulis ulang dengan AI** dan pilih bahasa untuk menerjemahkan seluruh panduan. Nama tombol tetap seperti yang tampil di layar.",
+        },
+        {
+          title: "Bagikan tautannya",
+          text: "Pilih **Terbitkan tautan**. Siapa pun yang punya tautannya bisa membaca panduan, dan Anda bisa mengeditnya nanti tanpa mengubah tautan.",
+        },
+      ],
+    },
+    demo: {
+      title: "Panduan demo (tambahkan GEMINI_API_KEY untuk AI sungguhan)",
+      summary:
+        "Contoh ini menunjukkan seperti apa panduan yang dibuat. Atur GEMINI_API_KEY untuk membuat langkah sungguhan.",
+      step: "Langkah {n}: jelaskan tindakannya",
+      text: "Di sini Gemini akan menjelaskan dengan tepat apa yang diklik, memakai **nama** yang terlihat di layar.",
+      tip: "Anda bisa mengedit setiap langkah, mengganti tangkapan layar, dan mengklik gambar untuk menambahkan lingkaran.",
+    },
+  },
+};
+
+export default id;

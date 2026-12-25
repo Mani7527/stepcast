@@ -1,14 +1,18 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { call, send } from "@/lib/api";
 import { blobToBase64, FrameSampler, pickFrames, sampleVideoFile, shrinkFrame, startTicker } from "@/lib/capture";
 import { clearDraft, type Draft, loadDraft, saveDraft } from "@/lib/drafts";
-import { GUIDE_LANGUAGES, languageLabel, matchLanguage, SPEECH_LANGUAGES } from "@/lib/languages";
+import { count, fill, number, plural } from "@/lib/i18n/format";
+import { rich } from "@/lib/i18n/rich";
+import { GUIDE_LANGUAGES, matchLanguage, SPEECH_LANGUAGES } from "@/lib/languages";
 import { areaFrom } from "@/lib/redact";
 import type { AiGuide, Frame, Guide } from "@/lib/types";
 import { boxToHighlight } from "@/lib/validate";
 import Editor from "./Editor";
+import { useI18n } from "./I18n";
+import Link from "./Link";
 
 type Phase =
   | { kind: "idle" }
@@ -74,7 +78,11 @@ function guardLeaving(on: boolean) {
   else window.removeEventListener("beforeunload", warnBeforeLeaving);
 }
 
-export default function Studio() {
+/** `languages`: menu names of the languages to speak and write in, see languageLabels. */
+export default function Studio({ languages }: { languages: Record<string, string> }) {
+  const site = useI18n();
+  const { lang, explain } = site;
+  const t = site.t.studio;
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState("");
@@ -160,16 +168,13 @@ export default function Studio() {
     if (!id || !/^[a-z0-9]{6,20}$/.test(id)) return;
     let alive = true;
     // Done with the address: from here, a reload offers the autosaved draft instead of starting again.
-    const finish = () => window.history.replaceState(null, "", "/studio");
+    const finish = () => window.history.replaceState(null, "", location.pathname);
     (async () => {
-      setPhase({ kind: "working", label: "Opening your guide…" });
+      setPhase({ kind: "working", label: t.opening });
       try {
-        const res = await fetch(`/api/guides/${id}`);
-        const json = await res.json().catch(() => null);
-        if (!res.ok || !json) throw new Error(json?.error || "Couldn't open that guide. Try again in a moment.");
+        const g = (await (await call(`/api/guides/${id}`)).json()) as Guide;
         if (!alive) return;
         finish();
-        const g = json as Guide;
         setGuide(g);
         setPublishedGuide(g);
         setEditing(id);
@@ -178,14 +183,14 @@ export default function Studio() {
       } catch (e) {
         if (!alive) return;
         finish();
-        setError((e as Error).message);
+        setError(explain(e));
         setPhase({ kind: "idle" });
       }
     })();
     return () => {
       alive = false;
     };
-  }, []);
+  }, [t, explain]);
 
   // Offer to resume a guide that was being edited when the tab was closed.
   useEffect(() => {
@@ -214,18 +219,13 @@ export default function Studio() {
 
   /** Starting a new guide replaces the autosaved one once the new guide is ready, so ask first. */
   function okToReplaceDraft() {
-    return (
-      !draft ||
-      confirm(
-        `Start a new guide? Your guide in progress, "${draft.guide.title || "Untitled"}", will be replaced once the new one is ready.`,
-      )
-    );
+    return !draft || confirm(fill(t.confirmNew, { title: draft.guide.title || site.t.common.untitled }));
   }
 
   async function startRecording() {
     setError(null);
     if (!navigator.mediaDevices?.getDisplayMedia) {
-      setError("Screen recording isn't supported in this browser. Use desktop Chrome, Edge, Firefox or Safari, or upload a video instead.");
+      setError(site.t.errors.cantRecord);
       return;
     }
     const r = rec.current;
@@ -237,7 +237,7 @@ export default function Studio() {
       if (r.shown && r.display?.getVideoTracks()[0]?.readyState === "live") return false;
       r.display?.getTracks().forEach((t) => t.stop());
       r.mic?.getTracks().forEach((t) => t.stop());
-      setError(r.shown ? "Screen sharing stopped before the recording began. Start again when you're ready." : null);
+      setError(r.shown ? site.t.errors.sharingStopped : null);
       return true;
     };
     try {
@@ -257,7 +257,7 @@ export default function Studio() {
       try {
         r.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       } catch {
-        setError("The microphone is blocked, so this recording has no narration.");
+        setError(site.t.errors.micBlocked);
       }
     }
     if (abandoned()) return;
@@ -271,7 +271,7 @@ export default function Studio() {
       if (!abandoned()) {
         r.display.getTracks().forEach((t) => t.stop());
         r.mic?.getTracks().forEach((t) => t.stop());
-        setError("Couldn't show the shared screen. Start again.");
+        setError(site.t.errors.noPicture);
       }
       return;
     }
@@ -377,15 +377,15 @@ export default function Studio() {
     if (!okToReplaceDraft()) return;
     setError(null);
     setRetry(null);
-    setPhase({ kind: "working", label: "Reading your video…", progress: 0 });
+    setPhase({ kind: "working", label: t.reading, progress: 0 });
     try {
       const fr = await sampleVideoFile(file, (p) =>
-        setPhase({ kind: "working", label: "Finding the key moments in your video…", progress: p }),
+        setPhase({ kind: "working", label: t.finding, progress: p }),
       );
       await processCapture(fr, null, "");
     } catch (e) {
       guardLeaving(false);
-      setError((e as Error).message);
+      setError(explain(e));
       setPhase({ kind: "idle" });
     }
   }
@@ -395,14 +395,14 @@ export default function Studio() {
   async function processCapture(all: Frame[], audio: Blob | null, transcript: string) {
     if (all.length === 0) {
       guardLeaving(false);
-      setError("No screenshots were captured. Try recording for a few seconds longer.");
+      setError(site.t.errors.noScreenshots);
       setPhase({ kind: "idle" });
       return;
     }
     guardLeaving(true);
     setError(null);
     setRetry(null);
-    setPhase({ kind: "working", label: `Preparing ${Math.min(all.length, MAX_AI_FRAMES)} key screenshots…` });
+    setPhase({ kind: "working", label: count(lang, t.preparing, Math.min(all.length, MAX_AI_FRAMES)) });
     try {
       const picked = pickFrames(all, MAX_AI_FRAMES);
       let small = await Promise.all(picked.map((f) => shrinkFrame(f, 960, 0.6)));
@@ -415,14 +415,16 @@ export default function Studio() {
         audioPart = { mime: audio.type.split(";")[0], data: await blobToBase64(audio) };
       }
 
-      setPhase({ kind: "working", label: "Writing your guide…" });
-      const res = await fetch("/api/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ frames: small, audio: audioPart, transcript, hint, language: guideLang }),
+      setPhase({ kind: "working", label: t.writing });
+      const res = await send("POST", "/api/generate", {
+        frames: small,
+        audio: audioPart,
+        transcript,
+        hint,
+        language: guideLang,
+        site: lang,
       });
-      const json = await res.json().catch(() => ({ error: `Server error (${res.status})` }));
-      if (!res.ok) throw new Error(json.error || "Generation failed");
+      const json = await res.json();
       const ai = json.guide as AiGuide;
       const ids = ai.steps.map(uid);
       const made: Guide = {
@@ -462,7 +464,7 @@ export default function Studio() {
       guardLeaving(false);
     } catch (e) {
       // Keep the recording so the user can try again (e.g. after a rate limit or a busy AI) without redoing it.
-      setError((e as Error).message);
+      setError(explain(e));
       setRetry({ all, audio, transcript });
       setPhase({ kind: "idle" });
       guardLeaving(true);
@@ -470,8 +472,7 @@ export default function Studio() {
   }
 
   function reset() {
-    if (!confirm(editing ? "Stop editing this guide? Changes since your last update are lost; the published link stays as it is." : "Discard this guide and start a new recording? Publish or export it first if you want to keep it."))
-      return;
+    if (!confirm(editing ? t.confirmStop : t.confirmDiscard)) return;
     clearDraft();
     setDraft(null);
     setGuide(null);
@@ -519,14 +520,12 @@ export default function Studio() {
         <div className="mx-auto max-w-2xl">
           {retry && (
             <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-tip px-4 py-3 text-sm text-tip-ink">
-              <span className="min-w-56 flex-1">
-                Your recording is still here ({retry.all.length} screenshots). You can try again without recording it again.
-              </span>
+              <span className="min-w-56 flex-1">{count(lang, t.retry, retry.all.length)}</span>
               <button
                 onClick={() => processCapture(retry.all, retry.audio, retry.transcript)}
                 className="btn-primary"
               >
-                Try again
+                {site.t.common.tryAgain}
               </button>
               <button
                 onClick={() => {
@@ -535,46 +534,49 @@ export default function Studio() {
                 }}
                 className="btn"
               >
-                Discard recording
+                {t.discardRecording}
               </button>
             </div>
           )}
           {draft && (
             <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-brand-soft px-4 py-3 text-sm text-ink">
               <span className="min-w-56 flex-1">
-                Continue where you left off: <strong>{draft.guide.title || "Untitled"}</strong> (
-                {draft.guide.steps.length} steps, not published since your last edit)
+                {rich(plural(lang, t.draft, draft.guide.steps.length), {
+                  title: (
+                    <strong>
+                      <bdi>{draft.guide.title || site.t.common.untitled}</bdi>
+                    </strong>
+                  ),
+                  n: number(lang, draft.guide.steps.length),
+                })}
               </span>
               <button
                 onClick={resumeDraft}
                 className="btn-primary"
               >
-                Resume editing
+                {t.resume}
               </button>
               <button onClick={discardDraft} className="btn">
-                Discard
+                {t.discard}
               </button>
             </div>
           )}
-          <h1 className="text-3xl font-bold tracking-tight">New guide</h1>
-          <p className="mt-2 text-muted">
-            Share a tab or window, do the task once while explaining it out loud, then hit stop. StepCast picks the key
-            screenshots and writes the guide.
-          </p>
+          <h1 className="text-3xl font-bold tracking-tight">{site.t.common.newGuide}</h1>
+          <p className="mt-2 text-muted">{t.intro}</p>
 
           <div className="mt-8 space-y-5 rounded-xl border border-line bg-surface p-6">
             <label className="block">
-              <span className="text-sm font-medium">What are you showing? (optional)</span>
+              <span className="text-sm font-medium">{t.topic}</span>
               <input
                 value={hint}
                 onChange={(e) => setHint(e.target.value)}
-                placeholder="e.g. How to create a GitHub repository"
+                placeholder={t.topicExample}
                 className="field mt-1"
               />
             </label>
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block">
-                <span className="text-sm font-medium">I&apos;ll narrate in</span>
+                <span className="text-sm font-medium">{t.speak}</span>
                 <select
                   value={speechLang}
                   onChange={(e) => chooseLanguages(e.target.value, guideLang)}
@@ -582,13 +584,13 @@ export default function Studio() {
                 >
                   {SPEECH_LANGUAGES.map((l) => (
                     <option key={l.code} value={l.code}>
-                      {languageLabel(l)}
+                      {languages[l.native]}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="block">
-                <span className="text-sm font-medium">Write the guide in</span>
+                <span className="text-sm font-medium">{t.write}</span>
                 <select
                   value={guideLang}
                   onChange={(e) => chooseLanguages(speechLang, e.target.value)}
@@ -596,7 +598,7 @@ export default function Studio() {
                 >
                   {GUIDE_LANGUAGES.map((l) => (
                     <option key={l.code} value={l.code}>
-                      {languageLabel(l)}
+                      {languages[l.native]}
                     </option>
                   ))}
                 </select>
@@ -604,10 +606,8 @@ export default function Studio() {
             </div>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={useMic} onChange={(e) => setUseMic(e.target.checked)} />
-              Record my voice narration
-              {!speechSupported && useMic && (
-                <span className="text-muted">(live captions need Chrome or Edge)</span>
-              )}
+              {t.narrate}
+              {!speechSupported && useMic && <span className="text-muted">{t.captions}</span>}
             </label>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -615,11 +615,11 @@ export default function Studio() {
                 onClick={startRecording}
                 className="btn-primary px-5 py-2.5 text-base"
               >
-                <span className="h-2.5 w-2.5 rounded-full bg-[#ff7463]" /> Start recording
+                <span className="h-2.5 w-2.5 rounded-full bg-[#ff7463]" /> {t.start}
               </button>
-              <span className="text-sm text-faint">or</span>
+              <span className="text-sm text-faint">{t.or}</span>
               <label className="btn cursor-pointer px-4 py-2.5 text-base focus-within:outline-3 focus-within:outline-brand">
-                Upload a video
+                {t.upload}
                 <input
                   type="file"
                   accept="video/*"
@@ -632,16 +632,16 @@ export default function Studio() {
                 />
               </label>
             </div>
-            <p className="text-sm text-faint">
-              Up to 5 minutes. The recording stays in your browser; key screenshots and your narration are sent to Google
-              Gemini to write the guide, so don&apos;t record passwords or private data.
-            </p>
+            <p className="text-sm text-faint">{t.note}</p>
           </div>
           <p className="mt-6 text-sm text-muted">
-            Looking for something you made before?{" "}
-            <Link href="/library" className="font-bold text-brand underline">
-              Open My guides
-            </Link>
+            {rich(t.earlier, {
+              link: (words) => (
+                <Link href="/library" className="font-bold text-brand underline">
+                  {words}
+                </Link>
+              ),
+            })}
           </p>
         </div>
       )}
@@ -650,23 +650,23 @@ export default function Studio() {
         <div className="mx-auto max-w-xl rounded-xl border border-line bg-surface p-8 text-center">
           <div className="flex items-center justify-center gap-2 text-mark">
             <span className="h-3 w-3 animate-pulse rounded-full bg-mark" />
-            <span className="font-semibold">Recording</span>
+            <span className="font-semibold">{t.recording}</span>
             <span className="tabular-nums">{fmt(elapsed)}</span>
           </div>
-          <p className="mt-4 text-4xl font-bold">{frameCount}</p>
-          <p className="text-sm text-faint">key screenshots captured</p>
+          <p className="mt-4 text-4xl font-bold">{number(lang, frameCount)}</p>
+          <p className="text-sm text-faint">{plural(lang, t.captured, frameCount)}</p>
           {useMic && (
             <p className="mt-6 min-h-12 rounded-lg bg-sunken px-4 py-3 text-sm italic text-muted">
-              {caption || (speechSupported ? "Start talking. Your words appear here." : "Recording audio…")}
+              {caption ? <bdi>{caption}</bdi> : speechSupported ? t.talk : t.audioOnly}
             </p>
           )}
           <button
             onClick={stopRecording}
             className="btn-primary mt-6 px-5 py-2.5 text-base"
           >
-            Stop and write the guide
+            {t.stop}
           </button>
-          <p className="mt-3 text-sm text-faint">Tip: switch to the shared tab and do your task. Come back here to stop.</p>
+          <p className="mt-3 text-sm text-faint">{t.tip}</p>
         </div>
       )}
 
@@ -688,10 +688,10 @@ export default function Studio() {
         <>
           {demo && (
             <div className="mb-6 rounded-lg border border-line bg-tip px-4 py-3 text-sm text-tip-ink print:hidden">
-              Demo mode: no <code>GEMINI_API_KEY</code> is set on the server, so these steps are placeholders.
+              {rich(t.demo, { code: (words) => <code>{words}</code> })}
             </div>
           )}
-          <Editor key={guide.createdAt} guide={guide} setGuide={setGuide} frames={frames} setFrames={setFrames} editing={editing} onReset={reset} onPublished={onPublished} />
+          <Editor key={guide.createdAt} guide={guide} setGuide={setGuide} frames={frames} setFrames={setFrames} languages={languages} editing={editing} onReset={reset} onPublished={onPublished} />
         </>
       )}
     </div>

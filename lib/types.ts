@@ -44,6 +44,7 @@ export interface Flag {
   stepId: string;
   /** Percent of the screenshot. */
   area: { x: number; y: number; w: number; h: number };
+  /** What the AI says it is, in the language of the site. Empty when it didn't say. */
   what: string;
 }
 

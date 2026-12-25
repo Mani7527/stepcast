@@ -1,27 +1,34 @@
 import { inlineMd } from "@/lib/format";
+import type { Locale } from "@/lib/i18n/config";
+import type { English } from "@/lib/i18n/en";
+import { count, date, fill } from "@/lib/i18n/format";
+import { rich } from "@/lib/i18n/rich";
 import { langProps } from "@/lib/languages";
 import type { Guide } from "@/lib/types";
 import { cleanHighlight } from "@/lib/validate";
 
-/** Read-only rendering of a guide (share page + preview). */
-export default function GuideView({ guide }: { guide: Guide }) {
-  const date = guide.updatedAt ?? guide.createdAt;
+/**
+ * Read-only rendering of a guide (share page + preview). The guide keeps its own language and direction; the words
+ * around it are in the site's. Those come as props, because this runs on the server as well as in the browser.
+ */
+export default function GuideView({ guide, lang, dir, t }: { guide: Guide; lang: Locale; dir: "ltr" | "rtl"; t: English["ui"] }) {
+  const day = guide.updatedAt ?? guide.createdAt;
+  const steps = count(lang, t.guide.steps, guide.steps.length);
   return (
     <article {...langProps(guide.lang)} className="mx-auto w-full max-w-3xl wrap-anywhere">
       <h1 className="text-3xl leading-tight font-bold tracking-tight sm:text-4xl">{guide.title}</h1>
       {guide.summary && (
         <p className="mt-3 text-lg text-muted" dangerouslySetInnerHTML={{ __html: inlineMd(guide.summary) }} />
       )}
-      <p lang="en" dir="ltr" className="mt-3 text-sm text-faint rtl:text-right">
-        {guide.steps.length} {guide.steps.length === 1 ? "step" : "steps"}
-        {date && (
-          <>
-            , {guide.updatedAt ? "updated" : "published"}{" "}
-            <time dateTime={date}>
-              {new Date(date).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}
-            </time>
-          </>
-        )}
+      <p className="mt-3 text-sm text-faint">
+        <bdi lang={lang} dir={dir}>
+          {day
+            ? rich(guide.updatedAt ? t.guide.updated : t.guide.published, {
+                steps,
+                date: <time dateTime={day}>{date(lang, day, "long")}</time>,
+              })
+            : steps}
+        </bdi>
       </p>
 
       <ol className="mt-10 space-y-12">
@@ -46,7 +53,7 @@ export default function GuideView({ guide }: { guide: Guide }) {
             {s.image && (
               <div className="relative mt-4 overflow-hidden rounded-lg border border-line">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={s.image} alt={`Screenshot for step ${i + 1}`} loading={i > 1 ? "lazy" : undefined} className="block w-full" />
+                <img src={s.image} lang={lang} alt={fill(t.common.screenshot, { n: i + 1 })} loading={i > 1 ? "lazy" : undefined} className="block w-full" />
                 <Highlight at={s.highlight} />
               </div>
             )}

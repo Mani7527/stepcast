@@ -2,6 +2,8 @@
 // instant. `sharedRateLimit` also counts in Postgres, so the limit holds across all serverless instances;
 // it guards the calls that cost money (AI) or storage. If the database can't answer, the in-memory count stands.
 
+import { AppError } from "./errors";
+import { failWith } from "./respond";
 import { sharedRateHit } from "./store";
 
 const buckets = new Map<string, { count: number; resetAt: number }>();
@@ -41,11 +43,11 @@ export function rateLimit(req: Request, name: string, limit: number, windowMs: n
 }
 
 function tooMany(retryAfter: number): Response {
-  const wait = retryAfter > 90 ? `${Math.ceil(retryAfter / 60)} minutes` : `${retryAfter} seconds`;
-  return Response.json(
-    { error: `Too many requests. Wait ${wait}, then try again.` },
-    { status: 429, headers: { "Retry-After": String(retryAfter) } },
-  );
+  const wait =
+    retryAfter > 90
+      ? new AppError("waitMinutes", { n: Math.ceil(retryAfter / 60) })
+      : new AppError("waitSeconds", { n: retryAfter });
+  return failWith(wait, 429, { "Retry-After": String(retryAfter) });
 }
 
 export async function sharedRateLimit(req: Request, name: string, limit: number, windowMs: number): Promise<Response | null> {

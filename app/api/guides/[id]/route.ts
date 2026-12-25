@@ -1,9 +1,8 @@
 import { currentUser } from "@/lib/auth";
 import { readGuide } from "@/lib/publish";
 import { rateLimit, sharedRateLimit } from "@/lib/ratelimit";
+import { fail, failWith } from "@/lib/respond";
 import { type Access, deleteGuide, getGuide, updateGuide } from "@/lib/store";
-
-const DENIED = "Guide not found, or it was published from another browser or account.";
 
 /** The published guide as JSON, screenshots included (the same content the share page shows). Used to edit it. */
 export async function GET(req: Request, ctx: RouteContext<"/api/guides/[id]">) {
@@ -11,10 +10,10 @@ export async function GET(req: Request, ctx: RouteContext<"/api/guides/[id]">) {
   if (limited) return limited;
   try {
     const guide = await getGuide((await ctx.params).id);
-    return guide ? Response.json(guide) : Response.json({ error: "Guide not found." }, { status: 404 });
+    return guide ? Response.json(guide) : fail("notFound", 404);
   } catch (e) {
     console.error(e);
-    return Response.json({ error: "Couldn't load the guide. Try again in a moment." }, { status: 503 });
+    return fail("cantLoad", 503);
   }
 }
 
@@ -24,7 +23,7 @@ export async function PUT(req: Request, ctx: RouteContext<"/api/guides/[id]">) {
   if (limited) return limited;
   const { id } = await ctx.params;
   const access: Access = { token: req.headers.get("x-guide-token") ?? undefined, owner: currentUser(req)?.id };
-  if (!access.token && !access.owner) return Response.json({ error: DENIED }, { status: 404 });
+  if (!access.token && !access.owner) return fail("notYours", 404);
 
   const guide = await readGuide(req);
   if (guide instanceof Response) return guide;
@@ -34,10 +33,10 @@ export async function PUT(req: Request, ctx: RouteContext<"/api/guides/[id]">) {
     if (before && (await updateGuide(id, access, { ...guide, createdAt: before.createdAt, updatedAt: now }))) {
       return Response.json({ id, updatedAt: now });
     }
-    return Response.json({ error: DENIED }, { status: 404 });
+    return fail("notYours", 404);
   } catch (e) {
     console.error(e);
-    return Response.json({ error: (e as Error).message }, { status: 500 });
+    return failWith(e, 500);
   }
 }
 
@@ -51,9 +50,9 @@ export async function DELETE(req: Request, ctx: RouteContext<"/api/guides/[id]">
   const token = typeof body?.token === "string" ? body.token : undefined;
   try {
     if (await deleteGuide(id, { token, owner: currentUser(req)?.id })) return Response.json({ ok: true });
-    return Response.json({ error: DENIED }, { status: 404 });
+    return fail("notYours", 404);
   } catch (e) {
     console.error(e);
-    return Response.json({ error: (e as Error).message }, { status: 500 });
+    return failWith(e, 500);
   }
 }

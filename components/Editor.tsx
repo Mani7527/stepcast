@@ -1,25 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { call, send } from "@/lib/api";
 import { shrinkFrame } from "@/lib/capture";
 import { download, embedCode, slugify, toHtml, toMarkdown } from "@/lib/format";
 import { findPublished, rememberPublished } from "@/lib/history";
-import { GUIDE_LANGUAGES, languageLabel, langProps } from "@/lib/languages";
+import { fill, list, number, plural, seconds } from "@/lib/i18n/format";
+import { rich } from "@/lib/i18n/rich";
+import { GUIDE_LANGUAGES, langProps } from "@/lib/languages";
 import { printGuide } from "@/lib/print";
 import { type Area, redactImage } from "@/lib/redact";
 import type { Frame, Guide, RewriteMode, Step } from "@/lib/types";
 import { emptyHistory, moveItem, record, redo as redoStep, undo as undoStep } from "@/lib/undo";
 import { siteUrl } from "@/lib/site";
 import GuideView from "./GuideView";
+import { useI18n } from "./I18n";
 import Screenshot from "./Screenshot";
 import VideoDialog from "./VideoDialog";
 
-const REWRITES: { mode: RewriteMode; label: string }[] = [
-  { mode: "simplify", label: "Simplify for beginners" },
-  { mode: "concise", label: "Make concise" },
-  { mode: "detailed", label: "Add detail" },
-  { mode: "fix", label: "Fix grammar" },
-];
+const REWRITES = ["simplify", "concise", "detailed", "fix"] as const satisfies RewriteMode[];
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -44,6 +43,8 @@ interface Props {
   setGuide: (g: Guide) => void;
   frames: Frame[];
   setFrames: (f: Frame[]) => void;
+  /** Menu names of the languages to translate to: see languageLabels. */
+  languages: Record<string, string>;
   /** Id of the published guide being edited, or null for a new one. */
   editing: string | null;
   onReset: () => void;
@@ -51,10 +52,18 @@ interface Props {
   onPublished?: (g: Guide, id: string) => void;
 }
 
-/** Whether the publisher can take the link down later: yes, no (server issued no key), or key not stored. */
-type Deletable = "yes" | "no" | "unstored";
+/**
+ * Whether the publisher can take the link down later: yes, no (server issued no key), or no because this browser
+ * didn't store the key. These are the names of the texts that say so.
+ */
+type Deletable = "canChange" | "noKey" | "keyNotSaved";
 
-export default function Editor({ guide, setGuide: replaceGuide, frames, setFrames, editing, onReset, onPublished }: Props) {
+export default function Editor({ guide, setGuide: replaceGuide, frames, setFrames, languages, editing, onReset, onPublished }: Props) {
+  const site = useI18n();
+  const { explain } = site;
+  const t = site.t.editor;
+  /** Our own words inside the guide, which can be in another language and direction. */
+  const ours = { lang: site.lang, dir: site.dir };
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -117,23 +126,23 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
   const remove = (id: string) => patch({ steps: guide.steps.filter((s) => s.id !== id) });
   const addAfter = (i: number) => {
     const steps = [...guide.steps];
-    steps.splice(i + 1, 0, { id: uid(), title: "New step", description: "", image: null, highlight: null });
+    steps.splice(i + 1, 0, { id: uid(), title: t.newStep, description: "", image: null, highlight: null });
     patch({ steps });
   };
 
   /** Cover private details: the pixels are replaced in this screenshot everywhere it is used. */
   async function hide(targets: { stepId: string; area: Area }[]) {
-    setBusy("Hiding…");
+    setBusy(t.hiding);
     setMsg(null);
     try {
       const images = new Map<string, Area[]>();
-      for (const t of targets) {
-        const image = guide.steps.find((s) => s.id === t.stepId)?.image;
-        if (image) images.set(image, [...(images.get(image) ?? []), t.area]);
+      for (const { stepId, area } of targets) {
+        const image = guide.steps.find((s) => s.id === stepId)?.image;
+        if (image) images.set(image, [...(images.get(image) ?? []), area]);
       }
       const done = new Map<string, string>();
       for (const [image, areas] of images) done.set(image, await redactImage(image, areas));
-      const covered = new Set(targets.map((t) => t.area));
+      const covered = new Set(targets.map(({ area }) => area));
       const now = latest.current;
       setGuide({
         ...now,
@@ -142,31 +151,26 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
         flags: now.flags?.filter((f) => !covered.has(f.area)),
       });
       setFrames(frames.map((f) => (done.has(f.dataUrl) ? { ...f, dataUrl: done.get(f.dataUrl)! } : f)));
-      setMsg("Hidden. Those pixels are gone from the screenshot, not just covered.");
+      setMsg(t.hidden);
     } catch {
-      setMsg("Couldn't change that screenshot. Remove it, or pick another one.");
+      setMsg(t.hideFailed);
     } finally {
       setBusy(null);
     }
   }
 
   async function rewrite(mode: RewriteMode, language?: string) {
-    setBusy(language ? "Translating…" : "Rewriting with AI…");
+    setBusy(language ? t.translating : t.rewriting);
     setMsg(null);
     try {
-      const res = await fetch("/api/rewrite", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode,
-          language,
-          title: guide.title,
-          summary: guide.summary,
-          steps: guide.steps.map(({ title, description, tip }) => ({ title, description, tip: tip ?? "" })),
-        }),
+      const res = await send("POST", "/api/rewrite", {
+        mode,
+        language,
+        title: guide.title,
+        summary: guide.summary,
+        steps: guide.steps.map(({ title, description, tip }) => ({ title, description, tip: tip ?? "" })),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Rewrite failed");
       const now = latest.current;
       const rewritten = new Map(guide.steps.map((s, i) => [s.id, json.steps?.[i]]));
       setGuide({
@@ -179,9 +183,9 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
           return r ? { ...s, title: r.title, description: r.description, tip: r.tip || undefined } : s;
         }),
       });
-      setMsg("Done. Use Undo if you preferred it before.");
+      setMsg(t.rewritten);
     } catch (e) {
-      setMsg((e as Error).message);
+      setMsg(explain(e));
     } finally {
       setBusy(null);
     }
@@ -189,7 +193,7 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
 
   /** Publish a new link, or save changes to the link being edited. */
   async function publish(update: string | null) {
-    setBusy(update ? "Updating…" : "Publishing…");
+    setBusy(update ? t.updating : t.publishing);
     setMsg(null);
     try {
       // The narration transcript and the AI's privacy notes are never sent (the server drops them too).
@@ -205,7 +209,7 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
         body = JSON.stringify({ ...shared, steps });
       }
       const known = update ? findPublished(update) : null;
-      const res = await fetch(update ? `/api/guides/${update}` : "/api/guides", {
+      const res = await call(update ? `/api/guides/${update}` : "/api/guides", {
         method: update ? "PUT" : "POST",
         headers: {
           "Content-Type": "application/json",
@@ -213,21 +217,20 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
         },
         body,
       });
-      const json = await res.json().catch(() => ({ error: `Server error (${res.status})` }));
-      if (!res.ok) throw new Error(json.error || "Publishing failed");
+      const json = await res.json();
       const id: string = json.id;
       const url = `${shareBase()}/g/${id}`;
-      let deletable: Deletable = "yes";
+      let deletable: Deletable = "canChange";
       if (!update) {
         const deleteToken = typeof json.deleteToken === "string" ? json.deleteToken : null;
         const stored = rememberPublished({ id, title: guide.title, url, at: new Date().toISOString(), deleteToken });
-        deletable = !deleteToken ? "no" : stored ? "yes" : "unstored";
+        deletable = !deleteToken ? "noKey" : stored ? "canChange" : "keyNotSaved";
       } else if (known) rememberPublished({ ...known, title: guide.title });
       const copied = await copyText(url);
       setPublished({ id, url, guide, copied, updated: Boolean(update), deletable });
       onPublished?.(guide, id);
     } catch (e) {
-      setMsg((e as Error).message);
+      setMsg(explain(e));
     } finally {
       setBusy(null);
     }
@@ -255,32 +258,32 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
       {video && <VideoDialog guide={guide} onClose={() => setVideo(false)} />}
       <div className="relative z-10 -mx-4 mb-6 sm:sticky sm:top-0 flex flex-wrap items-center gap-2 border-b border-line bg-canvas px-4 py-3 print:hidden">
         <button className="btn" aria-pressed={preview} onClick={() => setPreview(!preview)}>
-          {preview ? "Back to editing" : "Preview"}
+          {preview ? t.back : t.preview}
         </button>
         <button className="btn" disabled={!!busy || preview || history.past.length === 0} onClick={undo}>
-          Undo
+          {t.undo}
         </button>
         <button className="btn" disabled={!!busy || preview || history.future.length === 0} onClick={redo}>
-          Redo
+          {t.redo}
         </button>
         <details className="sm:relative">
-          <summary className="btn list-none">Rewrite with AI</summary>
+          <summary className="btn list-none">{t.rewrite}</summary>
           <div className={menuBox}>
-            {REWRITES.map((m) => (
+            {REWRITES.map((mode) => (
               <button
-                key={m.mode}
+                key={mode}
                 disabled={!!busy}
                 className={menuItem}
                 onClick={(e) => {
                   closeMenu(e);
-                  rewrite(m.mode);
+                  rewrite(mode);
                 }}
               >
-                {m.label}
+                {t[mode]}
               </button>
             ))}
             <label className="block px-3 py-2 text-sm">
-              Translate to
+              {t.translate}
               <select
                 className="field mt-1"
                 value=""
@@ -292,11 +295,11 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
                 }}
               >
                 <option value="" disabled>
-                  Choose a language
+                  {t.chooseLanguage}
                 </option>
                 {GUIDE_LANGUAGES.filter((l) => l.code !== guide.lang).map((l) => (
                   <option key={l.code} value={l.code}>
-                    {languageLabel(l)}
+                    {languages[l.native]}
                   </option>
                 ))}
               </select>
@@ -305,13 +308,13 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
         </details>
         <div className="ms-auto flex flex-wrap gap-2">
           <details className="sm:relative">
-            <summary className="btn list-none">Export</summary>
+            <summary className="btn list-none">{t.export}</summary>
             <div className={`${menuBox} sm:end-0`}>
               {(
                 [
-                  ["Video with voice (MP4)", () => setVideo(true)],
+                  [t.exportVideo, () => setVideo(true)],
                   ["PDF", printPdf],
-                  ["Web page (HTML)", () => download(`${slugify(guide.title)}.html`, toHtml(guide), "text/html")],
+                  [t.exportHtml, () => download(`${slugify(guide.title)}.html`, toHtml(guide), "text/html")],
                   ["Markdown", () => download(`${slugify(guide.title)}.md`, toMarkdown(guide, true), "text/markdown")],
                 ] as const
               ).map(([label, run]) => (
@@ -329,16 +332,16 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
             </div>
           </details>
           <button className="btn" onClick={onReset}>
-            Start over
+            {t.startOver}
           </button>
           {editing && (
             <button className="btn" aria-disabled={!!busy} onClick={() => !busy && publish(null)}>
-              Publish as new link
+              {t.publishNew}
             </button>
           )}
           {/* aria-disabled (not disabled) so keyboard focus stays on the button while publishing. */}
           <button className="btn-primary" aria-disabled={!!busy} onClick={() => !busy && publish(editing)}>
-            {editing ? "Update link" : "Publish link"}
+            {editing ? t.update : t.publish}
           </button>
         </div>
       </div>
@@ -346,17 +349,17 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
       {flags.length > 0 && !preview && (
         <div className="mb-6 flex flex-wrap items-center gap-3 rounded-lg bg-tip px-4 py-3 text-sm text-tip-ink print:hidden">
           <p className="min-w-56 flex-1">
-            <strong>
-              {flags.length === 1 ? "1 private detail" : `${flags.length} private details`} may be visible:
-            </strong>{" "}
-            {[...new Set(flags.map((f) => f.what))].join(", ")}. They&apos;re outlined on the screenshots below. The AI can
-            miss some, so check yourself too.
+            {rich(plural(site.lang, t.flags, flags.length), {
+              n: number(site.lang, flags.length),
+              details: list(site.lang, [...new Set(flags.map((f) => f.what || t.privateDetail))]),
+              b: (words) => <strong>{words}</strong>,
+            })}
           </p>
           <button className="btn-primary" disabled={!!busy} onClick={() => hide(flags)}>
-            Hide all
+            {t.hideAll}
           </button>
           <button className="btn" onClick={() => patch({ flags: [] })}>
-            They&apos;re fine
+            {t.keepAll}
           </button>
         </div>
       )}
@@ -370,7 +373,15 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
         {published && (
           <div className="rounded-lg border border-line bg-brand-soft px-4 py-3 text-sm text-ink">
             <div className="flex flex-wrap items-center gap-2">
-              <span key={published.url}>{`${published.updated ? "Updated" : "Published"}${published.copied ? ", link copied:" : ":"}`}</span>
+              <span key={published.url}>
+                {published.updated
+                  ? published.copied
+                    ? t.updatedCopied
+                    : t.updatedAt
+                  : published.copied
+                    ? t.publishedCopied
+                    : t.publishedAt}
+              </span>
               <a href={published.url} target="_blank" rel="noreferrer" className="font-medium break-all underline">
                 {published.url}
               </a>
@@ -379,61 +390,53 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
                 onClick={async () => {
                   const copied = await copyText(published.url);
                   setPublished({ ...published, copied });
-                  if (!copied) setMsg("Couldn't copy automatically. Select the link and copy it.");
+                  if (!copied) setMsg(t.copyFailed);
                 }}
               >
-                Copy link
+                {site.t.common.copyLink}
               </button>
               <button
                 className="btn"
                 onClick={async () => {
                   const code = embedCode(shareBase(), published.id, published.guide.title);
-                  setMsg((await copyText(code)) ? "Embed code copied. Paste it into your site's HTML." : code);
+                  setMsg((await copyText(code)) ? t.embedCopied : code);
                 }}
               >
-                Copy embed code
+                {t.copyEmbed}
               </button>
             </div>
             <p className="mt-2 text-muted">
-              Anyone with the link can view it.{" "}
-              {published.deletable === "yes" &&
-                "To change it or take it down later, open My guides."}
-              {published.deletable === "unstored" &&
-                "This browser couldn't store its delete key, so you won't be able to change or delete this link later."}
-              {published.deletable === "no" &&
-                "This link can't be changed or deleted later: the site's database needs an update (site owner: re-run supabase.sql)."}
+              {t.anyone} {t[published.deletable]}
             </p>
             {published.guide !== guide && (
-              <p className="mt-2 text-muted">
-                You&apos;ve edited the guide since publishing. Choose Update link to share the latest version.
-              </p>
+              <p className="mt-2 text-muted">{t.changed}</p>
             )}
           </div>
         )}
       </div>
 
       {preview ? (
-        <GuideView guide={guide} />
+        <GuideView guide={guide} lang={site.lang} dir={site.dir} t={site.t} />
       ) : (
         <div className="mx-auto max-w-3xl" lang={lang} dir={dir}>
-          <h1 lang="en" className="sr-only">
-            Edit guide
+          <h1 {...ours} className="sr-only">
+            {t.heading}
           </h1>
           <input
             value={guide.title}
-            aria-label="Guide title"
+            aria-label={t.title}
             onChange={(e) => patch({ title: e.target.value }, "title")}
             className="w-full rounded-lg px-2 py-1 text-3xl font-bold tracking-tight outline-none hover:bg-surface focus:bg-surface focus:ring-2 focus:ring-brand"
           />
           <textarea
             value={guide.summary}
-            aria-label="Summary"
+            aria-label={t.summary}
             onChange={(e) => patch({ summary: e.target.value }, "summary")}
             rows={1}
             className="field-sizing-content mt-1 w-full resize-none rounded-lg px-2 py-1 text-lg text-muted outline-none hover:bg-surface focus:bg-surface focus:ring-2 focus:ring-brand"
           />
-          <p lang="en" dir="ltr" className="px-2 text-sm text-faint">
-            Put **two asterisks** around button names to make them bold. Click a screenshot to move its red ring, or use the arrow keys.
+          <p {...ours} className="px-2 text-sm text-faint">
+            {t.hint}
           </p>
 
           <ol className="mt-8 space-y-6">
@@ -458,7 +461,7 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
                 <div className="flex items-start gap-3">
                   <span
                     draggable
-                    title="Drag to reorder"
+                    title={t.drag}
                     onDragStart={(e) => {
                       e.dataTransfer.effectAllowed = "move";
                       e.dataTransfer.setData("text/plain", String(i + 1));
@@ -476,39 +479,39 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
                     <input
                       value={s.title}
                       onChange={(e) => patchStep(s.id, { title: e.target.value }, "title")}
-                      aria-label={`Title of step ${i + 1}`}
+                      aria-label={fill(t.stepTitle, { n: i + 1 })}
                       className="w-full rounded px-2 py-1 font-semibold outline-none hover:bg-sunken focus:ring-2 focus:ring-brand"
                     />
                     <textarea
                       value={s.description}
                       onChange={(e) => patchStep(s.id, { description: e.target.value }, "description")}
-                      aria-label={`Description of step ${i + 1}`}
-                      placeholder="Describe this step…"
+                      aria-label={fill(t.stepText, { n: i + 1 })}
+                      placeholder={t.describe}
                       rows={2}
                       className="field-sizing-content mt-1 w-full resize-none rounded px-2 py-1 text-ink outline-none hover:bg-sunken focus:ring-2 focus:ring-brand"
                     />
                     <input
                       value={s.tip ?? ""}
                       onChange={(e) => patchStep(s.id, { tip: e.target.value || undefined }, "tip")}
-                      aria-label={`Tip for step ${i + 1}`}
-                      placeholder="Add a tip (optional)"
+                      aria-label={fill(t.stepTip, { n: i + 1 })}
+                      placeholder={t.addTip}
                       className={`mt-1 w-full rounded px-2 py-1 text-sm outline-none placeholder:text-faint focus:ring-2 focus:ring-brand ${
                         s.tip ? "bg-tip text-tip-ink" : "hover:bg-sunken"
                       }`}
                     />
                   </div>
-                  <div className="flex shrink-0 flex-col text-muted">
+                  <div lang={site.lang} className="flex shrink-0 flex-col text-muted">
                     {(
                       [
-                        ["Move up", "↑", () => move(i, i - 1), i === 0],
-                        ["Move down", "↓", () => move(i, i + 1), i === guide.steps.length - 1],
-                        ["Delete", "✕", () => remove(s.id), false],
+                        [t.moveUp, t.moveUpStep, "↑", () => move(i, i - 1), i === 0],
+                        [t.moveDown, t.moveDownStep, "↓", () => move(i, i + 1), i === guide.steps.length - 1],
+                        [site.t.common.delete, t.deleteStep, "✕", () => remove(s.id), false],
                       ] as const
-                    ).map(([label, icon, run, off]) => (
+                    ).map(([label, named, icon, run, off]) => (
                       <button
                         key={label}
                         title={label}
-                        aria-label={`${label} step ${i + 1}`}
+                        aria-label={fill(named, { n: i + 1 })}
                         disabled={off}
                         onClick={run}
                         className="grid h-7 w-7 place-items-center rounded hover:bg-sunken disabled:opacity-30"
@@ -530,35 +533,35 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
                   />
                 )}
 
-                <div lang="en" dir="ltr" className="mt-3 flex flex-wrap items-center gap-2">
+                <div {...ours} className="mt-3 flex flex-wrap items-center gap-2">
                   {frames.length > 0 && (
                     <button className="btn" onClick={() => setPicker(picker === s.id ? null : s.id)}>
-                      {s.image ? "Change screenshot" : "Add screenshot"}
+                      {s.image ? t.changeScreenshot : t.addScreenshot}
                     </button>
                   )}
                   {s.image && (
                     <button className="btn" aria-pressed={hiding === s.id} onClick={() => setHiding(hiding === s.id ? null : s.id)}>
-                      {hiding === s.id ? "Done hiding" : "Hide private info"}
+                      {hiding === s.id ? t.doneHiding : t.hide}
                     </button>
                   )}
                   {s.highlight && (
                     <button className="btn" onClick={() => patchStep(s.id, { highlight: null })}>
-                      Remove ring
+                      {t.removeRing}
                     </button>
                   )}
                   {s.image && (
                     <button className="btn" onClick={() => patchStep(s.id, { image: null, highlight: null })}>
-                      Remove screenshot
+                      {t.removeScreenshot}
                     </button>
                   )}
                   <button className="btn" onClick={() => addAfter(i)}>
-                    Add step below
+                    {t.addBelow}
                   </button>
                 </div>
 
                 {hiding === s.id && (
-                  <p lang="en" dir="ltr" className="mt-2 text-sm text-muted">
-                    Drag over a name, email or number on the screenshot to remove it.
+                  <p {...ours} className="mt-2 text-sm text-muted">
+                    {t.hideHint}
                   </p>
                 )}
                 {picker === s.id && (
@@ -573,7 +576,7 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
                         className={`shrink-0 overflow-hidden rounded border-2 ${
                           f.dataUrl === s.image ? "border-brand" : "border-transparent hover:border-line"
                         }`}
-                        title={`${f.t.toFixed(1)}s`}
+                        title={seconds(site.lang, f.t)}
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={f.dataUrl} alt="" className="h-20 w-auto" />
@@ -586,14 +589,16 @@ export default function Editor({ guide, setGuide: replaceGuide, frames, setFrame
           </ol>
 
           {guide.steps.length === 0 && (
-            <button className={"btn mt-6"} onClick={() => addAfter(-1)}>
-              Add a step
+            <button {...ours} className="btn mt-6" onClick={() => addAfter(-1)}>
+              {t.addStep}
             </button>
           )}
 
           {guide.transcript && (
             <details className="mt-10 rounded-xl border border-line bg-surface p-4 text-sm">
-              <summary className="cursor-pointer font-medium">Narration transcript</summary>
+              <summary {...ours} className="cursor-pointer font-medium">
+                {t.transcript}
+              </summary>
               <p className="mt-3 whitespace-pre-wrap text-muted">{guide.transcript}</p>
             </details>
           )}

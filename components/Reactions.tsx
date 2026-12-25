@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useI18n } from "./I18n";
 
 /** One view per guide per browser session, counted without cookies or any identifier. */
 export function CountView({ id }: { id: string }) {
@@ -25,6 +26,7 @@ function send(id: string, event: string) {
 }
 
 export function Helpful({ id }: { id: string }) {
+  const t = useI18n().t.reactions;
   const [done, setDone] = useState(false);
   const answer = (event: string) => {
     setDone(true);
@@ -33,15 +35,15 @@ export function Helpful({ id }: { id: string }) {
   return (
     <div role="status" className="flex flex-wrap items-center gap-3 print:hidden">
       {done ? (
-        <p>Thanks. The author can see how many people found this helpful.</p>
+        <p>{t.thanks}</p>
       ) : (
         <>
-          <p className="font-bold">Did this guide help?</p>
+          <p className="font-bold">{t.question}</p>
           <button className="btn" onClick={() => answer("helpful")}>
-            Yes
+            {t.yes}
           </button>
           <button className="btn" onClick={() => answer("unhelpful")}>
-            No
+            {t.no}
           </button>
         </>
       )}

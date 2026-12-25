@@ -12,13 +12,20 @@ const es: Dictionary = {
       delete: "Eliminar",
       tryAgain: "Volver a intentar",
       copyLink: "Copiar enlace",
+      copyFailed: "No se pudo copiar automáticamente. Selecciona el enlace y cópialo.",
+      copyEditLink: "Copiar enlace privado de edición",
+      editLinkCopied:
+        "Enlace privado de edición copiado. Quien lo tenga puede cambiar o eliminar esta guía, así que no lo compartas.",
+      editLinkNotCopied:
+        "No se pudo copiar automáticamente. Selecciona este enlace privado de edición y cópialo. Quien lo tenga puede cambiar o eliminar esta guía, así que no lo compartas:",
       newGuide: "Nueva guía",
       myGuides: "Mis guías",
       untitled: "Guía sin título",
       screenshot: "Captura del paso {n}",
       editNamed: "Editar “{title}”",
       deleteNamed: "Eliminar “{title}”",
-      confirmDelete: "¿Eliminar “{title}”? El enlace público dejará de funcionar para todo el mundo.",
+      confirmDelete: "¿Eliminar “{title}”? La guía se borrará para siempre y su enlace dejará de funcionar para todo el mundo.",
+      forgets: "Si no visitas StepCast durante una semana, este navegador puede borrar lo que tiene guardado.",
     },
     account: {
       signIn: "Iniciar sesión",
@@ -44,12 +51,14 @@ const es: Dictionary = {
       position: "{n} de {total}",
       back: "Anterior",
       next: "Siguiente",
+      noVoice: "Este dispositivo no tiene ninguna voz para este idioma: {language}.",
+      voiceFailed: "La voz no funciona en este momento.",
     },
     reactions: {
       question: "¿Te sirvió esta guía?",
       yes: "Sí",
       no: "No",
-      thanks: "Gracias. Quien la publicó puede ver a cuántas personas les sirvió.",
+      thanks: "Gracias por tu respuesta.",
     },
     share: {
       open: "Guíame paso a paso",
@@ -57,6 +66,10 @@ const es: Dictionary = {
       pdf: "Guardar como PDF",
       loadingPdf: "Cargando capturas…",
       copied: "Enlace copiado",
+      missing: {
+        one: "{n} captura no se cargó. ¿Crear el PDF sin ella?",
+        other: "{n} capturas no se cargaron. ¿Crear el PDF sin ellas?",
+      },
     },
     video: {
       title: "Exportar como video",
@@ -72,17 +85,17 @@ const es: Dictionary = {
       starting: "Empezando",
       recording: "Grabando la voz",
       making: "Creando el video",
+      ready: "Tu video está listo.",
       make: "Crear video",
       download: "Descargar video",
     },
     library: {
       signInFailed: "No se pudo iniciar sesión. Inténtalo de nuevo.",
       signInCancelled: "Se canceló el inicio de sesión.",
-      signInWhy:
-        "Inicia sesión para tener tus guías en todos tus dispositivos y ver cuántas personas las leen. No necesitas una cuenta para publicar.",
+      signInWhy: "Inicia sesión para tener tus guías en todos tus dispositivos. No necesitas una cuenta para publicar.",
       continueWith: "Continuar con {provider}",
       loading: "Cargando tus guías…",
-      emptyTitle: "Aún no hay guías",
+      emptyTitle: "Aún no has publicado ninguna guía",
       emptyText: "Las guías que publiques aparecerán aquí, para que puedas editarlas o retirarlas.",
       toAdd: {
         one: "Este navegador tiene {n} guía que aún no está en tu cuenta.",
@@ -100,16 +113,18 @@ const es: Dictionary = {
       share: "{percent} de {n}",
     },
     published: {
-      title: "Publicadas desde este navegador",
+      title: "Guías publicadas de este navegador",
       deleting: "Eliminando…",
       deleted:
         "Se eliminó “{title}”. Su enlace ya no funciona. Las copias de sus capturas pueden seguir en caché hasta 5 minutos, y en los navegadores de quienes ya la abrieron.",
       remove: "Quitar de esta lista (el enlace sigue activo)",
       removeNamed: "Quitar “{title}” de esta lista",
+      copyEditNamed: "Copiar enlace privado de edición de “{title}”",
       confirmRemove:
-        "¿Quitar “{title}” de esta lista? El enlace seguirá activo y este navegador olvidará su clave de eliminación, así que después no podrás cambiarla ni eliminarla.",
+        "¿Quitar “{title}” de esta lista? El enlace seguirá activo y este navegador olvidará su clave de eliminación. Después solo podrás cambiarla o eliminarla con su enlace privado de edición.",
       removed: "Se quitó “{title}” de esta lista. Su enlace sigue activo.",
-      note: "La lista se guarda solo en este navegador, junto con las claves que te permiten editar o eliminar cada enlace. Si borras los datos de este sitio, pierdes ese control. “Eliminar” retira el enlace; ✕ solo lo quita de esta lista.",
+      note:
+        "La lista se guarda solo en este navegador, junto con las claves que te permiten editar o eliminar cada enlace. Si borras los datos de este sitio, solo podrás hacerlo con el enlace privado de edición de cada guía. “Eliminar” retira el enlace; ✕ solo lo quita de esta lista.",
     },
     studio: {
       intro:
@@ -125,7 +140,6 @@ const es: Dictionary = {
       upload: "Subir un video",
       note: "Hasta 5 minutos. La grabación se queda en tu navegador; las capturas clave y tu narración se envían a Google Gemini para escribir la guía, así que no grabes contraseñas ni datos privados.",
       earlier: "¿Buscas algo que hiciste antes? <link>Abre Mis guías</link>",
-      confirmNew: "¿Empezar una guía nueva? Tu guía en curso, “{title}”, se reemplazará cuando la nueva esté lista.",
       recording: "Grabando",
       captured: { one: "captura clave guardada", other: "capturas clave guardadas" },
       talk: "Empieza a hablar. Tus palabras aparecerán aquí.",
@@ -142,16 +156,24 @@ const es: Dictionary = {
         other: "Tu grabación sigue aquí ({n} capturas). Puedes volver a intentarlo sin grabar de nuevo.",
       },
       discardRecording: "Descartar grabación",
-      draft: {
-        one: "Continúa donde lo dejaste: {title} ({n} paso, sin publicar desde tu última edición)",
-        other: "Continúa donde lo dejaste: {title} ({n} pasos, sin publicar desde tu última edición)",
-      },
+      continue: "Continúa donde lo dejaste",
+      unfinished: "{steps}, todavía sin publicar. Última edición: {date}.",
+      unpublished: "{steps}, con cambios todavía sin publicar. Última edición: {date}.",
+      showAll: "Mostrar todas ({n})",
+      kept: "Estas guías se guardan solo en este navegador.",
       resume: "Seguir editando",
       discard: "Descartar",
+      resumeNamed: "Seguir editando “{title}”",
+      discardNamed: "Descartar “{title}”",
+      confirmDrop: "¿Descartar “{title}”? Después no se podrá recuperar.",
+      confirmDropChanges: "¿Descartar tus cambios en “{title}”? El enlace publicado se queda como está.",
       confirmStop:
         "¿Dejar de editar esta guía? Se perderán los cambios hechos desde la última actualización; el enlace publicado se queda como está.",
       confirmDiscard:
         "¿Descartar esta guía y empezar una grabación nueva? Si quieres conservarla, publícala o expórtala antes.",
+      confirmReplace:
+        "¿Empezar una guía nueva? Tu última grabación todavía no se ha convertido en guía y se descartará.",
+      notKept: "Este navegador no pudo guardar tus cambios. Publica o exporta la guía antes de salir de esta página.",
       demo: "Modo de demostración: el servidor no tiene configurada la clave <code>GEMINI_API_KEY</code>, así que estos pasos son solo un ejemplo.",
     },
     editor: {
@@ -167,6 +189,7 @@ const es: Dictionary = {
       fix: "Corregir la gramática",
       translate: "Traducir a",
       chooseLanguage: "Elige un idioma",
+      translateNow: "Traducir",
       export: "Exportar",
       exportVideo: "Video con voz (MP4)",
       exportHtml: "Página web (HTML)",
@@ -188,22 +211,35 @@ const es: Dictionary = {
           "<b>Puede que se vean {n} datos privados:</b> {details}. Están marcados en las capturas de abajo. A la IA se le puede escapar alguno, así que revísalas tú también.",
       },
       privateDetail: "dato privado",
+      hiddenBefore: "algo que habías ocultado",
       hideAll: "Ocultar todo",
       keepAll: "Dejar como está",
-      publishedAt: "Publicada:",
-      publishedCopied: "Publicada, enlace copiado:",
-      updatedAt: "Actualizada:",
-      updatedCopied: "Actualizada, enlace copiado:",
-      copyFailed: "No se pudo copiar automáticamente. Selecciona el enlace y cópialo.",
+      confirmFlags: {
+        one: "Puede que todavía se vea {n} dato privado en las capturas. ¿Continuar de todos modos?",
+        other: "Puede que todavía se vean {n} datos privados en las capturas. ¿Continuar de todos modos?",
+      },
+      published: "Publicada.",
+      publishedCopied: "Publicada. El enlace está copiado.",
+      updated: "Actualizada.",
+      updatedCopied: "Actualizada. El enlace está copiado.",
       copyEmbed: "Copiar código para insertar",
       embedCopied: "Código copiado. Pégalo en el HTML de tu sitio.",
+      embedNotCopied: "No se pudo copiar automáticamente. Selecciona este código y cópialo:",
       anyone: "Cualquiera que tenga el enlace puede verla.",
-      canChange: "Para cambiarla o retirarla más adelante, abre Mis guías.",
+      canChange:
+        "Para cambiarla o retirarla más adelante, abre Mis guías en este navegador o usa su enlace privado de edición.",
+      inAccount: "Para cambiarla o retirarla más adelante, abre Mis guías.",
       keyNotSaved:
-        "Este navegador no pudo guardar su clave de eliminación, así que después no podrás cambiar ni eliminar este enlace.",
+        "Este navegador no pudo guardar la clave que te permite cambiar o eliminar este enlace más adelante. Copia el enlace privado de edición y guárdalo en un lugar seguro.",
       noKey:
         "Este enlace no se podrá cambiar ni eliminar después: la base de datos del sitio necesita una actualización (si administras el sitio, vuelve a ejecutar supabase.sql).",
       changed: "Has editado la guía desde que la publicaste. Elige Actualizar enlace para compartir la última versión.",
+      unpublished: "Estos son tus cambios del {date}. Todavía no están publicados.",
+      seePublic: "Ver la versión pública",
+      usePublic: "Usar la versión pública",
+      usingPublic: "Esta es la versión pública. Usa Deshacer para recuperar la tuya.",
+      useNewer: "Usar la versión más reciente",
+      replace: "Reemplazarla por la mía",
       title: "Título de la guía",
       summary: "Resumen",
       hint: "Pon **dos asteriscos** antes y después del nombre de un botón para mostrarlo en negrita. Haz clic en una captura para mover su círculo rojo, o usa las teclas de flecha.",
@@ -247,6 +283,8 @@ const es: Dictionary = {
       cantRecord:
         "Este navegador no permite grabar la pantalla. Usa la versión de escritorio de Chrome, Edge, Firefox o Safari, o sube un video.",
       sharingStopped: "Se dejó de compartir la pantalla antes de empezar a grabar. Vuelve a empezar cuando quieras.",
+      screenBlocked:
+        "Tu equipo no permitió que este navegador grabara la pantalla. En un Mac, permítelo en Ajustes del Sistema, dentro de Privacidad y seguridad, y reinicia el navegador.",
       micBlocked: "El micrófono está bloqueado, así que esta grabación no tiene narración.",
       noPicture: "No se pudo mostrar la pantalla compartida. Vuelve a empezar.",
       noScreenshots: "No se guardó ninguna captura. Prueba a grabar unos segundos más.",
@@ -254,6 +292,8 @@ const es: Dictionary = {
       aiBusy: "El servicio de IA está ocupado ahora mismo. Inténtalo de nuevo en un minuto.",
       aiEmpty: "La IA no devolvió nada. Puede que haya rechazado lo que se ve en la pantalla.",
       aiRefused: "El servicio de IA no pudo procesar esto. Inténtalo de nuevo con una grabación más corta.",
+      aiMixedUp: "La IA se confundió con los pasos. Inténtalo de nuevo.",
+      aiNoSteps: "La IA no encontró ningún paso en esta grabación. Inténtalo de nuevo o graba durante más tiempo.",
       noAiKey: "Para reescribir con IA, el servidor necesita la clave GEMINI_API_KEY.",
       chooseLanguage: "Elige el idioma al que quieres traducir.",
       cantMakeVideo:
@@ -264,11 +304,17 @@ const es: Dictionary = {
       voiceLimit: "La voz con IA llegó a su límite por ahora. Inténtalo más tarde o crea el video solo con subtítulos.",
       voiceBusy: "La voz con IA no responde. Inténtalo de nuevo en un minuto o crea el video solo con subtítulos.",
       emptyGuide: "La guía está vacía. Añade un título y al menos un paso.",
+      titleTooLong: { other: "El título es demasiado largo. Usa como máximo {n} caracteres." },
+      summaryTooLong: { other: "El resumen es demasiado largo. Usa como máximo {n} caracteres." },
+      stepTooLong: { other: "El paso {n} es demasiado largo. Acorta su título, su descripción o su consejo." },
+      tooManySteps: { other: "Hay demasiados pasos. Una guía puede tener hasta {n}." },
       tooLarge: "Esta guía es demasiado grande para publicarla. Quita algunas capturas e inténtalo de nuevo.",
       notFound: "No se encontró la guía.",
       notYours: "No se encontró la guía, o se publicó desde otro navegador u otra cuenta.",
+      changedElsewhere: "Esta guía se cambió en otro lugar después de que la abrieras.",
       cantLoad: "No se pudo cargar la guía. Inténtalo de nuevo en un momento.",
-      storageFull: "El almacenamiento está lleno, así que ahora no se pueden publicar guías nuevas.",
+      cantSave: "No se pudo guardar la guía. Inténtalo de nuevo en un momento.",
+      storageFull: "El almacenamiento está lleno, así que ahora no se pueden guardar guías.",
       storageSetup:
         "El almacenamiento de guías de este sitio no está bien configurado. Si administras el sitio, el registro del servidor indica qué hay que corregir.",
       signInFirst: "Inicia sesión para usar tu biblioteca.",
@@ -388,7 +434,7 @@ const es: Dictionary = {
           title: "Cuando publicas",
           text: [
             "El texto y las capturas de la guía se guardan en nuestra base de datos (Supabase) y se sirven desde nuestro proveedor de alojamiento (Vercel). Cualquiera que tenga el enlace puede verlos. Pedimos a los buscadores que no muestren las guías publicadas. Tu narración no se publica.",
-            "Puedes eliminar una guía desde Mis guías en cualquier momento. Las copias de sus capturas pueden seguir en nuestra red de distribución hasta 5 minutos, y en los navegadores de quienes ya la abrieron.",
+            "Puedes eliminar una guía desde Mis guías en cualquier momento. Si le das a alguien su enlace privado de edición, esa persona también podrá cambiarla o eliminarla. Las copias de sus capturas pueden seguir en nuestra red de distribución hasta 5 minutos, y en los navegadores de quienes ya la abrieron.",
           ],
         },
         {
@@ -412,7 +458,7 @@ const es: Dictionary = {
         {
           title: "Prevención de abusos",
           text: [
-            "Para limitar cuántas veces se puede usar el servicio, contamos las solicitudes con una versión codificada e irreconocible de tu dirección de red. Nuestro proveedor de alojamiento también guarda registros técnicos durante poco tiempo.",
+            "Para limitar cuántas veces se puede usar el servicio, contamos las solicitudes con una versión irreconocible de tu dirección de red (o de tu número de cuenta, si has iniciado sesión), codificada con una clave secreta, y borramos esos recuentos en un día aproximadamente. Nuestro proveedor de alojamiento también guarda registros técnicos durante poco tiempo.",
           ],
         },
         {
@@ -437,7 +483,7 @@ const es: Dictionary = {
           title: "Qué no publicar",
           list: [
             "Información privada de otras personas o pantallas que no tienes permiso para compartir",
-            "Nada ilegal, que incite al odio o que busque engañar, como instrucciones falsas para iniciar sesión",
+            "Contenido ilegal, que incite al odio o que busque engañar, como instrucciones falsas para iniciar sesión",
             "Contenido que vulnere los derechos de otra persona",
           ],
         },
@@ -478,7 +524,7 @@ const es: Dictionary = {
         },
         {
           title: "Tradúcela",
-          text: "Abre **Reescribir con IA** y elige un idioma para traducir toda la guía. Los nombres de los botones se quedan como aparecen en pantalla.",
+          text: "Abre **Reescribir con IA**, elige un idioma y haz clic en **Traducir** para traducir toda la guía. Los nombres de los botones se quedan como aparecen en pantalla.",
         },
         {
           title: "Comparte el enlace",

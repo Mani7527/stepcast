@@ -17,13 +17,20 @@ export const en = {
       delete: "Delete",
       tryAgain: "Try again",
       copyLink: "Copy link",
+      copyFailed: "Couldn't copy automatically. Select the link and copy it.",
+      copyEditLink: "Copy private edit link",
+      editLinkCopied:
+        "Private edit link copied. Anyone who has it can change or delete this guide, so keep it to yourself.",
+      editLinkNotCopied:
+        "Couldn't copy automatically. Select this private edit link and copy it. Anyone who has it can change or delete this guide, so keep it to yourself:",
       newGuide: "New guide",
       myGuides: "My guides",
       untitled: "Untitled guide",
       screenshot: "Screenshot for step {n}",
       editNamed: 'Edit "{title}"',
       deleteNamed: 'Delete "{title}"',
-      confirmDelete: 'Delete "{title}"? The public link will stop working for everyone.',
+      confirmDelete: 'Delete "{title}"? This deletes the guide for good, and its link stops working for everyone.',
+      forgets: "If you don't visit StepCast for a week, this browser can delete what it saved.",
     },
     account: {
       signIn: "Sign in",
@@ -50,12 +57,14 @@ export const en = {
       position: "{n} of {total}",
       back: "Back",
       next: "Next",
+      noVoice: "This device has no voice for {language}.",
+      voiceFailed: "The voice isn't working right now.",
     },
     reactions: {
       question: "Did this guide help?",
       yes: "Yes",
       no: "No",
-      thanks: "Thanks. The author can see how many people found this helpful.",
+      thanks: "Thanks for your answer.",
     },
     share: {
       open: "Walk me through it",
@@ -63,6 +72,10 @@ export const en = {
       pdf: "Save as PDF",
       loadingPdf: "Loading screenshots…",
       copied: "Link copied",
+      missing: {
+        one: "{n} screenshot hasn't loaded. Make the PDF without it?",
+        other: "{n} screenshots haven't loaded. Make the PDF without them?",
+      },
     },
     video: {
       title: "Export as video",
@@ -79,17 +92,17 @@ export const en = {
       starting: "Starting",
       recording: "Recording the voice-over",
       making: "Making the video",
+      ready: "Your video is ready.",
       make: "Make video",
       download: "Download video",
     },
     library: {
       signInFailed: "Signing in didn't work. Try again.",
       signInCancelled: "Sign-in was cancelled.",
-      signInWhy:
-        "Sign in to keep your guides on every device and see how many people read them. You don't need an account to publish.",
+      signInWhy: "Sign in to keep your guides on every device. You don't need an account to publish.",
       continueWith: "Continue with {provider}",
       loading: "Loading your guides…",
-      emptyTitle: "No guides yet",
+      emptyTitle: "Nothing published yet",
       emptyText: "Guides you publish are listed here, so you can edit them or take them down.",
       toAdd: {
         one: "This browser has {n} guide that isn't in your account yet.",
@@ -109,16 +122,18 @@ export const en = {
     },
     /** Guides published without an account, remembered by this browser. */
     published: {
-      title: "Published from this browser",
+      title: "Published guides in this browser",
       deleting: "Deleting…",
       deleted:
         'Deleted "{title}". Its link no longer works. Copies of its screenshots can stay cached for up to 5 minutes, and in the browsers of people who already opened it.',
       remove: "Remove from this list (doesn't take the link down)",
       removeNamed: 'Remove "{title}" from this list',
+      copyEditNamed: 'Copy private edit link for "{title}"',
       confirmRemove:
-        'Remove "{title}" from this list? This doesn\'t take its link down, and this browser forgets its delete key, so you won\'t be able to change or delete it later.',
+        'Remove "{title}" from this list? This doesn\'t take its link down, and this browser forgets its delete key. After that, only its private edit link lets you change or delete it.',
       removed: 'Removed "{title}" from this list. This doesn\'t take its link down.',
-      note: "Saved in this browser only, including the keys that let you edit or delete each link, so clearing this site's data means you lose that control. “Delete” takes a link down; ✕ only removes it from this list.",
+      note:
+        "This list is saved in this browser only, with the keys that let you edit or delete each link. If you clear this site's data, only a guide's private edit link still lets you do that. “Delete” takes a link down; ✕ only removes it from this list.",
     },
     studio: {
       intro:
@@ -134,7 +149,6 @@ export const en = {
       upload: "Upload a video",
       note: "Up to 5 minutes. The recording stays in your browser; key screenshots and your narration are sent to Google Gemini to write the guide, so don't record passwords or private data.",
       earlier: "Looking for something you made before? <link>Open My guides</link>",
-      confirmNew: 'Start a new guide? Your guide in progress, "{title}", will be replaced once the new one is ready.',
       recording: "Recording",
       /** Under a big number. */
       captured: { one: "key screenshot captured", other: "key screenshots captured" },
@@ -152,14 +166,21 @@ export const en = {
         other: "Your recording is still here ({n} screenshots). You can try again without recording it again.",
       },
       discardRecording: "Discard recording",
-      draft: {
-        one: "Continue where you left off: {title} ({n} step, not published since your last edit)",
-        other: "Continue where you left off: {title} ({n} steps, not published since your last edit)",
-      },
+      continue: "Continue where you left off",
+      unfinished: "{steps}, not published yet. Last edited {date}.",
+      unpublished: "{steps}, with changes that aren't published yet. Last edited {date}.",
+      showAll: "Show all {n}",
+      kept: "These guides are saved only in this browser.",
       resume: "Resume editing",
       discard: "Discard",
+      resumeNamed: 'Resume editing "{title}"',
+      discardNamed: 'Discard "{title}"',
+      confirmDrop: 'Discard "{title}"? This can\'t be undone.',
+      confirmDropChanges: 'Discard your changes to "{title}"? The published link stays as it is.',
       confirmStop: "Stop editing this guide? Changes since your last update are lost; the published link stays as it is.",
       confirmDiscard: "Discard this guide and start a new recording? Publish or export it first if you want to keep it.",
+      confirmReplace: "Start a new guide? Your last recording, which isn't a guide yet, will be discarded.",
+      notKept: "This browser couldn't save your changes. Publish or export the guide before you leave this page.",
       demo: "Demo mode: no <code>GEMINI_API_KEY</code> is set on the server, so these steps are placeholders.",
     },
     editor: {
@@ -175,6 +196,7 @@ export const en = {
       fix: "Fix grammar",
       translate: "Translate to",
       chooseLanguage: "Choose a language",
+      translateNow: "Translate",
       export: "Export",
       exportVideo: "Video with voice (MP4)",
       exportHtml: "Web page (HTML)",
@@ -196,22 +218,34 @@ export const en = {
           "<b>{n} private details may be visible:</b> {details}. They're outlined on the screenshots below. The AI can miss some, so check yourself too.",
       },
       privateDetail: "private detail",
+      hiddenBefore: "something you had hidden",
       hideAll: "Hide all",
       keepAll: "They're fine",
-      /** Followed by the guide's link. */
-      publishedAt: "Published:",
-      publishedCopied: "Published, link copied:",
-      updatedAt: "Updated:",
-      updatedCopied: "Updated, link copied:",
-      copyFailed: "Couldn't copy automatically. Select the link and copy it.",
+      confirmFlags: {
+        one: "{n} private detail may still be visible in the screenshots. Continue anyway?",
+        other: "{n} private details may still be visible in the screenshots. Continue anyway?",
+      },
+      published: "Published.",
+      publishedCopied: "Published. The link is copied.",
+      updated: "Updated.",
+      updatedCopied: "Updated. The link is copied.",
       copyEmbed: "Copy embed code",
       embedCopied: "Embed code copied. Paste it into your site's HTML.",
+      embedNotCopied: "Couldn't copy automatically. Select this code and copy it:",
       anyone: "Anyone with the link can view it.",
-      canChange: "To change it or take it down later, open My guides.",
-      keyNotSaved: "This browser couldn't store its delete key, so you won't be able to change or delete this link later.",
+      canChange: "To change it or take it down later, open My guides in this browser or use its private edit link.",
+      inAccount: "To change it or take it down later, open My guides.",
+      keyNotSaved:
+        "This browser couldn't store the key that lets you change or delete this link later. Copy the private edit link and keep it somewhere safe.",
       noKey:
         "This link can't be changed or deleted later: the site's database needs an update (site owner: re-run supabase.sql).",
       changed: "You've edited the guide since publishing. Choose Update link to share the latest version.",
+      unpublished: "These are your changes from {date}. They aren't published yet.",
+      seePublic: "See the public version",
+      usePublic: "Use the public version",
+      usingPublic: "This is the public version. Use Undo to get your own back.",
+      useNewer: "Use the newer version",
+      replace: "Replace it with mine",
       title: "Guide title",
       summary: "Summary",
       hint: "Put **two asterisks** around button names to make them bold. Click a screenshot to move its red ring, or use the arrow keys.",
@@ -257,6 +291,8 @@ export const en = {
       cantRecord:
         "Screen recording isn't supported in this browser. Use desktop Chrome, Edge, Firefox or Safari, or upload a video instead.",
       sharingStopped: "Screen sharing stopped before the recording began. Start again when you're ready.",
+      screenBlocked:
+        "Your computer didn't let this browser record the screen. On a Mac, allow it in System Settings, under Privacy & Security, then restart the browser.",
       micBlocked: "The microphone is blocked, so this recording has no narration.",
       noPicture: "Couldn't show the shared screen. Start again.",
       noScreenshots: "No screenshots were captured. Try recording for a few seconds longer.",
@@ -265,6 +301,8 @@ export const en = {
       aiBusy: "The AI service is busy right now. Please try again in a minute.",
       aiEmpty: "The AI returned nothing. It may have refused what is on the screen.",
       aiRefused: "The AI service couldn't process this. Try again with a shorter recording.",
+      aiMixedUp: "The AI lost track of the steps. Please try again.",
+      aiNoSteps: "The AI found no steps in this recording. Try again, or record for longer.",
       noAiKey: "Rewriting with AI needs GEMINI_API_KEY to be set on the server.",
       chooseLanguage: "Choose a language to translate to.",
       // Video export
@@ -276,11 +314,17 @@ export const en = {
       voiceBusy: "The AI voice isn't answering. Try again in a minute, or make the video with captions only.",
       // Guides
       emptyGuide: "The guide is empty. Add a title and at least one step.",
+      titleTooLong: { other: "The title is too long. Use up to {n} characters." },
+      summaryTooLong: { other: "The summary is too long. Use up to {n} characters." },
+      stepTooLong: { other: "Step {n} is too long. Shorten its title, description or tip." },
+      tooManySteps: { other: "That's too many steps. A guide can have up to {n}." },
       tooLarge: "This guide is too large to publish. Remove some screenshots and try again.",
       notFound: "Guide not found.",
       notYours: "Guide not found, or it was published from another browser or account.",
+      changedElsewhere: "This guide was changed somewhere else after you opened it.",
       cantLoad: "Couldn't load the guide. Try again in a moment.",
-      storageFull: "Storage is full, so new guides can't be published right now.",
+      cantSave: "Couldn't save the guide. Try again in a moment.",
+      storageFull: "Storage is full, so guides can't be saved right now.",
       storageSetup: "This site's guide storage isn't set up correctly. If you run this site, its server log says what to fix.",
       // Accounts
       signInFirst: "Sign in to use your library.",
@@ -393,7 +437,7 @@ export const en = {
           title: "When you publish",
           text: [
             "The guide's text and screenshots are stored in our database (Supabase) and served by our host (Vercel). Anyone who has the link can see them. We ask search engines not to list published guides. Your narration is not published.",
-            "You can delete a guide from My guides at any time. Copies of its screenshots can stay in our delivery network for up to 5 minutes, and in the browsers of people who already opened it.",
+            "You can delete a guide from My guides at any time. If you give someone its private edit link, they can change or delete it too. Copies of its screenshots can stay in our delivery network for up to 5 minutes, and in the browsers of people who already opened it.",
           ],
         },
         {
@@ -415,7 +459,7 @@ export const en = {
         {
           title: "Preventing abuse",
           text: [
-            "To limit how often the service can be used, we count requests against a scrambled form of your network address. Our host also keeps short-lived technical logs.",
+            "To limit how often the service can be used, we count requests against a form of your network address, or of your account number when you're signed in, that is scrambled with a secret key, and delete those counts within about a day. Our host also keeps short-lived technical logs.",
           ],
         },
         {
@@ -480,7 +524,7 @@ export const en = {
         },
         {
           title: "Translate it",
-          text: "Open **Rewrite with AI** and pick a language to translate the whole guide. Button names stay as they appear on screen.",
+          text: "Open **Rewrite with AI**, pick a language and choose **Translate** to translate the whole guide. Button names stay as they appear on screen.",
         },
         {
           title: "Share the link",

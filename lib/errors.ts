@@ -12,19 +12,23 @@ interface Details {
   status?: number;
   /** What exactly happened, in English: for the log and for developers. */
   detail?: string;
+  /** Which version of a guide is public now, when it isn't the one that was changed. See PUT /api/guides/[id]. */
+  version?: string;
 }
 
 /** A failure we have words for. They are in the dictionaries under this code, so it can be shown in any language. */
 export class AppError extends Error {
   readonly n?: number;
   readonly status?: number;
+  readonly version?: string;
   constructor(
     readonly code: ErrorCode,
-    { n, status, detail }: Details = {},
+    { n, status, detail, version }: Details = {},
   ) {
     super(detail ?? code);
     this.n = n;
     this.status = status;
+    this.version = version;
   }
 }
 

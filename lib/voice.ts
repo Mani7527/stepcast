@@ -7,9 +7,10 @@ const MODELS = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-3.1
 export const VOICES = ["Kore", "Puck", "Aoede", "Charon"] as const;
 export type Voice = (typeof VOICES)[number];
 
+const WAV_HEADER = 44;
 /** Wrap raw 16-bit little-endian PCM in a WAV header. */
 export function pcmToWav(pcm: Buffer, rate: number, channels = 1): Buffer {
-  const h = Buffer.alloc(44);
+  const h = Buffer.alloc(WAV_HEADER);
   h.write("RIFF", 0);
   h.writeUInt32LE(36 + pcm.length, 4);
   h.write("WAVEfmt ", 8);
@@ -25,10 +26,10 @@ export function pcmToWav(pcm: Buffer, rate: number, channels = 1): Buffer {
   return Buffer.concat([h, pcm]);
 }
 
-/** The models answer with either a WAV file or bare PCM ("audio/l16; rate=24000; channels=1"). */
+/** The models answer with either a WAV file or bare PCM ("audio/l16; rate=24000; channels=1"). Null for anything else, and for silence. */
 export function toWav(mimeType: string, data: Buffer): Buffer | null {
-  if (data.subarray(0, 4).toString("latin1") === "RIFF") return data;
-  if (!/^audio\/l16/i.test(mimeType)) return null;
+  if (data.subarray(0, 4).toString("latin1") === "RIFF") return data.length > WAV_HEADER ? data : null;
+  if (!/^audio\/l16/i.test(mimeType) || data.length === 0) return null;
   const num = (name: string, fallback: number) => Number(new RegExp(`${name}=(\\d+)`, "i").exec(mimeType)?.[1]) || fallback;
   return pcmToWav(data, num("rate", 24000), num("channels", 1));
 }

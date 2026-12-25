@@ -46,7 +46,7 @@ describe("language of an address", () => {
   it("leaves the API and files alone", () => {
     const seen = (url: string) => matches({ config, nextConfig: {}, url });
     for (const path of ["/", "/studio", "/hi", "/g/abc", "/embed/abc", "/foo.png", "/apidocs"]) expect(seen(path), path).toBe(true);
-    for (const path of ["/api/guides", "/_next/static/x.js", "/sample/hi/1.jpg", "/g/abc/img/0", "/g/abc/opengraph-image", "/hi/opengraph-image", "/icon.svg", "/robots.txt", "/sitemap.xml", "/manifest.webmanifest"])
+    for (const path of ["/api/guides", "/_next/static/x.js", "/sample/hi/1.jpg", "/g/abc/img/0", "/g/abc/opengraph-image", "/hi/opengraph-image", "/icon.svg", "/favicon.ico", "/apple-icon.png", "/robots.txt", "/sitemap.xml", "/manifest.webmanifest"])
       expect(seen(path), path).toBe(false);
   });
 });

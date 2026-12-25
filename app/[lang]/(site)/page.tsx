@@ -14,7 +14,7 @@ export default async function Home() {
   const t = pages.home;
   return (
     <div className="mx-auto w-full max-w-6xl px-4">
-      <section className="grid items-center gap-10 py-12 lg:grid-cols-[5fr_7fr] lg:py-20">
+      <section className="grid grid-cols-1 items-center gap-10 py-12 lg:grid-cols-[5fr_7fr] lg:py-20">
         <div>
           <h1 className="text-5xl leading-hero font-extrabold tracking-tight sm:text-6xl">{t.title}</h1>
           <p className="mt-6 max-w-lg text-lg text-muted">{t.intro}</p>
@@ -72,7 +72,7 @@ export default async function Home() {
       <section className="rounded-xl bg-brand px-6 py-12 text-on-brand sm:px-12">
         <h2 className="text-3xl font-bold tracking-tight">{t.closingTitle}</h2>
         <p className="mt-2 max-w-xl">{t.closing}</p>
-        <Link href="/studio" className="btn mt-6 px-5 py-3 text-base">
+        <Link href="/studio" className="btn mt-6 px-5 py-3 text-base wrap-anywhere">
           {t.record}
         </Link>
       </section>

@@ -7,19 +7,19 @@
 - **Try it:** https://stepcast.manikesh.online (no account needed)
 - **Video walkthrough** of the first version: https://youtu.be/vmmhWS6k_P0
 
-![The StepCast editor after AI generation, pointing out an email address and a phone number to hide](docs/screenshots/editor.jpg)
+![A new guide in the StepCast editor, which points out the email addresses and phone numbers in a screenshot](docs/screenshots/editor.jpg)
 
 ## What it does
 
 - **Records or takes a video.** The browser compares frames as you go and keeps only the moments the screen changed. The video is never uploaded.
 - **Writes the guide.** AI reads the screenshots with your narration, writes 3 to 12 steps with exact button names, and rings the element to click.
-- **Hides private details.** It points out emails, phone numbers and keys. Accept, or drag over anything else, and the pixels are replaced.
-- **Writes guides in 26 languages.** Narrate in one, write in another, translate a finished guide in one click.
+- **Hides private details.** It points out emails, phone numbers and keys. Hide them all at once, or drag over anything else, and the pixels are replaced.
+- **Writes guides in 26 languages.** Narrate in one, write in another, and translate a finished guide without recording it again.
 - **Its own screens come in 9:** English, Hindi, Spanish, Brazilian Portuguese, French, German, Indonesian, Arabic (mirrored, right to left) and Japanese. It follows the browser, and the menu at the top of every page remembers another choice.
-- **Edits like a real editor.** Undo and redo, drag to reorder, swap screenshots, move the ring, AI rewrites, autosave.
-- **Stays up to date.** Edit a guide after publishing it; the link stays the same.
+- **Edits like a real editor.** Undo and redo, drag to reorder, swap screenshots, move the ring, AI rewrites. Every unfinished guide is saved as you type.
+- **Stays up to date.** Edit a guide after publishing it, in any browser that has its private edit link; the address stays the same. Two people can't overwrite each other unawares.
 - **Goes anywhere.** A share page with a guided walkthrough and read-aloud, an embed for other sites, an MP4 with an AI voice, PDF, HTML and Markdown.
-- **Shows what helps.** View counts and "did this help?" answers, with no tracking cookies.
+- **Shows what helps.** View counts and "did this help?" answers, without an account or tracking cookies.
 - **Accessible.** The editor and the walkthrough work from the keyboard, and automated WCAG 2.2 AA checks (axe) pass on every page, in light and dark.
 - **Accounts are optional.** Sign in with Google or GitHub to see your guides on every device.
 
@@ -59,7 +59,7 @@ Without a key, the whole flow works with placeholder steps. Without Supabase, gu
 npm test && npm run lint && npm run typecheck
 ```
 
-GitHub Actions runs those and a production build on every push.
+GitHub Actions runs those and a production build on every pull request and every push to `main`.
 
 ## Deploy
 
@@ -76,7 +76,7 @@ A daily cron keeps a free Supabase project from pausing. `.env.example` lists ev
 - Every API validates and caps its input, and the renderers check stored data again before it reaches HTML.
 - A content security policy covers every page, and only the embed can be framed by other sites.
 - Keys stay on the server. The database has row-level security with no policies, so its public key can read nothing.
-- Rate limits are kept in Postgres and shared by all server instances. They store hashes, not IP addresses.
+- The limits on using the AI and on publishing are counted in Postgres, so they hold across all server instances. They store keyed hashes instead of IP addresses and account numbers, deleted daily once they run out.
 - Published guides ask search engines not to index them. The [privacy page](https://stepcast.manikesh.online/privacy) says what is stored and sent.
 
 ## Limits
@@ -85,8 +85,9 @@ A daily cron keeps a free Supabase project from pausing. `.env.example` lists ev
 - Video export needs a browser with WebCodecs: recent desktop Chrome, Edge or Safari.
 - Checked in Chrome and in WebKit, Safari's engine. Firefox is untested.
 - The app's eight translations were written with AI, and no native speaker has checked them yet. Corrections are welcome: each language is one file in `lib/i18n/`.
-- Hiding something by hand needs a mouse or a finger. The AI's suggestions can be accepted from the keyboard.
-- The free Gemini tier has daily limits, the AI voice most of all.
+- Hiding something by hand needs a mouse or a finger. What the AI points out can be hidden from the keyboard.
+- In ten minutes, one account or, without one, one network address can have 12 guides written, 30 texts rewritten and 80 pieces of voice-over made, and can publish or update 20 times. The free Gemini tier has daily limits of its own, the AI voice most of all.
+- A free Supabase database has room for a few hundred guides. New ones are refused at 350 MB, so that it never fills up and existing links keep working.
 - After a guide is deleted, cached screenshots can be served for up to 5 more minutes.
 
 ## Background

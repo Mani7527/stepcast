@@ -1,12 +1,18 @@
-// Fixed-window rate limits, per client IP. `rateLimit` counts in memory, per server instance: free and
-// instant. `sharedRateLimit` also counts in Postgres, so the limit holds across all serverless instances;
-// it guards the calls that cost money (AI) or storage. If the database can't answer, the in-memory count stands.
+// Fixed-window rate limits, per network address, or per account for people who are signed in. `rateLimit` counts in memory,
+// per server instance: free and instant. `sharedRateLimit` also counts in Postgres, so the limit holds across all
+// serverless instances; it guards the calls that cost money (AI) or storage. If the database can't answer, the in-memory
+// count stands.
 
+import { createHmac, randomBytes } from "node:crypto";
+import { currentUser } from "./auth";
 import { AppError } from "./errors";
 import { failWith } from "./respond";
 import { sharedRateHit } from "./store";
 
 const buckets = new Map<string, { count: number; resetAt: number }>();
+/** The memory holds no addresses or accounts either, only what this makes of them. The key is gone when the server stops. */
+const memoryKey = randomBytes(32);
+const scramble = (s: string) => createHmac("sha256", memoryKey).update(s).digest("base64");
 
 /** One IPv6 customer usually has a whole /64 of addresses, so those count as one. IPv4 is used as it is. */
 function network(ip: string): string {
@@ -22,16 +28,16 @@ function clientIp(req: Request) {
   return ip ? network(ip) : "local";
 }
 
-/**
- * Returns a 429 response when `req`'s IP has made more than `limit` calls to `name`
- * in the current window, otherwise null (and counts the call).
- */
+/** Whom a call counts for. A class or an office often shares one address, so signed-in people each have their own count. */
+const caller = (req: Request) => currentUser(req)?.id ?? clientIp(req);
+
+/** Counts a call to `name`. Returns a 429 response once its caller has made more than `limit` in the current window. */
 export function rateLimit(req: Request, name: string, limit: number, windowMs: number): Response | null {
   const now = Date.now();
   if (buckets.size > 5000) {
     for (const [k, b] of buckets) if (b.resetAt <= now) buckets.delete(k);
   }
-  const key = `${name}:${clientIp(req)}`;
+  const key = scramble(`${name}:${caller(req)}`);
   const bucket = buckets.get(key);
   if (!bucket || bucket.resetAt <= now) {
     buckets.set(key, { count: 1, resetAt: now + windowMs });
@@ -53,6 +59,6 @@ function tooMany(retryAfter: number): Response {
 export async function sharedRateLimit(req: Request, name: string, limit: number, windowMs: number): Promise<Response | null> {
   const local = rateLimit(req, name, limit, windowMs);
   if (local) return local;
-  const wait = await sharedRateHit(`${name}:${clientIp(req)}`, limit, Math.round(windowMs / 1000));
+  const wait = await sharedRateHit(`${name}:${caller(req)}`, limit, Math.round(windowMs / 1000));
   return wait ? tooMany(wait) : null;
 }

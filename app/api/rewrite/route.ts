@@ -1,5 +1,6 @@
 import { hasGeminiKey, rewriteGuide } from "@/lib/gemini";
 import { guideLanguage } from "@/lib/languages";
+import { overLimit } from "@/lib/limits";
 import { sharedRateLimit } from "@/lib/ratelimit";
 import { fail, failWith } from "@/lib/respond";
 import type { RewriteMode } from "@/lib/types";
@@ -25,19 +26,16 @@ export async function POST(req: Request) {
   if (!hasGeminiKey()) {
     return fail("noAiKey", 400);
   }
-  // Only plain, capped strings reach the prompt.
-  const steps = (body.steps as unknown[]).slice(0, 60).map((raw) => {
+  // Only plain strings of a limited size reach the prompt.
+  const steps = (body.steps as unknown[]).map((raw) => {
     const s = (raw ?? {}) as Record<string, unknown>;
-    return { title: text(s.title, 300), description: text(s.description, 3000), tip: text(s.tip, 1000) };
+    return { title: text(s.title), description: text(s.description), tip: text(s.tip) };
   });
+  const guide = { title: text(body.title), summary: text(body.summary), steps };
+  const problem = overLimit(guide);
+  if (problem) return failWith(problem, 400);
   try {
-    const out = await rewriteGuide(
-      { title: text(body.title, 200), summary: text(body.summary, 1000), steps },
-      body.mode,
-      deadline,
-      target?.name,
-    );
-    return Response.json(out);
+    return Response.json(await rewriteGuide(guide, body.mode, deadline, target?.name));
   } catch (e) {
     console.error(e);
     return failWith(e, 502);

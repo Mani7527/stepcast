@@ -12,13 +12,20 @@ const de: Dictionary = {
       delete: "Löschen",
       tryAgain: "Erneut versuchen",
       copyLink: "Link kopieren",
+      copyFailed: "Automatisches Kopieren hat nicht geklappt. Markiere den Link und kopiere ihn.",
+      copyEditLink: "Privaten Bearbeitungslink kopieren",
+      editLinkCopied:
+        "Privater Bearbeitungslink kopiert. Wer ihn hat, kann diese Anleitung ändern oder löschen. Behalte ihn also für dich.",
+      editLinkNotCopied:
+        "Automatisches Kopieren hat nicht geklappt. Markiere diesen privaten Bearbeitungslink und kopiere ihn. Wer ihn hat, kann diese Anleitung ändern oder löschen. Behalte ihn also für dich:",
       newGuide: "Neue Anleitung",
       myGuides: "Meine Anleitungen",
       untitled: "Anleitung ohne Titel",
       screenshot: "Screenshot zu Schritt {n}",
       editNamed: "„{title}“ bearbeiten",
       deleteNamed: "„{title}“ löschen",
-      confirmDelete: "„{title}“ löschen? Der öffentliche Link funktioniert dann für niemanden mehr.",
+      confirmDelete: "„{title}“ löschen? Die Anleitung ist dann endgültig weg, und ihr Link funktioniert für niemanden mehr.",
+      forgets: "Wenn du StepCast eine Woche lang nicht besuchst, kann dieser Browser das Gespeicherte löschen.",
     },
     account: {
       signIn: "Anmelden",
@@ -44,12 +51,14 @@ const de: Dictionary = {
       position: "{n} von {total}",
       back: "Zurück",
       next: "Weiter",
+      noVoice: "Dieses Gerät hat keine Stimme für diese Sprache: {language}.",
+      voiceFailed: "Die Stimme funktioniert gerade nicht.",
     },
     reactions: {
       question: "Hat dir diese Anleitung geholfen?",
       yes: "Ja",
       no: "Nein",
-      thanks: "Danke. Wer die Anleitung veröffentlicht hat, kann sehen, wie vielen Leuten sie geholfen hat.",
+      thanks: "Danke für deine Antwort.",
     },
     share: {
       open: "Schritt für Schritt zeigen",
@@ -57,6 +66,10 @@ const de: Dictionary = {
       pdf: "Als PDF speichern",
       loadingPdf: "Screenshots werden geladen …",
       copied: "Link kopiert",
+      missing: {
+        one: "{n} Screenshot wurde nicht geladen. PDF ohne ihn erstellen?",
+        other: "{n} Screenshots wurden nicht geladen. PDF ohne sie erstellen?",
+      },
     },
     video: {
       title: "Als Video exportieren",
@@ -72,6 +85,7 @@ const de: Dictionary = {
       starting: "Wird gestartet",
       recording: "Stimme wird aufgenommen",
       making: "Video wird erstellt",
+      ready: "Dein Video ist fertig.",
       make: "Video erstellen",
       download: "Video herunterladen",
     },
@@ -79,10 +93,10 @@ const de: Dictionary = {
       signInFailed: "Die Anmeldung hat nicht geklappt. Versuch es noch einmal.",
       signInCancelled: "Die Anmeldung wurde abgebrochen.",
       signInWhy:
-        "Melde dich an, um deine Anleitungen auf allen Geräten zu haben und zu sehen, wie viele Leute sie lesen. Zum Veröffentlichen brauchst du kein Konto.",
+        "Melde dich an, um deine Anleitungen auf allen Geräten zu haben. Zum Veröffentlichen brauchst du kein Konto.",
       continueWith: "Weiter mit {provider}",
       loading: "Deine Anleitungen werden geladen …",
-      emptyTitle: "Noch keine Anleitungen",
+      emptyTitle: "Noch nichts veröffentlicht",
       emptyText: "Hier stehen alle Anleitungen, die du veröffentlichst. Du kannst sie hier bearbeiten oder offline nehmen.",
       toAdd: {
         one: "In diesem Browser ist {n} Anleitung, die noch nicht in deinem Konto ist.",
@@ -103,16 +117,18 @@ const de: Dictionary = {
       share: "{percent} von {n}",
     },
     published: {
-      title: "Aus diesem Browser veröffentlicht",
+      title: "Veröffentlichte Anleitungen in diesem Browser",
       deleting: "Wird gelöscht …",
       deleted:
         "„{title}“ wurde gelöscht. Der Link funktioniert nicht mehr. Kopien der Screenshots können noch bis zu 5 Minuten im Cache bleiben, und in den Browsern von Leuten, die die Anleitung schon geöffnet haben.",
       remove: "Aus dieser Liste entfernen (der Link bleibt online)",
       removeNamed: "„{title}“ aus dieser Liste entfernen",
+      copyEditNamed: "Privaten Bearbeitungslink kopieren: „{title}“",
       confirmRemove:
-        "„{title}“ aus dieser Liste entfernen? Der Link bleibt online, und dieser Browser vergisst den Löschschlüssel. Du kannst die Anleitung danach nicht mehr ändern oder löschen.",
+        "„{title}“ aus dieser Liste entfernen? Der Link bleibt online, und dieser Browser vergisst den Löschschlüssel. Danach kannst du die Anleitung nur noch mit ihrem privaten Bearbeitungslink ändern oder löschen.",
       removed: "„{title}“ wurde aus dieser Liste entfernt. Der Link bleibt online.",
-      note: "Die Liste ist nur in diesem Browser gespeichert, genau wie die Schlüssel, mit denen du die Links bearbeiten oder löschen kannst. Wenn du die Daten dieser Website löschst, kannst du das nicht mehr. „Löschen“ nimmt einen Link offline; ✕ entfernt ihn nur aus dieser Liste.",
+      note:
+        "Die Liste ist nur in diesem Browser gespeichert, genau wie die Schlüssel, mit denen du die Links bearbeiten oder löschen kannst. Wenn du die Daten dieser Website löschst, geht das nur noch mit dem privaten Bearbeitungslink einer Anleitung. „Löschen“ nimmt einen Link offline; ✕ entfernt ihn nur aus dieser Liste.",
     },
     studio: {
       intro:
@@ -128,8 +144,6 @@ const de: Dictionary = {
       upload: "Video hochladen",
       note: "Bis zu 5 Minuten. Die Aufnahme bleibt in deinem Browser; die wichtigsten Screenshots und deine Erklärung werden an Google Gemini gesendet, um die Anleitung zu schreiben. Nimm deshalb keine Passwörter oder privaten Daten auf.",
       earlier: "Suchst du etwas, das du schon gemacht hast? <link>Meine Anleitungen öffnen</link>",
-      confirmNew:
-        "Neue Anleitung beginnen? Deine angefangene Anleitung „{title}“ wird ersetzt, sobald die neue fertig ist.",
       recording: "Aufnahme läuft",
       captured: { one: "wichtiger Screenshot aufgenommen", other: "wichtige Screenshots aufgenommen" },
       talk: "Sprich einfach los. Deine Worte erscheinen hier.",
@@ -149,17 +163,25 @@ const de: Dictionary = {
         other: "Deine Aufnahme ist noch da ({n} Screenshots). Du kannst es noch einmal versuchen, ohne neu aufzunehmen.",
       },
       discardRecording: "Aufnahme verwerfen",
-      draft: {
-        one: "Mach da weiter, wo du aufgehört hast: {title} ({n} Schritt, seit der letzten Änderung nicht veröffentlicht)",
-        other:
-          "Mach da weiter, wo du aufgehört hast: {title} ({n} Schritte, seit der letzten Änderung nicht veröffentlicht)",
-      },
+      continue: "Mach da weiter, wo du aufgehört hast",
+      unfinished: "{steps}, noch nicht veröffentlicht. Zuletzt bearbeitet am {date}.",
+      unpublished: "{steps}, mit noch nicht veröffentlichten Änderungen. Zuletzt bearbeitet am {date}.",
+      showAll: "Alle {n} anzeigen",
+      kept: "Diese Anleitungen sind nur in diesem Browser gespeichert.",
       resume: "Weiter bearbeiten",
       discard: "Verwerfen",
+      resumeNamed: "„{title}“ weiter bearbeiten",
+      discardNamed: "„{title}“ verwerfen",
+      confirmDrop: "„{title}“ verwerfen? Die Anleitung lässt sich nicht wiederherstellen.",
+      confirmDropChanges: "Deine Änderungen an „{title}“ verwerfen? Der veröffentlichte Link bleibt, wie er ist.",
       confirmStop:
         "Diese Anleitung nicht weiter bearbeiten? Änderungen seit der letzten Aktualisierung gehen verloren; der veröffentlichte Link bleibt, wie er ist.",
       confirmDiscard:
         "Diese Anleitung verwerfen und eine neue Aufnahme beginnen? Wenn du sie behalten willst, veröffentliche oder exportiere sie vorher.",
+      confirmReplace:
+        "Neue Anleitung beginnen? Aus deiner letzten Aufnahme ist noch keine Anleitung geworden. Sie wird verworfen.",
+      notKept:
+        "Dieser Browser konnte deine Änderungen nicht speichern. Veröffentliche oder exportiere die Anleitung, bevor du diese Seite verlässt.",
       demo: "Demomodus: Auf dem Server ist kein <code>GEMINI_API_KEY</code> eingerichtet, deshalb sind diese Schritte nur Platzhalter.",
     },
     editor: {
@@ -175,6 +197,7 @@ const de: Dictionary = {
       fix: "Grammatik korrigieren",
       translate: "Übersetzen in",
       chooseLanguage: "Sprache auswählen",
+      translateNow: "Übersetzen",
       export: "Exportieren",
       exportVideo: "Video mit Stimme (MP4)",
       exportHtml: "Webseite (HTML)",
@@ -196,23 +219,36 @@ const de: Dictionary = {
           "<b>{n} private Angaben sind vielleicht zu sehen:</b> {details}. Sie sind unten auf den Screenshots umrandet. Die KI kann etwas übersehen, also sieh auch selbst nach.",
       },
       privateDetail: "private Angabe",
+      hiddenBefore: "etwas, das du ausgeblendet hattest",
       hideAll: "Alle ausblenden",
       keepAll: "So lassen",
-      publishedAt: "Veröffentlicht:",
-      publishedCopied: "Veröffentlicht, Link kopiert:",
-      updatedAt: "Aktualisiert:",
-      updatedCopied: "Aktualisiert, Link kopiert:",
-      copyFailed: "Automatisches Kopieren hat nicht geklappt. Markiere den Link und kopiere ihn.",
+      confirmFlags: {
+        one: "{n} private Angabe ist vielleicht noch auf den Screenshots zu sehen. Trotzdem fortfahren?",
+        other: "{n} private Angaben sind vielleicht noch auf den Screenshots zu sehen. Trotzdem fortfahren?",
+      },
+      published: "Veröffentlicht.",
+      publishedCopied: "Veröffentlicht. Der Link ist kopiert.",
+      updated: "Aktualisiert.",
+      updatedCopied: "Aktualisiert. Der Link ist kopiert.",
       copyEmbed: "Einbettungscode kopieren",
       embedCopied: "Einbettungscode kopiert. Füge ihn in das HTML deiner Website ein.",
+      embedNotCopied: "Automatisches Kopieren hat nicht geklappt. Markiere diesen Code und kopiere ihn:",
       anyone: "Alle, die den Link haben, können die Anleitung sehen.",
-      canChange: "Wenn du sie später ändern oder offline nehmen willst, öffne „Meine Anleitungen“.",
+      canChange:
+        "Wenn du sie später ändern oder offline nehmen willst, öffne in diesem Browser „Meine Anleitungen“ oder nutze ihren privaten Bearbeitungslink.",
+      inAccount: "Wenn du sie später ändern oder offline nehmen willst, öffne „Meine Anleitungen“.",
       keyNotSaved:
-        "Dieser Browser konnte den Löschschlüssel nicht speichern, deshalb kannst du diesen Link später nicht ändern oder löschen.",
+        "Dieser Browser konnte den Schlüssel nicht speichern, mit dem du diesen Link später ändern oder löschen kannst. Kopiere den privaten Bearbeitungslink und bewahre ihn sicher auf.",
       noKey:
         "Dieser Link kann später nicht geändert oder gelöscht werden: Die Datenbank der Website muss aktualisiert werden (falls du die Website betreibst: supabase.sql noch einmal ausführen).",
       changed:
         "Du hast die Anleitung seit der Veröffentlichung bearbeitet. Wähle „Link aktualisieren“, um die neueste Fassung zu teilen.",
+      unpublished: "Das sind deine Änderungen vom {date}. Sie sind noch nicht veröffentlicht.",
+      seePublic: "Öffentliche Fassung ansehen",
+      usePublic: "Öffentliche Fassung verwenden",
+      usingPublic: "Das ist die öffentliche Fassung. Mit „Rückgängig“ bekommst du deine zurück.",
+      useNewer: "Neuere Fassung verwenden",
+      replace: "Durch meine ersetzen",
       title: "Titel der Anleitung",
       summary: "Zusammenfassung",
       hint: "Setze **zwei Sternchen** vor und hinter den Namen einer Schaltfläche, um ihn fett zu machen. Klicke auf einen Screenshot, um den roten Kreis zu verschieben, oder nimm die Pfeiltasten.",
@@ -257,6 +293,8 @@ const de: Dictionary = {
         "Dieser Browser kann den Bildschirm nicht aufnehmen. Nimm Chrome, Edge, Firefox oder Safari auf einem Computer, oder lade ein Video hoch.",
       sharingStopped:
         "Die Bildschirmfreigabe wurde beendet, bevor die Aufnahme begonnen hat. Starte noch einmal, wenn du so weit bist.",
+      screenBlocked:
+        "Dein Computer hat diesen Browser den Bildschirm nicht aufnehmen lassen. Erlaube es auf einem Mac in den Systemeinstellungen unter Datenschutz & Sicherheit und starte dann den Browser neu.",
       micBlocked: "Das Mikrofon ist blockiert, deshalb hat diese Aufnahme keinen Ton.",
       noPicture: "Der geteilte Bildschirm konnte nicht angezeigt werden. Starte noch einmal.",
       noScreenshots: "Es wurden keine Screenshots aufgenommen. Nimm ein paar Sekunden länger auf.",
@@ -264,6 +302,8 @@ const de: Dictionary = {
       aiBusy: "Der KI-Dienst ist gerade überlastet. Versuch es in einer Minute noch einmal.",
       aiEmpty: "Die KI hat nichts zurückgegeben. Vielleicht hat sie abgelehnt, was auf dem Bildschirm zu sehen ist.",
       aiRefused: "Der KI-Dienst konnte das nicht verarbeiten. Versuch es noch einmal mit einer kürzeren Aufnahme.",
+      aiMixedUp: "Die KI hat die Schritte durcheinandergebracht. Versuch es noch einmal.",
+      aiNoSteps: "Die KI hat in dieser Aufnahme keine Schritte gefunden. Versuch es noch einmal oder nimm länger auf.",
       noAiKey: "Zum Umschreiben mit KI muss auf dem Server ein GEMINI_API_KEY eingerichtet sein.",
       chooseLanguage: "Wähle eine Sprache für die Übersetzung.",
       cantMakeVideo:
@@ -276,12 +316,18 @@ const de: Dictionary = {
       voiceBusy:
         "Die KI-Stimme antwortet nicht. Versuch es in einer Minute noch einmal oder erstelle das Video nur mit Untertiteln.",
       emptyGuide: "Die Anleitung ist leer. Füge einen Titel und mindestens einen Schritt hinzu.",
+      titleTooLong: { other: "Der Titel ist zu lang. Höchstens {n} Zeichen sind möglich." },
+      summaryTooLong: { other: "Die Zusammenfassung ist zu lang. Höchstens {n} Zeichen sind möglich." },
+      stepTooLong: { other: "Schritt {n} ist zu lang. Kürze den Titel, die Beschreibung oder den Tipp." },
+      tooManySteps: { other: "Das sind zu viele Schritte. Eine Anleitung kann höchstens {n} haben." },
       tooLarge: "Diese Anleitung ist zu groß zum Veröffentlichen. Entferne ein paar Screenshots und versuch es noch einmal.",
       notFound: "Anleitung nicht gefunden.",
       notYours:
         "Die Anleitung wurde nicht gefunden oder aus einem anderen Browser oder mit einem anderen Konto veröffentlicht.",
+      changedElsewhere: "Diese Anleitung wurde woanders geändert, nachdem du sie geöffnet hast.",
       cantLoad: "Die Anleitung konnte nicht geladen werden. Versuch es gleich noch einmal.",
-      storageFull: "Der Speicher ist voll, deshalb können gerade keine neuen Anleitungen veröffentlicht werden.",
+      cantSave: "Die Anleitung konnte nicht gespeichert werden. Versuch es gleich noch einmal.",
+      storageFull: "Der Speicher ist voll, deshalb können gerade keine Anleitungen gespeichert werden.",
       storageSetup:
         "Der Speicher für Anleitungen ist auf dieser Website nicht richtig eingerichtet. Falls du die Website betreibst: Im Serverprotokoll steht, was zu tun ist.",
       signInFirst: "Melde dich an, um deine Bibliothek zu nutzen.",
@@ -408,7 +454,7 @@ const de: Dictionary = {
           title: "Wenn du veröffentlichst",
           text: [
             "Text und Screenshots der Anleitung werden in unserer Datenbank (Supabase) gespeichert und von unserem Hoster (Vercel) ausgeliefert. Alle, die den Link haben, können sie sehen. Wir bitten Suchmaschinen, veröffentlichte Anleitungen nicht aufzunehmen. Deine gesprochene Erklärung wird nicht veröffentlicht.",
-            "Du kannst eine Anleitung jederzeit unter „Meine Anleitungen“ löschen. Kopien ihrer Screenshots können noch bis zu 5 Minuten in unserem Auslieferungsnetz bleiben, und in den Browsern von Leuten, die sie schon geöffnet haben.",
+            "Du kannst eine Anleitung jederzeit unter „Meine Anleitungen“ löschen. Wenn du jemandem ihren privaten Bearbeitungslink gibst, kann diese Person sie ebenfalls ändern oder löschen. Kopien ihrer Screenshots können noch bis zu 5 Minuten in unserem Auslieferungsnetz bleiben, und in den Browsern von Leuten, die sie schon geöffnet haben.",
           ],
         },
         {
@@ -432,7 +478,7 @@ const de: Dictionary = {
         {
           title: "Schutz vor Missbrauch",
           text: [
-            "Um zu begrenzen, wie oft der Dienst genutzt werden kann, zählen wir Anfragen anhand einer unkenntlich gemachten Form deiner Netzwerkadresse. Auch unser Hoster speichert für kurze Zeit technische Protokolle.",
+            "Um zu begrenzen, wie oft der Dienst genutzt werden kann, zählen wir Anfragen anhand einer mit einem geheimen Schlüssel unkenntlich gemachten Form deiner Netzwerkadresse oder, wenn du angemeldet bist, deiner Kontonummer und löschen diese Zählungen nach etwa einem Tag. Auch unser Hoster speichert für kurze Zeit technische Protokolle.",
           ],
         },
         {
@@ -498,7 +544,7 @@ const de: Dictionary = {
         },
         {
           title: "Anleitung übersetzen",
-          text: "Öffne **Mit KI umschreiben** und wähle eine Sprache, um die ganze Anleitung zu übersetzen. Namen von Schaltflächen bleiben so, wie sie auf dem Bildschirm stehen.",
+          text: "Öffne **Mit KI umschreiben**, wähle eine Sprache und dann **Übersetzen**, um die ganze Anleitung zu übersetzen. Namen von Schaltflächen bleiben so, wie sie auf dem Bildschirm stehen.",
         },
         {
           title: "Link teilen",

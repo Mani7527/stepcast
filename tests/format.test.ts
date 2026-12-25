@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { embedCode, escapeHtml, inlineMd, slugify, toHtml, toMarkdown, withImageUrls } from "@/lib/format";
+import { embedCode, escapeHtml, inlineMd, plainText, slugify, toHtml, toMarkdown, withImageUrls } from "@/lib/format";
 import type { Guide } from "@/lib/types";
 
 const guide: Guide = {
@@ -35,6 +35,19 @@ describe("escapeHtml / inlineMd", () => {
     expect(inlineMd("Click **Save** then `npm i`")).toBe("Click <strong>Save</strong> then <code>npm i</code>");
     expect(inlineMd("**<img src=x onerror=alert(1)>**")).toBe("<strong>&lt;img src=x onerror=alert(1)&gt;</strong>");
   });
+  it("leaves asterisks in code alone, and reads code in bold", () => {
+    expect(inlineMd("`a**b` and `c**d`")).toBe("<code>a**b</code> and <code>c**d</code>");
+    expect(inlineMd("**Run `npm i`**")).toBe("<strong>Run <code>npm i</code></strong>");
+    expect(inlineMd("**a\nb**")).toBe("**a\nb**");
+  });
+  it("has the same text without marks for places HTML can't go", () => {
+    expect(plainText("**Run `npm i`** for `a**b`")).toBe("Run npm i for a**b");
+  });
+  it("is quick with any text", () => {
+    const start = performance.now();
+    for (const s of ["`", "**`", "** `a` ", "**a`"]) inlineMd(s.repeat(3000));
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
 });
 
 describe("slugify", () => {
@@ -55,13 +68,43 @@ describe("toMarkdown", () => {
     expect(toMarkdown(guide, false)).not.toContain("data:image");
     expect(md).toContain("_Made with StepCast_");
   });
+  /** What a step's description becomes in the file. */
+  const md = (description: string) => {
+    const text = toMarkdown({ ...guide, steps: [{ id: "a", title: "T", description, image: null }] }, false);
+    return text.slice(text.indexOf("Step 1: T") + 11, text.lastIndexOf("\n\n---"));
+  };
+  it("shows tags, backslashes and entities as they were typed", () => {
+    expect(toMarkdown(guide, false)).toContain('# Create a repo \\<script>alert("x")\\</script>');
+    expect(md("Open C:\\temp, type &lt; or `<b>\\n`, then **Save & close**")).toBe(
+      "Open C:\\\\temp, type \\&lt; or `<b>\\n`, then **Save & close**",
+    );
+  });
+  it("makes no list, heading, quote, link or italics of what is none on the page", () => {
+    expect(md("- a\n# b\n> c\n1. d\n2024) e")).toBe("\\- a\\\n\\# b\\\n\\> c\\\n1\\. d\\\n2024\\) e");
+    expect(md("2*3*4 _x_ snake_case [a](b) ~~c~~")).toBe("2\\*3\\*4 \\_x\\_ snake_case \\[a\\](b) \\~\\~c\\~\\~");
+    expect(md("See https://x.test/a_b_?c=[1]")).toBe("See https://x.test/a_b_?c=[1]");
+  });
+  it("keeps line breaks, and bold where Markdown wouldn't see where it ends", () => {
+    expect(md("a\nb\n\nc")).toBe("a\\\nb\n\nc");
+    expect(md("**保存**を押す")).toBe("**保存**を押す");
+    expect(md("**「保存」**を押す")).toBe("<b>「保存」</b>を押す");
+    expect(md("** a** **b****c**")).toBe("<b> a</b> <b>b</b>**c**");
+  });
+  it("keeps titles and tips on one line", () => {
+    const text = toMarkdown({ ...guide, title: "a\nb", steps: [{ id: "a", title: "c\n# d", description: "", tip: "e\n\nf", image: null }] }, false);
+    expect(text).toContain("# a b\n");
+    expect(text).toContain("## Step 1: c # d\n");
+    expect(text).toContain("> 💡 e f\n");
+  });
 });
 
 describe("toHtml", () => {
   const html = toHtml(guide);
-  it("escapes the title", () => {
+  it("escapes the title, and the address of a picture", () => {
     expect(html).toContain("<title>Create a repo &lt;script&gt;");
     expect(html).not.toContain("<script>alert");
+    const image = 'x" onerror="alert(1)';
+    expect(toHtml({ ...guide, steps: [{ ...guide.steps[0], image }] })).toContain('src="x&quot; onerror=&quot;alert(1)"');
   });
   it("draws valid highlights and drops injected ones", () => {
     expect(html).toContain('style="left:90.2%;top:15.85%"');
@@ -69,17 +112,22 @@ describe("toHtml", () => {
     expect(html).not.toContain("position:fixed"); // …but its injected highlight is not
     expect(html.match(/class="hl"/g)).toHaveLength(1);
   });
+  it("shows marks in the heading, but not in the browser's tab", () => {
+    const marked = toHtml({ ...guide, title: "Use **Save**" });
+    expect(marked).toContain("<title>Use Save</title>");
+    expect(marked).toContain("Use <strong>Save</strong></h1>");
+  });
 });
 
 describe("published guides", () => {
   it("serves images by URL, with a new URL after an edit", () => {
-    const g: Guide = { ...guide, steps: [{ id: "a", title: "", description: "", image: "data:image/jpeg;base64,AA==" }] };
-    expect(withImageUrls(g, "abc123def0").steps[0].image).toBe("/g/abc123def0/img/0");
+    const g: Guide = { ...guide, steps: [{ id: "a&b", title: "", description: "", image: "data:image/jpeg;base64,AA==" }] };
+    expect(withImageUrls(g, "abc123def0").steps[0].image).toBe("/g/abc123def0/img/0?v=0&s=a%26b");
     const edited = withImageUrls({ ...g, updatedAt: "2026-12-23T10:00:00.000Z" }, "abc123def0");
-    expect(edited.steps[0].image).toBe(`/g/abc123def0/img/0?v=${Date.parse("2026-12-23T10:00:00.000Z")}`);
+    expect(edited.steps[0].image).toBe(`/g/abc123def0/img/0?v=${Date.parse("2026-12-23T10:00:00.000Z")}&s=a%26b`);
   });
-  it("escapes the title in embed code", () => {
-    expect(embedCode("https://x.test", "abc123def0", '"><script>')).toContain('title="&quot;&gt;&lt;script&gt;"');
+  it("escapes the title in embed code, and leaves out its marks", () => {
+    expect(embedCode("https://x.test", "abc123def0", '"><script> **x**')).toContain('title="&quot;&gt;&lt;script&gt; x"');
   });
   it("marks right-to-left exports", () => {
     expect(toHtml({ ...guide, lang: "ar-SA" })).toContain('<html lang="ar-SA" dir="rtl">');

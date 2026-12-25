@@ -7,30 +7,34 @@ import { send } from "./api";
 import { AppError } from "./errors";
 import { plainText, segments } from "./format";
 import { langProps } from "./languages";
-import type { Guide } from "./types";
+import type { Guide, Step } from "./types";
 import { cleanHighlight } from "./validate";
 
-export const WIDTH = 1280;
-export const HEIGHT = 720;
+const WIDTH = 1280;
+const HEIGHT = 720;
 const FPS = 30;
 const PANEL = 168;
 const FONT = '"Atkinson Hyperlegible Next", "Noto Sans", system-ui, sans-serif';
 
 /** What the voice reads for a step. */
-export const narration = (s: { title: string; description: string }) =>
-  [s.title, s.description].map((t) => plainText(t).trim()).filter(Boolean).map((t) => (/[.!?。।؟]$/.test(t) ? t : `${t}.`)).join(" ");
+export const narration = (s: Pick<Step, "title" | "description" | "tip">) =>
+  [s.title, s.description, s.tip ?? ""].map((t) => plainText(t).trim()).filter(Boolean).map((t) => (/[.!?。।؟]$/.test(t) ? t : `${t}.`)).join(" ");
 
 /** Seconds a step stays on screen: its voice-over plus a breath, or a comfortable reading time. */
 export function sceneSeconds(text: string, voiceSeconds: number | null): number {
   if (voiceSeconds !== null) return Math.max(2.5, voiceSeconds + 0.7);
-  return Math.min(16, Math.max(3.5, 1.5 + text.length / 15));
+  return Math.max(3.5, 1.5 + speechLength(text) / 15);
 }
 
 /** Most text to read in one request, about 35 seconds. More takes the AI too long, and outgrows Vercel's 4.5 MB answers. */
 const MAX_SPEECH = 600;
-/** Text length for the voice: a Japanese, Chinese or Korean character takes about three times as long as a letter. */
+/** Text length for the ear and the eye: a Japanese, Chinese or Korean character takes about three times as long as a letter. */
 const speechLength = (s: string) =>
   s.length + 2 * (s.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu)?.length ?? 0);
+
+/** More seconds than any voice needs. Digits and signs take it much longer than letters: "4242" is four words. */
+export const longestSpeech = (text: string) =>
+  10 + (2 * speechLength(text)) / 15 + (text.match(/[^\p{L}\p{M}\s]/gu)?.length ?? 0);
 
 /** What the voice reads, in pieces it can manage: split between sentences, or between words in an endless one. */
 export function speechPieces(text: string): string[] {
@@ -48,12 +52,13 @@ export function speechPieces(text: string): string[] {
   return [...pieces, piece.trim()].filter(Boolean);
 }
 
-/** Break text into lines no wider than `max`. */
+/** Break text into lines no wider than `max`: between words, and inside one that is wider than a line, like a file name. */
 export function wrapLines(text: string, max: number, measure: (s: string) => number): string[] {
   const lines: string[] = [];
   let line = "";
-  for (const w of segments(text, "word")) {
-    if (line.trim() && measure(line + w) > max && !/^[\s\p{P}]+$/u.test(w)) {
+  for (const w of segments(text, "word").flatMap((w) => (measure(w) > max ? segments(w, "grapheme") : [w]))) {
+    // A comma or a space may stick out a little.
+    if (line.trim() && measure(line + w) > (/^[\s\p{P}]+$/u.test(w) ? 1.04 : 1) * max) {
       lines.push(line.trim());
       line = w;
     } else line += w;
@@ -186,20 +191,22 @@ export interface VideoOptions {
 /** Voice-overs made so far, so trying again, or exporting after a small edit, only records what is new. */
 const recorded = new Map<string, Blob>();
 
-async function voiceOver(text: string, { voice, signal }: VideoOptions): Promise<Blob> {
+async function voiceOver(text: string, { voice, signal }: VideoOptions, decoder: BaseAudioContext): Promise<AudioBuffer> {
   const key = `${voice}\n${text}`;
-  const done = recorded.get(key);
-  if (done) return done;
   for (let attempt = 1; ; attempt++) {
     try {
-      const wav = await (await send("POST", "/api/voice", { text, voice }, { signal })).blob();
-      recorded.set(key, wav);
-      return wav;
+      const wav = recorded.get(key) ?? (await (await send("POST", "/api/voice", { text, voice }, { signal })).blob());
+      const sound = await decoder.decodeAudioData(await wav.arrayBuffer());
+      recorded.set(key, wav); // only now, because an answer that isn't sound mustn't come back at every new try
+      return sound;
     } catch (e) {
       // 502: the voice models are overloaded, which usually passes. Anything else won't change by asking again.
       if (!(e instanceof AppError) || e.status !== 502 || attempt === 3) throw e;
     }
-    await new Promise((r) => setTimeout(r, attempt * 2500));
+    await new Promise((r) => {
+      setTimeout(r, attempt * 2500);
+      signal.addEventListener("abort", r, { once: true }); // then the next request fails at once
+    });
   }
 }
 
@@ -225,14 +232,15 @@ async function fetchVoices(o: VideoOptions): Promise<(AudioBuffer | undefined)[]
   const jobs = steps.flatMap((pieces, step) => pieces.map((text, i) => ({ step, i, text })));
   let next = 0;
   let done = 0;
+  let ended = false; // one failed, or Cancel: start nothing new, and report nothing more
   const worker = async () => {
-    while (next < jobs.length) {
+    while (!ended && next < jobs.length) {
       const { step, i, text } = jobs[next++];
-      parts[step][i] = await decoder.decodeAudioData(await (await voiceOver(text, o)).arrayBuffer());
-      o.onProgress("recording", ++done / jobs.length);
+      parts[step][i] = await voiceOver(text, o, decoder);
+      if (!ended) o.onProgress("recording", ++done / jobs.length);
     }
   };
-  await Promise.all([worker(), worker(), worker()]);
+  await Promise.all([worker(), worker(), worker()]).finally(() => (ended = true));
   return parts.map(joinAudio);
 }
 
@@ -264,7 +272,7 @@ export async function makeVideo(o: VideoOptions): Promise<Blob> {
     scenes.push({
       n: i + 1,
       title: [title.length > 1 ? `${title[0]}…` : (title[0] ?? "")],
-      body: wrap(s.description, "400 24px", WIDTH - 200),
+      body: [s.description, s.tip && `💡 ${s.tip}`].flatMap((text) => (text ? wrap(text, "400 24px", WIDTH - 200) : [])),
       image: s.image ? await loadImage(s.image) : null,
       at: cleanHighlight(s.highlight),
       seconds: sceneSeconds(narration(s), voices[i]?.duration ?? null),

@@ -12,13 +12,20 @@ const id: Dictionary = {
       delete: "Hapus",
       tryAgain: "Coba lagi",
       copyLink: "Salin tautan",
+      copyFailed: "Tidak bisa menyalin otomatis. Pilih tautannya, lalu salin.",
+      copyEditLink: "Salin tautan edit pribadi",
+      editLinkCopied:
+        "Tautan edit pribadi disalin. Siapa pun yang memilikinya bisa mengubah atau menghapus panduan ini, jadi simpan untuk Anda sendiri.",
+      editLinkNotCopied:
+        "Tidak bisa menyalin otomatis. Pilih tautan edit pribadi ini, lalu salin. Siapa pun yang memilikinya bisa mengubah atau menghapus panduan ini, jadi simpan untuk Anda sendiri:",
       newGuide: "Panduan baru",
       myGuides: "Panduan saya",
       untitled: "Panduan tanpa judul",
       screenshot: "Tangkapan layar langkah {n}",
       editNamed: "Edit “{title}”",
       deleteNamed: "Hapus “{title}”",
-      confirmDelete: "Hapus “{title}”? Tautan publiknya tidak akan bisa dibuka lagi oleh siapa pun.",
+      confirmDelete: "Hapus “{title}”? Panduan ini akan dihapus selamanya, dan tautannya tidak akan bisa dibuka lagi oleh siapa pun.",
+      forgets: "Jika Anda tidak membuka StepCast selama seminggu, browser ini bisa menghapus yang sudah disimpannya.",
     },
     account: {
       signIn: "Masuk",
@@ -44,12 +51,14 @@ const id: Dictionary = {
       position: "{n} dari {total}",
       back: "Kembali",
       next: "Lanjut",
+      noVoice: "Perangkat ini tidak punya suara untuk bahasa ini: {language}.",
+      voiceFailed: "Suaranya sedang tidak berfungsi.",
     },
     reactions: {
       question: "Apakah panduan ini membantu?",
       yes: "Ya",
       no: "Tidak",
-      thanks: "Terima kasih. Pembuat panduan bisa melihat berapa banyak orang yang terbantu.",
+      thanks: "Terima kasih atas jawaban Anda.",
     },
     share: {
       open: "Pandu saya langkah demi langkah",
@@ -57,6 +66,7 @@ const id: Dictionary = {
       pdf: "Simpan sebagai PDF",
       loadingPdf: "Memuat tangkapan layar…",
       copied: "Tautan disalin",
+      missing: { other: "{n} tangkapan layar belum dimuat. Buat PDF tanpanya?" },
     },
     video: {
       title: "Ekspor sebagai video",
@@ -72,17 +82,17 @@ const id: Dictionary = {
       starting: "Memulai",
       recording: "Merekam suara",
       making: "Membuat video",
+      ready: "Video Anda sudah siap.",
       make: "Buat video",
       download: "Unduh video",
     },
     library: {
       signInFailed: "Gagal masuk. Coba lagi.",
       signInCancelled: "Proses masuk dibatalkan.",
-      signInWhy:
-        "Masuk agar panduan Anda tersedia di semua perangkat dan Anda bisa melihat berapa banyak orang yang membacanya. Anda tidak perlu akun untuk menerbitkan.",
+      signInWhy: "Masuk agar panduan Anda tersedia di semua perangkat. Anda tidak perlu akun untuk menerbitkan.",
       continueWith: "Lanjutkan dengan {provider}",
       loading: "Memuat panduan Anda…",
-      emptyTitle: "Belum ada panduan",
+      emptyTitle: "Belum ada panduan yang diterbitkan",
       emptyText: "Panduan yang Anda terbitkan muncul di sini, jadi Anda bisa mengedit atau menghapusnya.",
       toAdd: { other: "Browser ini punya {n} panduan yang belum ada di akun Anda." },
       add: "Tambahkan ke akun saya",
@@ -97,16 +107,18 @@ const id: Dictionary = {
       share: "{percent} dari {n}",
     },
     published: {
-      title: "Diterbitkan dari browser ini",
+      title: "Panduan yang sudah terbit di browser ini",
       deleting: "Menghapus…",
       deleted:
         "“{title}” sudah dihapus. Tautannya tidak berfungsi lagi. Salinan tangkapan layarnya bisa tetap ada di cache hingga 5 menit, dan di browser orang yang sudah membukanya.",
       remove: "Keluarkan dari daftar ini (tautan tetap aktif)",
       removeNamed: "Keluarkan “{title}” dari daftar ini",
+      copyEditNamed: "Salin tautan edit pribadi untuk “{title}”",
       confirmRemove:
-        "Keluarkan “{title}” dari daftar ini? Tautannya tetap aktif, dan browser ini akan melupakan kunci penghapusnya. Setelah itu, Anda tidak bisa mengubah atau menghapusnya lagi.",
+        "Keluarkan “{title}” dari daftar ini? Tautannya tetap aktif, dan browser ini akan melupakan kunci penghapusnya. Setelah itu, Anda hanya bisa mengubah atau menghapusnya dengan tautan edit pribadinya.",
       removed: "“{title}” sudah dikeluarkan dari daftar ini. Tautannya tetap aktif.",
-      note: "Daftar ini hanya tersimpan di browser ini, termasuk kunci untuk mengedit atau menghapus setiap tautan. Jika Anda menghapus data situs ini, kunci itu ikut hilang. “Hapus” menonaktifkan tautan; ✕ hanya mengeluarkannya dari daftar ini.",
+      note:
+        "Daftar ini hanya tersimpan di browser ini, termasuk kunci untuk mengedit atau menghapus setiap tautan. Jika Anda menghapus data situs ini, hanya tautan edit pribadi panduan yang masih bisa dipakai untuk itu. “Hapus” menonaktifkan tautan; ✕ hanya mengeluarkannya dari daftar ini.",
     },
     studio: {
       intro:
@@ -122,8 +134,6 @@ const id: Dictionary = {
       upload: "Unggah video",
       note: "Maksimal 5 menit. Rekaman tetap ada di browser Anda; tangkapan layar yang penting dan narasi Anda dikirim ke Google Gemini untuk menulis panduan, jadi jangan merekam kata sandi atau data pribadi.",
       earlier: "Mencari panduan yang pernah Anda buat? <link>Buka Panduan saya</link>",
-      confirmNew:
-        "Mulai panduan baru? Panduan yang sedang Anda kerjakan, “{title}”, akan diganti setelah yang baru siap.",
       recording: "Sedang merekam",
       captured: { other: "tangkapan layar penting tersimpan" },
       talk: "Mulailah berbicara. Kata-kata Anda muncul di sini.",
@@ -137,13 +147,24 @@ const id: Dictionary = {
       writing: "Menulis panduan Anda…",
       retry: { other: "Rekaman Anda masih ada ({n} tangkapan layar). Anda bisa mencoba lagi tanpa merekam ulang." },
       discardRecording: "Buang rekaman",
-      draft: { other: "Lanjutkan yang terakhir Anda kerjakan: {title} ({n} langkah, belum diterbitkan sejak terakhir diedit)" },
+      continue: "Lanjutkan yang terakhir Anda kerjakan",
+      unfinished: "{steps}, belum diterbitkan. Terakhir diedit {date}.",
+      unpublished: "{steps}, dengan perubahan yang belum diterbitkan. Terakhir diedit {date}.",
+      showAll: "Tampilkan semua ({n})",
+      kept: "Panduan ini hanya tersimpan di browser ini.",
       resume: "Lanjut mengedit",
       discard: "Buang",
+      resumeNamed: "Lanjut mengedit “{title}”",
+      discardNamed: "Buang “{title}”",
+      confirmDrop: "Buang “{title}”? Setelah itu, panduan ini tidak bisa dikembalikan lagi.",
+      confirmDropChanges: "Buang perubahan Anda pada “{title}”? Tautan yang sudah diterbitkan tetap seperti semula.",
       confirmStop:
         "Berhenti mengedit panduan ini? Perubahan sejak pembaruan terakhir akan hilang; tautan yang sudah diterbitkan tetap seperti semula.",
       confirmDiscard:
         "Buang panduan ini dan mulai rekaman baru? Terbitkan atau ekspor dulu jika Anda ingin menyimpannya.",
+      confirmReplace: "Mulai panduan baru? Rekaman terakhir Anda belum menjadi panduan dan akan dibuang.",
+      notKept:
+        "Browser ini tidak bisa menyimpan perubahan Anda. Terbitkan atau ekspor panduan ini sebelum meninggalkan halaman ini.",
       demo: "Mode demo: <code>GEMINI_API_KEY</code> belum diatur di server, jadi langkah-langkah ini hanya contoh.",
     },
     editor: {
@@ -159,6 +180,7 @@ const id: Dictionary = {
       fix: "Perbaiki tata bahasa",
       translate: "Terjemahkan ke",
       chooseLanguage: "Pilih bahasa",
+      translateNow: "Terjemahkan",
       export: "Ekspor",
       exportVideo: "Video dengan suara (MP4)",
       exportHtml: "Halaman web (HTML)",
@@ -179,22 +201,32 @@ const id: Dictionary = {
           "<b>{n} data pribadi mungkin terlihat:</b> {details}. Letaknya ditandai pada tangkapan layar di bawah. AI bisa saja melewatkan sesuatu, jadi periksa juga sendiri.",
       },
       privateDetail: "data pribadi",
+      hiddenBefore: "sesuatu yang pernah Anda sembunyikan",
       hideAll: "Sembunyikan semua",
       keepAll: "Biarkan saja",
-      publishedAt: "Diterbitkan:",
-      publishedCopied: "Diterbitkan, tautan disalin:",
-      updatedAt: "Diperbarui:",
-      updatedCopied: "Diperbarui, tautan disalin:",
-      copyFailed: "Tidak bisa menyalin otomatis. Pilih tautannya, lalu salin.",
+      confirmFlags: { other: "{n} data pribadi mungkin masih terlihat di tangkapan layar. Tetap lanjutkan?" },
+      published: "Diterbitkan.",
+      publishedCopied: "Diterbitkan. Tautannya sudah disalin.",
+      updated: "Diperbarui.",
+      updatedCopied: "Diperbarui. Tautannya sudah disalin.",
       copyEmbed: "Salin kode sematan",
       embedCopied: "Kode sematan disalin. Tempelkan ke HTML situs Anda.",
+      embedNotCopied: "Tidak bisa menyalin otomatis. Pilih kode ini, lalu salin:",
       anyone: "Siapa pun yang punya tautan ini bisa melihatnya.",
-      canChange: "Untuk mengubah atau menghapusnya nanti, buka Panduan saya.",
+      canChange:
+        "Untuk mengubah atau menghapusnya nanti, buka Panduan saya di browser ini atau pakai tautan edit pribadinya.",
+      inAccount: "Untuk mengubah atau menghapusnya nanti, buka Panduan saya.",
       keyNotSaved:
-        "Browser ini tidak bisa menyimpan kunci penghapusnya, jadi Anda tidak akan bisa mengubah atau menghapus tautan ini nanti.",
+        "Browser ini tidak bisa menyimpan kunci untuk mengubah atau menghapus tautan ini nanti. Salin tautan edit pribadinya dan simpan di tempat yang aman.",
       noKey:
         "Tautan ini tidak bisa diubah atau dihapus nanti: database situs ini perlu diperbarui (jika ini situs Anda, jalankan lagi supabase.sql).",
       changed: "Anda sudah mengedit panduan ini setelah diterbitkan. Pilih Perbarui tautan untuk membagikan versi terbaru.",
+      unpublished: "Ini perubahan Anda dari {date}. Perubahan ini belum diterbitkan.",
+      seePublic: "Lihat versi publik",
+      usePublic: "Pakai versi publik",
+      usingPublic: "Ini versi publiknya. Pakai Urungkan untuk mengembalikan versi Anda.",
+      useNewer: "Pakai versi yang lebih baru",
+      replace: "Ganti dengan milik saya",
       title: "Judul panduan",
       summary: "Ringkasan",
       hint: "Apit nama tombol dengan **dua tanda bintang** agar menjadi tebal. Klik tangkapan layar untuk memindahkan lingkaran merahnya, atau gunakan tombol panah.",
@@ -232,6 +264,8 @@ const id: Dictionary = {
       cantRecord:
         "Browser ini tidak bisa merekam layar. Gunakan Chrome, Edge, Firefox, atau Safari di komputer, atau unggah video.",
       sharingStopped: "Berbagi layar berhenti sebelum rekaman dimulai. Mulai lagi jika Anda sudah siap.",
+      screenBlocked:
+        "Komputer Anda tidak mengizinkan browser ini merekam layar. Di Mac, izinkan di Pengaturan Sistem, bagian Privasi & Keamanan, lalu mulai ulang browser.",
       micBlocked: "Mikrofon diblokir, jadi rekaman ini tidak punya narasi.",
       noPicture: "Layar yang dibagikan tidak bisa ditampilkan. Mulai lagi.",
       noScreenshots: "Tidak ada tangkapan layar yang tersimpan. Coba merekam beberapa detik lebih lama.",
@@ -239,6 +273,8 @@ const id: Dictionary = {
       aiBusy: "Layanan AI sedang sibuk. Coba lagi dalam satu menit.",
       aiEmpty: "AI tidak memberikan jawaban. Mungkin AI menolak apa yang ada di layar.",
       aiRefused: "Layanan AI tidak bisa memproses ini. Coba lagi dengan rekaman yang lebih singkat.",
+      aiMixedUp: "AI keliru dengan langkah-langkahnya. Coba lagi.",
+      aiNoSteps: "AI tidak menemukan langkah apa pun di rekaman ini. Coba lagi, atau rekam lebih lama.",
       noAiKey: "Untuk menulis ulang dengan AI, GEMINI_API_KEY harus diatur di server.",
       chooseLanguage: "Pilih bahasa untuk terjemahannya.",
       cantMakeVideo:
@@ -249,11 +285,17 @@ const id: Dictionary = {
       voiceLimit: "Suara AI sudah mencapai batasnya untuk saat ini. Coba lagi nanti, atau buat video dengan teks saja.",
       voiceBusy: "Suara AI tidak merespons. Coba lagi dalam satu menit, atau buat video dengan teks saja.",
       emptyGuide: "Panduan ini kosong. Tambahkan judul dan minimal satu langkah.",
+      titleTooLong: { other: "Judulnya terlalu panjang. Maksimal {n} karakter." },
+      summaryTooLong: { other: "Ringkasannya terlalu panjang. Maksimal {n} karakter." },
+      stepTooLong: { other: "Langkah {n} terlalu panjang. Persingkat judul, penjelasan, atau tipsnya." },
+      tooManySteps: { other: "Langkahnya terlalu banyak. Satu panduan bisa berisi hingga {n} langkah." },
       tooLarge: "Panduan ini terlalu besar untuk diterbitkan. Hapus beberapa tangkapan layar, lalu coba lagi.",
       notFound: "Panduan tidak ditemukan.",
       notYours: "Panduan tidak ditemukan, atau diterbitkan dari browser atau akun lain.",
+      changedElsewhere: "Panduan ini diubah di tempat lain setelah Anda membukanya.",
       cantLoad: "Panduan tidak bisa dimuat. Coba lagi sebentar lagi.",
-      storageFull: "Penyimpanan penuh, jadi panduan baru belum bisa diterbitkan.",
+      cantSave: "Panduan tidak bisa disimpan. Coba lagi sebentar lagi.",
+      storageFull: "Penyimpanan penuh, jadi panduan belum bisa disimpan.",
       storageSetup:
         "Penyimpanan panduan di situs ini belum diatur dengan benar. Jika ini situs Anda, log server menjelaskan apa yang perlu diperbaiki.",
       signInFirst: "Masuk untuk memakai pustaka Anda.",
@@ -376,7 +418,7 @@ const id: Dictionary = {
           title: "Saat Anda menerbitkan",
           text: [
             "Teks dan tangkapan layar panduan disimpan di database kami (Supabase) dan ditampilkan melalui layanan hosting kami (Vercel). Siapa pun yang punya tautannya bisa melihatnya. Kami meminta mesin telusur untuk tidak menampilkan panduan yang diterbitkan. Narasi Anda tidak diterbitkan.",
-            "Anda bisa menghapus panduan dari Panduan saya kapan saja. Salinan tangkapan layarnya bisa tetap ada di jaringan pengiriman kami hingga 5 menit, dan di browser orang yang sudah membukanya.",
+            "Anda bisa menghapus panduan dari Panduan saya kapan saja. Jika Anda memberikan tautan edit pribadinya kepada seseorang, orang itu juga bisa mengubah atau menghapusnya. Salinan tangkapan layarnya bisa tetap ada di jaringan pengiriman kami hingga 5 menit, dan di browser orang yang sudah membukanya.",
           ],
         },
         {
@@ -400,7 +442,7 @@ const id: Dictionary = {
         {
           title: "Mencegah penyalahgunaan",
           text: [
-            "Untuk membatasi seberapa sering layanan ini bisa dipakai, kami menghitung permintaan berdasarkan bentuk teracak dari alamat jaringan Anda. Layanan hosting kami juga menyimpan log teknis untuk waktu singkat.",
+            "Untuk membatasi seberapa sering layanan ini bisa dipakai, kami menghitung permintaan berdasarkan bentuk alamat jaringan Anda (atau nomor akun Anda jika Anda sudah masuk) yang diacak dengan kunci rahasia, lalu menghapus hitungan itu dalam waktu sekitar satu hari. Layanan hosting kami juga menyimpan log teknis untuk waktu singkat.",
           ],
         },
         {
@@ -466,7 +508,7 @@ const id: Dictionary = {
         },
         {
           title: "Terjemahkan",
-          text: "Buka **Tulis ulang dengan AI** dan pilih bahasa untuk menerjemahkan seluruh panduan. Nama tombol tetap seperti yang tampil di layar.",
+          text: "Buka **Tulis ulang dengan AI**, pilih bahasa, lalu pilih **Terjemahkan** untuk menerjemahkan seluruh panduan. Nama tombol tetap seperti yang tampil di layar.",
         },
         {
           title: "Bagikan tautannya",

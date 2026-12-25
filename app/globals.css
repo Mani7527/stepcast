@@ -63,6 +63,13 @@
   }
 }
 
+/* A phone held sideways, or a small embed: words go beside the picture, because the picture needs the height. */
+@custom-variant sideways (@media (max-height: 30rem) and (min-width: 35rem));
+/* The same, however narrow it is: buttons move closer together. */
+@custom-variant low (@media (max-height: 30rem));
+/* A phone held upright: lines are short, and there is height to spare. */
+@custom-variant upright (@media (max-width: 40rem) and (min-height: 35rem));
+
 @theme {
   --leading-hero: 1.02;
 }
@@ -119,12 +126,13 @@
   body {
     background: var(--canvas);
     color: var(--ink);
+    overflow-wrap: break-word; /* with enlarged text, one long word mustn't make the page wider than the phone */
   }
   :focus-visible {
     outline: 3px solid var(--brand);
     outline-offset: 2px;
   }
-  button:not(:disabled),
+  button:not(:disabled, [aria-disabled="true"]),
   summary {
     cursor: pointer;
   }
@@ -169,6 +177,21 @@
   &:disabled,
   &[aria-disabled="true"] {
     opacity: 0.5;
+  }
+}
+
+/* What just happened, above a list that can be longer than the window: it stays in view. */
+@utility status {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 10;
+  overflow-wrap: anywhere;
+  &:not(:empty) {
+    margin-top: 0.75rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    padding: 0.5rem 0.75rem;
   }
 }
 

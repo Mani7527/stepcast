@@ -6,7 +6,7 @@ const dev = process.env.NODE_ENV === "development";
  * Pages are prerendered, so scripts can't carry a per-request nonce ('unsafe-inline' is needed for Next.js's own
  * inline scripts). User text is escaped before it reaches HTML; this policy is the second line of defence.
  */
-const csp = (frameAncestors: string) =>
+const csp = (framing: string[]) =>
   [
     "default-src 'self'",
     `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
@@ -18,7 +18,7 @@ const csp = (frameAncestors: string) =>
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    `frame-ancestors ${frameAncestors}`,
+    ...framing,
   ].join("; ");
 
 const nextConfig: NextConfig = {
@@ -35,9 +35,10 @@ const nextConfig: NextConfig = {
           { key: "Permissions-Policy", value: "camera=(), geolocation=(), payment=(), usb=(), microphone=(self), display-capture=(self)" },
         ],
       },
-      // Only the embed player may be shown inside other sites.
-      { source: "/((?!embed/).*)", headers: [{ key: "Content-Security-Policy", value: csp("'self'") }] },
-      { source: "/embed/:path*", headers: [{ key: "Content-Security-Policy", value: csp("*") }] },
+      // Only the embed player may be shown inside other pages. It gets no directive for that, because even "*" leaves out
+      // files opened from disk, sandboxed frames and apps with an address scheme of their own.
+      { source: "/((?!embed/[^/]+$).*)", headers: [{ key: "Content-Security-Policy", value: csp(["frame-ancestors 'self'"]) }] },
+      { source: "/embed/:id", headers: [{ key: "Content-Security-Policy", value: csp([]) }] },
     ];
   },
   turbopack: {

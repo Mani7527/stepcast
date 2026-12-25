@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Player from "@/components/Player";
 import { CountView } from "@/components/Reactions";
-import { withImageUrls } from "@/lib/format";
+import { plainText, withImageUrls } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import { langProps } from "@/lib/languages";
 import { getGuide } from "@/lib/store";
@@ -23,7 +23,7 @@ export default async function Embed({ params }: PageProps<"/[lang]/embed/[id]">)
   return (
     <main className="flex h-dvh flex-col">
       <h1 className="sr-only" {...langProps(guide.lang)}>
-        {guide.title}
+        {plainText(guide.title)}
       </h1>
       <CountView id={id} />
       <div className="min-h-0 flex-1">

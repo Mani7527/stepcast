@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import { LANG_AGE_S, LANG_COOKIE, type Locale, LOCALE_NAMES, LOCALES, localPath, splitPath } from "@/lib/i18n/config";
 import { useI18n } from "./I18n";
+import { useMenu } from "./useMenu";
 
 /** Remember the choice, then open the same page in that language. */
 function choose(lang: Locale, now: Locale) {
@@ -18,25 +18,7 @@ function choose(lang: Locale, now: Locale) {
 /** The language of the site. A guide keeps the language it was written in. */
 export default function LanguageMenu() {
   const { lang, t } = useI18n();
-  const menu = useRef<HTMLDetailsElement>(null);
-
-  // The list covers half of a phone's screen, so a tap next to it closes it. So does Escape.
-  useEffect(() => {
-    const onPointer = (e: PointerEvent) => {
-      if (menu.current?.open && !menu.current.contains(e.target as Node)) menu.current.open = false;
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || !menu.current?.open) return;
-      menu.current.open = false;
-      menu.current.querySelector("summary")?.focus();
-    };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, []);
+  const { menu, close } = useMenu();
 
   return (
     // On a phone the list hangs from the header's edge: its button can be anywhere, because the header wraps.
@@ -49,14 +31,14 @@ export default function LanguageMenu() {
         <span className="sr-only">{t.common.language}: </span>
         <span className="sr-only sm:not-sr-only">{LOCALE_NAMES[lang]}</span>
       </summary>
-      <ul className="absolute end-4 z-20 mt-2 w-56 sm:end-0 rounded-lg border border-line bg-surface p-1 shadow-lg">
+      <ul className="absolute end-4 z-30 mt-2 w-56 sm:end-0 rounded-lg border border-line bg-surface p-1 shadow-lg">
         {LOCALES.map((l) => (
           <li key={l}>
             <button
               lang={l}
               aria-current={l === lang || undefined}
               onClick={() => {
-                menu.current!.open = false;
+                close();
                 choose(l, lang);
               }}
               className="w-full rounded px-3 py-2 text-start hover:bg-sunken aria-[current]:font-bold"

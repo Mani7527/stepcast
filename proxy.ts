@@ -38,5 +38,5 @@ export const config = {
   // Everything but the API and files. Anything else has to pass here, because app/[lang] would take "/foo.png" for a
   // language.
   matcher:
-    "/((?!api/|_next/|_vercel/|sample/|g/[^/]+/img/|(?:g/)?[^/]+/opengraph-image$|(?:icon\\.svg|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest)$).*)",
+    "/((?!api/|_next/|_vercel/|sample/|g/[^/]+/img/|(?:g/)?[^/]+/opengraph-image$|(?:icon\\.svg|favicon\\.ico|apple-icon\\.png|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest)$).*)",
 };

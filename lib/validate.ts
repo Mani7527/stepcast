@@ -19,16 +19,17 @@ export function cleanHighlight(h: unknown): Highlight | null {
 /** Screenshots are JPEG data URLs made in the browser; PNG/WebP are accepted too. */
 const IMAGE_RE = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 /** ~1.1 MB of image data — far above a 1280px JPEG screenshot. */
-export const MAX_IMAGE_CHARS = 1_500_000;
+const MAX_IMAGE_CHARS = 1_500_000;
 
 export function cleanImage(v: unknown): string | null {
   return typeof v === "string" && v.length <= MAX_IMAGE_CHARS && IMAGE_RE.test(v) ? v : null;
 }
 
-/** Coerce to a string and cap its length. */
-export function text(v: unknown, max: number): string {
-  if (v === null || v === undefined) return "";
-  return (typeof v === "string" ? v : String(v)).slice(0, max);
+/** Coerce to a string that the database can store, and cap its length if a limit is given. */
+export function text(v: unknown, max = Infinity): string {
+  if (v === undefined || typeof v === "object") return ""; // null as well
+  // Postgres takes neither a NUL character nor half an emoji, which is what cutting can leave.
+  return String(v).slice(0, max).replaceAll("\0", "").toWellFormed();
 }
 
 /**

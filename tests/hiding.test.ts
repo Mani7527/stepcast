@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { applyCoverings, byPicture, fingerprint, flagExposed, forget, type Made, remember, type Target, withPublic } from "@/lib/hiding";
+import { applyCoverings, byPicture, fingerprint, flagExposed, forget, type Made, recall, remember, type Target, withPublic } from "@/lib/hiding";
 import { covers, sameSpot } from "@/lib/redact";
 import type { Flag, Work } from "@/lib/types";
 
@@ -45,6 +45,14 @@ describe("areas", () => {
     expect(covers(box(10.5, 10), box(10, 10))).toBe(true); // a drag that starts a little late
     expect(covers(box(15, 10), box(10, 10))).toBe(false);
     expect(covers(box(50, 50), box(10, 10))).toBe(false);
+  });
+  it("aren't covered while a line of text can be left over at a side", () => {
+    const list = box(10, 10, 40, 80);
+    const less = (x: number, y: number, right: number, below: number) => box(10 + x, 10 + y, 40 - x - right, 80 - y - below);
+    for (const n of [0, 1, 2, 3]) {
+      const at = (by: number) => [0, 1, 2, 3].map((i) => (i === n ? by : 0)) as [number, number, number, number];
+      expect([covers(less(...at(1)), list), covers(less(...at(1.5)), list)]).toEqual([true, false]);
+    }
   });
   it("are the same spot when about half of the second is in the first", () => {
     expect(sameSpot(box(12, 12), box(10, 10))).toBe(true);
@@ -130,6 +138,39 @@ describe("taking it back", () => {
   });
 });
 
+describe("'They're fine', taken back", () => {
+  it("makes the browser remember again what that was said of, and nothing else", () => {
+    hide(work([]), [flag("A"), { image: "A", area: box(60, 60), what: "phone" }]);
+    const [first, second] = flagExposed(work([])).flags;
+    recall([first, second]); // nobody had said it
+    forget([first]);
+    expect(shown("A")).toEqual([60]);
+    recall([first, second]);
+    recall([first, second]);
+    expect(shown("A").sort()).toEqual([10, 60]);
+    // Said in another tab this time, where the marks are others. Here, only something else is undone.
+    forget(flagExposed(work([])).flags);
+    recall([first, second]);
+    expect(shown("A")).toEqual([]);
+  });
+
+  it("does the same for the AI's marks, as far as something had been hidden there", () => {
+    const own = [flag("A"), flag("A", box(60, 60))];
+    hide(work(own), [own[0]]);
+    forget(own);
+    recall(own);
+    expect(shown("A")).toEqual([10]);
+  });
+
+  it("isn't meant when a smaller box has taken the place of the one that was marked", () => {
+    hide(work([]), [{ image: "A", area: box(10, 10, 20, 10), what: "" }], "1");
+    const marked = flagExposed(work([]));
+    const second = hide(marked, [{ image: "A", area: box(12, 10, 12, 10), what: "" }], "2");
+    recall(marked.flags); // Undo
+    expect(flagExposed(second)).toBe(second); // and Redo
+  });
+});
+
 describe("the same screenshot in two tabs", () => {
   // Tab 1 hides something at 10 in picture A, and tab 2 something at 60. Neither has seen what the other did.
   const both = () => {
@@ -156,8 +197,15 @@ describe("the same screenshot in two tabs", () => {
   it("doesn't lose a small detail at the edge of a big one", () => {
     hide(work([]), [{ image: "A", area: box(10, 10, 2, 10), what: "" }], "1");
     hide(work([]), [{ image: "A", area: box(10, 10, 40, 10), what: "" }], "2");
-    hide(work([]), [{ image: "A", area: box(12.5, 10, 37.5, 10), what: "" }], "3"); // nearly all of the big one
+    hide(work([]), [{ image: "A", area: box(10.9, 10, 39.1, 10), what: "" }], "3"); // nearly all of the big one
     expect([shown("A2"), shown("A3")]).toEqual([[], [10]]);
+  });
+
+  it("knows two big ones apart when each of them leaves something in view", () => {
+    // Columns 1 to 19 of a table, and then 2 to 20.
+    hide(work([]), [{ image: "A", area: box(12, 20, 76, 40), what: "" }], "1");
+    hide({ ...work([]), frames: [{ t: 0, dataUrl: "A1" }] }, [{ image: "A1", area: box(16, 20, 76, 40), what: "" }], "2");
+    expect([shown("A12"), shown("A1"), shown("A").sort()]).toEqual([[], [16], [12, 16]]);
   });
 
   it("takes the author's word only for what was pointed out", () => {
@@ -214,6 +262,16 @@ describe("what this browser remembers of it", () => {
 
   it("doesn't grow when the same spot is hidden and taken back again and again", () => {
     for (let n = 0; n < 5; n++) hide(work([]), [flag("A", box(10 + n / 10, 10))], String(n));
+    expect(known().map((s) => s.hidden.length)).toEqual([1]);
+  });
+
+  it("doesn't grow either when 'They're fine' is said and taken back again and again", () => {
+    hide(work([]), [flag("A")]);
+    const marks = [flag("A"), flag("A", box(9, 9, 12, 12))]; // both are about the same spot
+    for (let n = 0; n < 5; n++) {
+      forget(marks);
+      recall(marks);
+    }
     expect(known().map((s) => s.hidden.length)).toEqual([1]);
   });
 

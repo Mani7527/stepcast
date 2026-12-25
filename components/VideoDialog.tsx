@@ -18,7 +18,7 @@ const VOICES = [
 
 interface Props {
   guide: Guide;
-  /** Making a video has begun, or has ended. */
+  /** True from the start of a video until it is downloaded or not wanted any more: nothing may take this dialog away then. */
   onBusy: (on: boolean) => void;
   onClose: () => void;
 }
@@ -31,6 +31,12 @@ export default function VideoDialog({ guide, onBusy, onClose }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [url, setUrl] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
+  const held = useRef(false);
+  const hold = (on: boolean) => {
+    if (held.current === on) return;
+    held.current = on;
+    onBusy(on);
+  };
 
   const dialog = useRef<HTMLDialogElement>(null);
   const shown = useRef(false);
@@ -54,23 +60,24 @@ export default function VideoDialog({ guide, onBusy, onClose }: Props) {
 
   async function start() {
     if (progress) return;
-    onBusy(true);
+    hold(true);
     setError(null);
-    abort.current = new AbortController();
+    const { signal } = (abort.current = new AbortController());
     setProgress({ stage: "starting", fraction: 0 });
     try {
       const blob = await makeVideo({
         guide,
         voice: voice || null,
-        signal: abort.current.signal,
+        signal,
         onProgress: (stage, fraction) => setProgress({ stage, fraction }),
       });
+      signal.throwIfAborted(); // the dialog was closed at the last moment
       setUrl(URL.createObjectURL(blob));
     } catch (e) {
       if ((e as Error).name !== "AbortError") setError(explain(e));
+      hold(false);
     } finally {
       setProgress(null);
-      onBusy(false);
     }
   }
 
@@ -83,6 +90,7 @@ export default function VideoDialog({ guide, onBusy, onClose }: Props) {
         abort.current?.abort();
         if (url) URL.revokeObjectURL(url);
         onClose();
+        if (url) hold(false);
       }}
       className="m-auto w-[calc(100vw-2rem)] max-w-xl rounded-xl border border-line bg-surface p-6 text-ink backdrop:bg-[#06201bcc]"
     >
@@ -100,7 +108,14 @@ export default function VideoDialog({ guide, onBusy, onClose }: Props) {
             <button className="btn" onClick={(e) => e.currentTarget.closest("dialog")?.close()}>
               {t.common.close}
             </button>
-            <a ref={save} className="btn-primary" href={url} download={`${slugify(guide.title)}.mp4`}>
+            {/* Not before the click has done its work: this dialog can be gone after that. */}
+            <a
+              ref={save}
+              className="btn-primary"
+              href={url}
+              download={`${slugify(guide.title)}.mp4`}
+              onClick={() => setTimeout(() => hold(false))}
+            >
               {t.video.download}
             </a>
           </div>

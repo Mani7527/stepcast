@@ -208,7 +208,7 @@ export default function Player({ guide, fill = false, takeFocus = false }: Props
             {aloud && hasVoice ? t.stopReading : t.readAloud}
           </button>
         )}
-        <div className="ms-auto flex items-center gap-2 low:gap-1.5">
+        <div className="ms-auto flex flex-wrap items-center justify-end gap-2 low:gap-1.5 sideways:flex-nowrap">
           <span className="whitespace-nowrap text-faint tabular-nums">
             {put(t.position, { n: number(site.lang, i + 1), total: number(site.lang, steps.length) })}
           </span>

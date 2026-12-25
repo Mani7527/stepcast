@@ -152,4 +152,41 @@ describe("the dialog for videos", () => {
     await pause();
     expect(button(ui.video.download)).toBeUndefined();
   });
+
+  const shut = () => {
+    dialog().close();
+    dialog().dispatchEvent(new Event("close"));
+  };
+
+  it("can't be taken away while a finished video waits to be downloaded", async () => {
+    vi.mocked(makeVideo).mockResolvedValue(new Blob(["x"]));
+    for (const downloaded of [true, false]) {
+      const onBusy = vi.fn();
+      show(<VideoDialog guide={guide} onBusy={onBusy} onClose={() => {}} />);
+      await press(ui.video.make);
+      const link = await until(() => button(ui.video.download));
+      await pause();
+      expect(onBusy.mock.calls).toEqual([[true]]);
+      link.addEventListener("click", (e) => e.preventDefault());
+      if (downloaded) {
+        link.click();
+        expect(onBusy).toHaveBeenCalledTimes(1); // the browser hasn't seen to the click yet
+        await until(() => onBusy.mock.calls.length === 2);
+      }
+      shut();
+      expect(onBusy.mock.calls).toEqual([[true], [false]]);
+      close();
+    }
+  });
+
+  it("doesn't wait for a video that was ready just when the dialog was closed", async () => {
+    let done!: (video: Blob) => void;
+    vi.mocked(makeVideo).mockReturnValue(new Promise((r) => (done = r)));
+    const onBusy = vi.fn();
+    show(<VideoDialog guide={guide} onBusy={onBusy} onClose={() => {}} />);
+    await press(ui.video.make);
+    shut();
+    done(new Blob(["x"]));
+    await until(() => onBusy.mock.calls.join() === "true,false");
+  });
 });

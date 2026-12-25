@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Link from "@/components/Link";
 import Studio from "@/components/Studio";
 import { draftKey, editKey, listDrafts, loadDraft, newWriter, removeDraft, saveDraft } from "@/lib/drafts";
-import { remember } from "@/lib/hiding";
+import { flagExposed, remember } from "@/lib/hiding";
 import { findPublished, forgetDeleted, forgetPublished, rememberPublished } from "@/lib/history";
 import { type Locale, LOCALES } from "@/lib/i18n/config";
 import { count, fill } from "@/lib/i18n/format";
@@ -37,6 +37,7 @@ vi.mock("@/lib/redact", async (real) => ({
     return `${url}-${starts}`;
   },
 }));
+vi.mock("@/lib/video", () => ({ canMakeVideo: () => true, makeVideo: async () => new Blob(["x"]) }));
 vi.mock("@/lib/capture", async (real) => ({
   ...(await real<object>()),
   sampleVideoFile: async () => drawing.frames,
@@ -696,8 +697,27 @@ describe("a guide whose link was deleted in 'My guides'", () => {
     await until(() => calls.length);
     forgetDeleted(ID);
     wait.give(answer({ id: ID, updatedAt: "2026-12-24T00:00:00.000Z" }));
-    await says(t.updatedCopied);
+    expect((await anew()).title).toBe("Mine"); // and not "Updated": this is the only copy now
     expect(findPublished(ID)).toBeNull();
+  });
+
+  it("doesn't come back with the late answer to a new link either, but does when it is published again", async () => {
+    forgetDeleted(ID); // some time ago
+    await open(guide("T"));
+    let wait = later();
+    server(() => wait.reply);
+    await press(t.publish);
+    await until(() => calls.length);
+    forgetDeleted(ID); // with an account, the list knows a guide as soon as the server does
+    wait.give(answer(stored));
+    expect((await anew()).title).toBe("T");
+    expect(findPublished(ID)).toBeNull();
+    // The same key leads to the same link.
+    wait = later();
+    await press(t.publish);
+    wait.give(answer(stored));
+    await until(() => button(t.update));
+    expect(findPublished(ID)).toMatchObject({ title: "T", deleteToken: KEY });
   });
 
   it("still has its link when it was only taken off the list", async () => {
@@ -720,9 +740,24 @@ describe("a guide whose link was deleted in 'My guides'", () => {
     await pause();
     expect(button(t.update)).toBeTruthy();
     wait.give(answer({}, 500));
-    await idle();
+    await anew(); // as soon as that is over
+  });
+
+  it("waits until a finished video is downloaded, or not wanted any more", async () => {
+    await open(guide("Mine"), { id: ID, base: null });
+    await press(t.exportVideo);
+    await press(ui.video.make);
+    await until(() => button(ui.video.download));
+    forgetDeleted(ID);
     back();
+    await pause();
+    expect(button(ui.video.download)).toBeTruthy();
+    expect(leave()).toBe("asks"); // it took a while to make
+    const dialog = document.querySelector("dialog")!;
+    dialog.close();
+    dialog.dispatchEvent(new Event("close"));
     await anew();
+    expect(document.querySelector("dialog")).toBeNull();
   });
 });
 
@@ -931,6 +966,35 @@ describe("the AI and private details", () => {
     await press(t.undo);
     await until(() => title() === "T");
     expect(marks()).toBe(0);
+  });
+
+  it("takes a second go at the same spot in place of the first one", async () => {
+    const file = files();
+    await open(guide("T"));
+    const cover = await byHand();
+    cover(10);
+    await says(t.hidden);
+    await press(t.undo);
+    await until(() => button(t.hideAll));
+    cover(14); // nobody draws the same box twice: this one leaves a strip of the first in view
+    await until(() => !button(t.hideAll));
+    await press("Markdown");
+    expect([questions.length, file.mock.calls.length]).toEqual([0, 1]);
+  });
+
+  it("points out in other guides what 'They're fine' was said of, once that is undone", async () => {
+    await open(guide("T"));
+    (await byHand())(10);
+    await says(t.hidden);
+    await press(t.undo);
+    const other = () => flagExposed({ guide: guide("Other"), frames: [], flags: [] }).flags.length;
+    await until(() => button(t.hideAll));
+    await press(t.keepAll);
+    await until(() => !button(t.hideAll));
+    expect(other()).toBe(0);
+    await press(t.undo);
+    await until(() => button(t.hideAll));
+    expect(other()).toBe(1);
   });
 
   it("covers one area after the other: the picture is another one after the first, and the second would get lost", async () => {

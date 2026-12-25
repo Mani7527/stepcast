@@ -8,8 +8,8 @@ import { copyText } from "@/lib/clipboard";
 import { draftKey } from "@/lib/drafts";
 import { AppError } from "@/lib/errors";
 import { download, embedCode, plainText, slugify, toHtml, toMarkdown } from "@/lib/format";
-import { applyCoverings, byPicture, flagExposed, forget, type Made, remember, type Target, withPublic } from "@/lib/hiding";
-import { editLink, findPublished, rememberPublished } from "@/lib/history";
+import { applyCoverings, byPicture, flagExposed, forget, type Made, recall, remember, type Target, withPublic } from "@/lib/hiding";
+import { editLink, findPublished, rememberPublished, watchDeleted } from "@/lib/history";
 import { count, date, fill, list, number, plural, seconds } from "@/lib/i18n/format";
 import { rich } from "@/lib/i18n/rich";
 import { newKey, uid } from "@/lib/keys";
@@ -172,6 +172,7 @@ export default function Editor(props: Props) {
   const travel = (step: typeof undoStep) => {
     const to = step(history, work);
     if (!to) return;
+    recall(to.value.flags);
     const next = flagExposed(to.value); // Undo brings back what was hidden
     setHistory(to.history);
     replace(next, true);
@@ -331,6 +332,7 @@ export default function Editor(props: Props) {
         remember(made, []); // they can come back, with the public version
         body = JSON.stringify({ ...shared, steps: small });
       }
+      const wasDeletedSince = watchDeleted();
       let answer: { id: string; deleteToken?: string | null; updatedAt: string | null };
       try {
         const token = key ?? known?.deleteToken;
@@ -356,7 +358,8 @@ export default function Editor(props: Props) {
       const url = `${shareBase()}/g/${id}`;
       const token = (update ? known?.deleteToken : answer.deleteToken) ?? null;
       // Another tab can have deleted the guide in the meantime: then it isn't on the list any more, and mustn't come back.
-      const entry = update ? findPublished(id) : { id, url, at: new Date().toISOString(), deleteToken: token, from: draft };
+      const fresh = { id, url, at: new Date().toISOString(), deleteToken: token, from: draft };
+      const entry = update || wasDeletedSince(id) ? findPublished(id) : fresh;
       const stored = !entry || rememberPublished({ ...entry, title: guide.title, version: answer.updatedAt });
       const changeable = !token ? (update ? "inAccount" : "noKey") : stored ? "canChange" : "keyNotSaved";
       const copied = await copyText(url);

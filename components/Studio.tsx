@@ -1148,7 +1148,7 @@ export default function Studio({ languages }: { languages: Record<string, string
             onBusy={(on) => {
               busy.current += on ? 1 : -1;
               guardLeaving(busy, busy.current > 0);
-              if (!on) void findOwnLink(); // it had to wait until now
+              if (!on) void startAnew().then(findOwnLink); // these had to wait until now
             }}
             onChange={(work, typing) => change(phase.open.session, work, typing)}
             onSending={(key) => beforeSending(phase.open.session, key)}

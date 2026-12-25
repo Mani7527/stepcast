@@ -98,6 +98,13 @@ export function forgetDeleted(id: string) {
   } catch {}
 }
 
+/** Tells whether a guide has been deleted since this was called. One that is published again has its old id again. */
+export function watchDeleted() {
+  const times = (list: unknown[], id: string) => list.filter((d) => d === id).length;
+  const before = deletedIds();
+  return (id: string) => times(deletedIds(), id) > times(before, id);
+}
+
 /** Whether somebody deleted this guide in this browser. `id` can also be where its draft was before it had a link. */
 export const wasDeleted = (id: string) => deletedIds().includes(id) && !findPublished(id) && !findLink({ from: id });
 

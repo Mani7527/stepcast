@@ -118,13 +118,31 @@ export function remember(made: Made, flags: Flag[]) {
   saveShots(shots);
 }
 
+/** What "They're fine" made this browser forget, for each mark it was said of. Undo can take that back. */
+const letGo = new WeakMap<Flag, Detail[]>();
+
 /** The author looked at these marks and says that what is there can stay visible. */
 export function forget(flags: Flag[]) {
   const shots = readShots();
-  const fine = [...byPicture(flags)].flatMap(([image, marks]) =>
-    exposed(image, shots).filter((d) => marks.some((f) => covers(f.area, d.area))),
-  );
+  const fine = flags.flatMap((f) => {
+    const there = exposed(f.image, shots).filter((d) => covers(f.area, d.area));
+    letGo.set(f, there);
+    return there;
+  });
   if (fine.length > 0) saveShots(shots.map((s) => ({ ...s, hidden: s.hidden.filter((d) => !fine.includes(d)) })));
+}
+
+/** These marks are there again after Undo. If the author had said that they are fine, that isn't so any more. */
+export function recall(flags: Flag[]) {
+  const again = flags.filter((f) => letGo.get(f)?.length);
+  if (again.length === 0) return;
+  const shots = readShots();
+  for (const f of again) {
+    const hidden = shots.find((s) => s.pictures[fingerprint(f.image)])?.hidden;
+    hidden?.push(...letGo.get(f)!.filter((d) => !hidden.includes(d)));
+    letGo.delete(f);
+  }
+  saveShots(shots);
 }
 
 /** Points out what was hidden and can be seen here. The same object when there is nothing new to point out. */

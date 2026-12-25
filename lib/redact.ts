@@ -24,8 +24,16 @@ export function areaFrom(a: { x: number; y: number }, b: { x: number; y: number 
 const shared = (a: Area, b: Area) =>
   Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
-/** Whether hiding `by` also hides `area`. A drag seldom reaches every last pixel of the AI's box, so nearly all of it will do. */
-export const covers = (by: Area, area: Area) => shared(by, area) >= 0.9 * area.w * area.h;
+/** A strip this wide (percent of the image) is too narrow for a line of text. */
+const MAX_STRIP = 1;
+
+/**
+ * Whether hiding `by` also hides `area`. A drag seldom reaches every last pixel of the AI's box, so nearly all of it will do.
+ * But a tenth of a long list is a line or two, so what is left over at a side may only be a narrow strip.
+ */
+export const covers = (by: Area, area: Area) =>
+  shared(by, area) >= 0.9 * area.w * area.h &&
+  Math.max(by.x - area.x, by.y - area.y, area.x + area.w - by.x - by.w, area.y + area.h - by.y - by.h) <= MAX_STRIP;
 
 /** Whether `by` is another go at `area`: around the same thing, but nobody draws the same box twice. */
 export const sameSpot = (by: Area, area: Area) => shared(by, area) >= 0.4 * area.w * area.h;

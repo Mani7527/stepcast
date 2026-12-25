@@ -1,5 +1,19 @@
 # How StepCast works
 
+## At a glance
+
+```
+Browser                                                     Server (Next.js on Vercel)
+screen ─► compare 320×180 thumbnails, keep changed screens
+mic ───► live captions, with recorded audio as a fallback
+          └─ up to 24 small screenshots + transcript ──────► /api/generate ─► Gemini (JSON schema)
+editor ◄── steps, ring positions, private details ◄─────────┘
+  ├─ rewrite or translate ─────────────────────────────────► /api/rewrite  ─► Gemini (text only)
+  ├─ video: canvas ─► WebCodecs ─► MP4 ◄── voice ───────────  /api/voice    ─► Gemini speech
+  └─ publish, update, delete ──────────────────────────────► /api/guides   ─► Supabase Postgres
+reader ─► /g/[id] share page, /embed/[id] walkthrough
+```
+
 ## Key-frame detector
 
 In `lib/capture.ts`.
@@ -37,6 +51,8 @@ In `lib/capture.ts`.
 
 The interface comes in nine languages, without a translation library. `lib/i18n/` has one file of texts per language, and a page sends the browser only the language it shows (4 to 6 KB compressed).
 
+![The home page in Arabic, with the whole layout mirrored](screenshots/arabic.jpg)
+
 - **Addresses:** English lives at `/studio`, the others at `/hi/studio`, `/ar/studio` and so on, all built ahead of time. Each has its own title, description and share card, and names the other versions with `hreflang` and in the sitemap, so that a search engine can offer people theirs. `proxy.ts` sends a visitor to the language their browser asks for. A language picked in the menu is remembered in a cookie for a year and comes first.
 - **Guides keep their own language.** A shared link is the same for everyone. The buttons around the guide follow the reader; its text keeps the language and direction it was written in.
 - **Right to left:** the layout says start and end instead of left and right, so Arabic mirrors without styles of its own. Screenshots, rings and hidden areas are not mirrored, because they are places in a picture.
@@ -69,3 +85,22 @@ Every published guide has a random 120-bit key. The browser makes it up and keep
 ## Accounts
 
 Sign-in uses OAuth with PKCE and a one-time state, without a library. The session is a signed, HTTP-only cookie holding a name, a picture and an account number; there is no user table, and no email address is requested. Sign-in buttons appear only when a provider's keys are set.
+
+## Security and privacy
+
+- Every API validates and caps its input, and the renderers check stored data again before it reaches HTML.
+- A content security policy covers every page, and only the embed can be framed by other sites.
+- Keys stay on the server. The database has row-level security with no policies, so its public key can read nothing.
+- The limits on using the AI and on publishing are counted in Postgres, so they hold across all server instances. They store keyed hashes instead of IP addresses and account numbers, deleted daily once they run out.
+- Published guides ask search engines not to index them. The [privacy page](https://stepcast.manikesh.online/privacy) says what is stored and sent.
+
+## Limits
+
+- Recordings are up to 5 minutes. Recording needs a desktop browser; live captions need Chrome or Edge.
+- Video export needs a browser with WebCodecs: recent desktop Chrome, Edge or Safari.
+- Checked in Chrome and in WebKit, Safari's engine. Firefox is untested.
+- The app's eight translations were written with AI, and no native speaker has checked them yet. Corrections are welcome: each language is one file in `lib/i18n/`.
+- Hiding something by hand needs a mouse or a finger. What the AI points out can be hidden from the keyboard.
+- In ten minutes, one account or, without one, one network address can have 12 guides written, 30 texts rewritten and 80 pieces of voice-over made, and can publish or update 20 times. The free Gemini tier has daily limits of its own, the AI voice most of all.
+- A free Supabase database has room for a few hundred guides. New ones are refused at 350 MB, so that it never fills up and existing links keep working.
+- After a guide is deleted, cached screenshots can be served for up to 5 more minutes.

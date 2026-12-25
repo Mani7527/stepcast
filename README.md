@@ -2,48 +2,46 @@
 
 [![CI](https://github.com/Mani7527/stepcast/actions/workflows/ci.yml/badge.svg)](https://github.com/Mani7527/stepcast/actions/workflows/ci.yml)
 
-**Show it once, share the guide.** Record your screen while you explain a task, and StepCast turns it into a step-by-step guide with screenshots that you can edit, translate, share, embed or export as a narrated video.
+**Show a task once, and get a step-by-step guide you can share.**
 
-- **Try it:** https://stepcast.manikesh.online (no account needed)
-- **Video walkthrough** of the first version: https://youtu.be/vmmhWS6k_P0
+StepCast turns a screen recording into a written guide. Record your screen while you explain how to do something. StepCast picks the screenshots that matter, and AI writes the steps and marks where to click. You check the guide, hide anything private and share it with a link.
 
-![A new guide in the StepCast editor, which points out the email addresses and phone numbers in a screenshot](docs/screenshots/editor.jpg)
+It's for anyone who keeps explaining the same thing, whether to customers, new colleagues or students.
 
-## What it does
+**Try it: [stepcast.manikesh.online](https://stepcast.manikesh.online)** (free, no account needed). You can also open [an example guide](https://stepcast.manikesh.online/example) or watch [a video of the first version](https://youtu.be/vmmhWS6k_P0).
 
-- **Records or takes a video.** The browser compares frames as you go and keeps only the moments the screen changed. The video is never uploaded.
-- **Writes the guide.** AI reads the screenshots with your narration, writes 3 to 12 steps with exact button names, and rings the element to click.
-- **Hides private details.** It points out emails, phone numbers and keys. Hide them all at once, or drag over anything else, and the pixels are replaced.
-- **Writes guides in 26 languages.** Narrate in one, write in another, and translate a finished guide without recording it again.
-- **Its own screens come in 9:** English, Hindi, Spanish, Brazilian Portuguese, French, German, Indonesian, Arabic (mirrored, right to left) and Japanese. It follows the browser, and the menu at the top of every page remembers another choice.
-- **Edits like a real editor.** Undo and redo, drag to reorder, swap screenshots, move the ring, AI rewrites. Every unfinished guide is saved as you type.
-- **Stays up to date.** Edit a guide after publishing it, in any browser that has its private edit link; the address stays the same. Two people can't overwrite each other unawares.
-- **Goes anywhere.** A share page with a guided walkthrough and read-aloud, an embed for other sites, an MP4 with an AI voice, PDF, HTML and Markdown.
-- **Shows what helps.** View counts and "did this help?" answers, without an account or tracking cookies.
-- **Accessible.** The editor and the walkthrough work from the keyboard, and automated WCAG 2.2 AA checks (axe) pass on every page, in light and dark.
-- **Accounts are optional.** Sign in with Google or GitHub to see your guides on every device.
+![The StepCast editor: a step with its screenshot, a red ring around the name to click, and the email addresses and phone numbers marked as private details](docs/screenshots/editor.jpg)
 
-| Guided walkthrough, and the site in Arabic | Phone, dark mode |
+## How to use it
+
+1. **Record.** Share your screen and talk through the task, or upload a video. The video never leaves your browser: only key screenshots and your narration go to the AI.
+2. **Check.** Edit the text, swap screenshots and move the red rings. StepCast points out the email addresses, phone numbers and secret keys it finds in them, and hides them with one click.
+3. **Share.** Publish a link, put the guide on your own website, or export it as a video with an AI voice, a PDF, a web page or Markdown.
+
+## What else it does
+
+- **Languages:** talk in one language and get the guide in another. StepCast writes guides in 26 languages, and the app itself comes in 9, including Hindi, Arabic and Japanese.
+- **Walkthrough:** readers can play a guide step by step, with a zoom on what to click, or have it read aloud.
+- **Updates:** change a guide after publishing it, and the link stays the same.
+- **Feedback:** see how often a guide was opened and whether it helped, without tracking cookies.
+- **Accessibility:** the editor and the walkthrough work from the keyboard, and every page passes automated WCAG 2.2 AA checks.
+
+| Walkthrough | On a phone, in dark mode |
 |---|---|
-| ![Walkthrough zoomed in on the button to click](docs/screenshots/walkthrough.jpg)<br><br>![The home page in Arabic, with the whole layout mirrored](docs/screenshots/arabic.jpg) | ![The home page on a phone in dark mode](docs/screenshots/phone.jpg) |
+| ![The walkthrough, zoomed in on the button to click](docs/screenshots/walkthrough.jpg) | ![The home page on a phone in dark mode](docs/screenshots/phone.jpg) |
 
-## How it works
+## Good to know
 
-```
-Browser                                                     Server (Next.js on Vercel)
-screen ─► compare 320×180 thumbnails, keep changed screens
-mic ───► live captions, with recorded audio as a fallback
-          └─ up to 24 small screenshots + transcript ──────► /api/generate ─► Gemini (JSON schema)
-editor ◄── steps, ring positions, private details ◄─────────┘
-  ├─ rewrite or translate ─────────────────────────────────► /api/rewrite  ─► Gemini (text only)
-  ├─ video: canvas ─► WebCodecs ─► MP4 ◄── voice ───────────  /api/voice    ─► Gemini speech
-  └─ publish, update, delete ──────────────────────────────► /api/guides   ─► Supabase Postgres
-reader ─► /g/[id] share page, /embed/[id] walkthrough
-```
+- Recordings can be up to 5 minutes long and need a desktop browser. Finished guides open on phones, too.
+- The AI can miss a private detail, so look at every screenshot before you publish.
+- StepCast is tested in Chrome and in WebKit, Safari's engine. Firefox is untested.
+- AI translated the app, and no native speaker has checked the translations yet.
 
-The interesting parts (the key-frame detector, prompt design, in-browser video, access control) are explained in **[How StepCast works](docs/how-it-works.md)**.
+The other limits are in [How StepCast works](docs/how-it-works.md#limits).
 
-**Built with** Next.js 16 (App Router, Cache Components), React 19, TypeScript, Tailwind CSS 4, Gemini, Supabase Postgres, WebCodecs with Mediabunny, and Vitest.
+## Built with
+
+Next.js 16, React 19, TypeScript, Tailwind CSS 4, Google Gemini and Supabase Postgres, hosted on Vercel. The browser itself finds the key moments in a recording and makes the video. **[How StepCast works](docs/how-it-works.md)** explains the interesting parts, including security and privacy.
 
 ## Run it locally
 
@@ -53,42 +51,13 @@ cp .env.example .env.local   # add GEMINI_API_KEY (free: https://aistudio.google
 npm run dev                  # http://localhost:3000
 ```
 
-Without a key, the whole flow works with placeholder steps. Without Supabase, guides are saved in `.data/`.
+Without a key, everything works with placeholder steps. Without Supabase, guides are saved in `.data/`.
 
 ```bash
 npm test && npm run lint && npm run typecheck
 ```
 
-GitHub Actions runs those and a production build on every pull request and every push to `main`.
-
-## Deploy
-
-1. **Supabase:** create a project, open **SQL Editor** and run `supabase.sql`. It is safe to run again, and you need to after pulling updates that change it. Copy the **Project URL** and a **secret key** from Project Settings → API Keys.
-2. **Vercel:** import this repository, add `GEMINI_API_KEY`, `SUPABASE_URL` and `SUPABASE_SECRET_KEY`, and deploy. For your own domain, also set `NEXT_PUBLIC_SITE_URL`. The server runs in Mumbai, next to this site's database: if yours is somewhere else, put the [region](https://vercel.com/docs/regions) closest to it in `vercel.json`.
-3. **Sign-in (optional):** create an OAuth app and add its keys. Its callback URL is `https://<your domain>/api/auth/google/callback` or `…/github/callback`.
-   - Google: [console.cloud.google.com/apis/credentials](https://console.cloud.google.com/apis/credentials) → `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
-   - GitHub: [github.com/settings/developers](https://github.com/settings/developers) → `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`
-
-A daily cron keeps a free Supabase project from pausing. `.env.example` lists every setting.
-
-## Security and privacy
-
-- Every API validates and caps its input, and the renderers check stored data again before it reaches HTML.
-- A content security policy covers every page, and only the embed can be framed by other sites.
-- Keys stay on the server. The database has row-level security with no policies, so its public key can read nothing.
-- The limits on using the AI and on publishing are counted in Postgres, so they hold across all server instances. They store keyed hashes instead of IP addresses and account numbers, deleted daily once they run out.
-- Published guides ask search engines not to index them. The [privacy page](https://stepcast.manikesh.online/privacy) says what is stored and sent.
-
-## Limits
-
-- Recordings are up to 5 minutes. Recording needs a desktop browser; live captions need Chrome or Edge.
-- Video export needs a browser with WebCodecs: recent desktop Chrome, Edge or Safari.
-- Checked in Chrome and in WebKit, Safari's engine. Firefox is untested.
-- The app's eight translations were written with AI, and no native speaker has checked them yet. Corrections are welcome: each language is one file in `lib/i18n/`.
-- Hiding something by hand needs a mouse or a finger. What the AI points out can be hidden from the keyboard.
-- In ten minutes, one account or, without one, one network address can have 12 guides written, 30 texts rewritten and 80 pieces of voice-over made, and can publish or update 20 times. The free Gemini tier has daily limits of its own, the AI voice most of all.
-- A free Supabase database has room for a few hundred guides. New ones are refused at 350 MB, so that it never fills up and existing links keep working.
-- After a guide is deleted, cached screenshots can be served for up to 5 more minutes.
+GitHub Actions runs those and a production build on every pull request and every push to `main`. To put your own copy online, follow [the deployment guide](docs/deploy.md).
 
 ## Background
 

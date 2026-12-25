@@ -52,6 +52,12 @@ describe("text", () => {
     expect(text(12, 10)).toBe("12");
     expect(text(null, 10)).toBe("");
     expect(text(undefined, 10)).toBe("");
+    for (const odd of [{}, [], { toString: 1 }]) expect(text(odd)).toBe(""); // String() throws on the last one
+  });
+  it("leaves out what Postgres can't store: NUL, and half an emoji", () => {
+    expect(text("caf\0e")).toBe("cafe");
+    expect(text("ok 👍", 4)).toBe("ok \ufffd");
+    expect(text("ok 👍")).toBe("ok 👍");
   });
 });
 

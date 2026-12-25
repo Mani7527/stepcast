@@ -10,3 +10,6 @@ export function siteUrl(): string | null {
   const prod = process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL;
   return prod ? `https://${prod}` : null;
 }
+
+/** Base URL for links to share, in the browser: the public site, else wherever this page is running. */
+export const shareBase = () => siteUrl() ?? location.origin;

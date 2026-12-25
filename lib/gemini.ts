@@ -1,8 +1,11 @@
 // Thin wrapper over the Gemini REST API (no SDK, so nothing to break on upgrades).
 // Docs: https://ai.google.dev/api/generate-content
 
+import { AppError, type ErrorCode } from "./errors";
+import type { English } from "./i18n/en";
+import { fill } from "./i18n/format";
 import type { AiGuide, RewriteMode, Step } from "./types";
-import { cleanBox } from "./validate";
+import { cleanBox, text } from "./validate";
 
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
 
@@ -10,30 +13,29 @@ export const hasGeminiKey = () => Boolean(process.env.GEMINI_API_KEY);
 /**
  * Models to try in order. Google retires model names and returns 503 or answers very
  * slowly under load, so we fall through to the next one instead of failing the request.
- * gemini-3.5-flash goes first: in a Dec 2026 test it answered in 2-12 s while
- * gemini-flash-latest (then gemini-3.8-flash) took 50-60 s even for a tiny prompt.
+ * gemini-3.5-flash-lite goes first: through Dec 2026 it kept answering in 1-5 s while the larger models were often
+ * overloaded (503) or took over 25 s even for a tiny prompt.
  */
 const models = () =>
   [
     ...(process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : []),
-    "gemini-3.5-flash",
-    "gemini-flash-latest",
     "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
     "gemini-flash-lite-latest",
+    "gemini-flash-latest",
   ].filter((m, i, a) => a.indexOf(m) === i);
 
 /** Default time budget when the caller gives no deadline; kept under the routes' 60 s maxDuration. */
 const BUDGET_MS = 50_000;
 /** Longest we wait for one model before moving on, so a slow model can't use up the whole budget. */
-const ATTEMPT_MS = 25_000;
+const ATTEMPT_MS = 18_000;
+/** Don't start another round with less time than this: an answer usually takes 1-5 s. */
+const MIN_ROUND_MS = 8_000;
 
-/** Error from the Gemini API that the caller may want to inspect (e.g. 400 = bad input). */
-export class GeminiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message);
+/** Error from the Gemini API that the caller may want to inspect (e.g. status 400 = bad input). */
+export class GeminiError extends AppError {
+  constructor(code: ErrorCode, status: number, detail: string) {
+    super(code, { status, detail });
   }
 }
 
@@ -73,55 +75,72 @@ async function callGemini(parts: Part[], schema: object, deadline = Date.now() +
   });
 
   const errors: string[] = [];
-  const list = models();
+  let list = models();
 
-  for (const [i, model] of list.entries()) {
-    const remaining = deadline - Date.now();
-    if (remaining < 3000) break;
-    const timeoutMs = i === list.length - 1 ? remaining : Math.min(remaining, ATTEMPT_MS);
-    const attemptEnd = Date.now() + timeoutMs;
-
-    let res = await post(model, key, request(true), timeoutMs);
-    if (typeof res !== "string" && res.status === 400) {
-      const body = await res.text();
-      if (!/thinking/i.test(body)) throw new GeminiError(`Gemini 400: ${body.slice(0, 300)}`, 400);
-      // This model doesn't accept our thinking setting: retry once with its default.
-      res = await post(model, key, request(false), Math.max(1000, attemptEnd - Date.now()));
+  // Each round asks every model once. An overload (503) often clears within seconds, so while there is time, go
+  // round again with the models that may still answer.
+  for (let round = 0; list.length > 0; round++) {
+    if (round > 0) {
+      const pause = Math.min(round * 2000, 6000);
+      if (deadline - Date.now() < pause + MIN_ROUND_MS) break;
+      await new Promise((r) => setTimeout(r, pause));
     }
-    if (typeof res === "string") {
-      errors.push(`${model}: ${res}`);
-      console.warn(`Gemini ${model} ${res}, trying next model`);
-      continue;
-    }
+    const again: string[] = [];
 
-    if (!res.ok) {
-      const body = (await res.text()).slice(0, 300);
-      errors.push(`${model}: ${res.status}`);
-      // Retryable: model gone (404), rate limited (429), overloaded (5xx). Anything else is a request problem.
-      if (res.status === 404 || res.status === 429 || res.status >= 500) {
-        console.warn(`Gemini ${model} ${res.status}, trying next model`);
+    for (const [i, model] of list.entries()) {
+      const remaining = deadline - Date.now();
+      if (remaining < 3000) break;
+      const lastHope = i === list.length - 1 && again.length === 0;
+      const timeoutMs = lastHope ? remaining : Math.min(remaining, ATTEMPT_MS);
+      const attemptEnd = Date.now() + timeoutMs;
+
+      let res = await post(model, key, request(true), timeoutMs);
+      if (typeof res !== "string" && res.status === 400) {
+        const body = await res.text();
+        if (!/thinking/i.test(body)) throw new GeminiError("aiRefused", 400, `Gemini 400: ${body.slice(0, 300)}`);
+        // This model doesn't accept our thinking setting: retry once with its default.
+        res = await post(model, key, request(false), Math.max(1000, attemptEnd - Date.now()));
+      }
+      if (typeof res === "string") {
+        errors.push(`${model}: ${res}`);
+        console.warn(`Gemini ${model} ${res}, trying next model`);
+        if (res !== "timed out") again.push(model); // too slow once is likely too slow again
         continue;
       }
-      throw new GeminiError(`Gemini ${res.status}: ${body}`, res.status);
-    }
 
-    const json = await res.json();
-    const text: string | undefined = json?.candidates?.[0]?.content?.parts
-      ?.filter((p: { thought?: boolean }) => !p.thought)
-      .map((p: { text?: string }) => p.text ?? "")
-      .join("");
-    if (!text) throw new GeminiError("Gemini returned no content (it may have been blocked).", 200);
-    try {
-      return JSON.parse(text);
-    } catch {
-      errors.push(`${model}: invalid JSON`);
-      continue;
+      if (!res.ok) {
+        const body = (await res.text()).slice(0, 300);
+        errors.push(`${model}: ${res.status}`);
+        // Try the next model when this one is gone (404), rate limited (429) or overloaded (5xx). Anything else is
+        // a problem with the request itself.
+        if (res.status === 404 || res.status === 429 || res.status >= 500) {
+          console.warn(`Gemini ${model} ${res.status}, trying next model`);
+          if (res.status >= 500) again.push(model);
+          continue;
+        }
+        throw new GeminiError("aiRefused", res.status, `Gemini ${res.status}: ${body}`);
+      }
+
+      const json = await res.json();
+      const text: string | undefined = json?.candidates?.[0]?.content?.parts
+        ?.filter((p: { thought?: boolean }) => !p.thought)
+        .map((p: { text?: string }) => p.text ?? "")
+        .join("");
+      if (!text) throw new GeminiError("aiEmpty", 200, "Gemini returned no content (it may have been blocked).");
+      try {
+        return JSON.parse(text);
+      } catch {
+        errors.push(`${model}: invalid JSON`);
+        again.push(model);
+      }
     }
+    list = again;
   }
 
   // Details go to the server log; the user gets a message they can act on.
-  console.warn(`Gemini: no model succeeded (${errors.join("; ") || "no time left"})`);
-  throw new GeminiError("The AI service is busy right now — please try again in a minute.", 503);
+  const why = `no model succeeded (${errors.join("; ") || "no time left"})`;
+  console.warn(`Gemini: ${why}`);
+  throw new GeminiError("aiBusy", 503, `The AI service is busy: ${why}`);
 }
 
 /** Split "data:image/jpeg;base64,AAAA" into mime + base64. */
@@ -155,9 +174,45 @@ const GUIDE_SCHEMA = {
         required: ["frameIndex", "title", "description"],
       },
     },
+    sensitive: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          frameIndex: { type: "INTEGER" },
+          box_2d: { type: "ARRAY", items: { type: "INTEGER" }, description: "[ymin, xmin, ymax, xmax], 0-1000" },
+          what: { type: "STRING" },
+        },
+        required: ["frameIndex", "box_2d", "what"],
+      },
+    },
   },
   required: ["title", "summary", "transcript", "steps"],
 };
+
+/** Boxes the AI flagged as private: valid, on a real screenshot, and capped (they are only suggestions). */
+export function cleanSensitive(v: unknown, frameCount: number): NonNullable<AiGuide["sensitive"]> {
+  if (!Array.isArray(v)) return [];
+  return v
+    .flatMap((raw) => {
+      const s = (raw ?? {}) as Record<string, unknown>;
+      const box = cleanBox(s.box_2d);
+      const i = s.frameIndex;
+      if (!box || typeof i !== "number" || !Number.isInteger(i) || i < 0 || i >= frameCount) return [];
+      return [{ frameIndex: i, box_2d: box as number[], what: text(s.what, 40) }];
+    })
+    .slice(0, 30);
+}
+
+/**
+ * The AI's words for a step. They can be longer than what can be published, a translation above all: that is for the author
+ * to shorten, who hears about it when publishing.
+ */
+const words = (s: { title: string; description: string; tip?: string }) => ({
+  title: text(s.title),
+  description: text(s.description),
+  ...(s.tip ? { tip: text(s.tip) } : {}),
+});
 
 export async function generateGuide(input: {
   frames: { t: number; dataUrl: string }[];
@@ -165,7 +220,10 @@ export async function generateGuide(input: {
   /** Live speech-to-text captured in the browser, lines like "[12.3s] text". */
   transcript?: string;
   hint?: string;
+  /** English name of the language to write in. */
   language?: string;
+  /** English name of the language the author's buttons are in: for what only the author sees. */
+  siteLanguage?: string;
 }, deadline?: number): Promise<AiGuide> {
   const narrated = Boolean(input.audio || input.transcript);
   const language = input.language || "English";
@@ -197,7 +255,12 @@ Rules:
   when that element is not visible in that screenshot or the step has no single target.
 - "tip" is optional: only add one if there is a genuinely useful hint or warning.
 - "transcript" = a clean, punctuated transcript of the narration (empty string if there is none).
-- "title" = a short title for the whole guide; "summary" = one sentence on what the reader will achieve.`,
+- "title" = a short title for the whole guide; "summary" = one sentence on what the reader will achieve.
+- "sensitive" = private details of a real person or account visible in a screenshot you used as a frameIndex: email
+  addresses, phone numbers, home addresses, card or bank numbers, passwords, API keys. For each: its frameIndex, a tight
+  box_2d around just that text, and "what" = the kind of detail in 1-3 words, always in ${input.siteLanguage || "English"}, whatever
+  language the guide is in. Not button labels, product names or placeholder text such as "you@example.com". Empty list
+  if there are none.`,
     },
   ];
 
@@ -210,19 +273,23 @@ Rules:
 
   const out = (await callGemini(parts, GUIDE_SCHEMA, deadline)) as AiGuide;
   const max = input.frames.length - 1;
-  out.steps = (out.steps || []).map((s) => ({
-    ...s,
-    frameIndex: Math.min(Math.max(0, Math.round(s.frameIndex ?? 0)), Math.max(0, max)),
-    box_2d: cleanBox(s.box_2d),
-  }));
-  return out;
+  return {
+    title: text(out.title),
+    summary: text(out.summary),
+    transcript: text(out.transcript),
+    steps: (out.steps || []).map((s) => ({
+      ...words(s),
+      frameIndex: Math.min(Math.max(0, Math.round(s.frameIndex ?? 0)), Math.max(0, max)),
+      box_2d: cleanBox(s.box_2d),
+    })),
+    sensitive: cleanSensitive(out.sensitive, input.frames.length),
+  };
 }
 
-const REWRITE_INSTRUCTIONS: Record<RewriteMode, string> = {
+const REWRITE_INSTRUCTIONS: Record<Exclude<RewriteMode, "translate">, string> = {
   simplify: "Rewrite for a complete beginner: plain words, no jargon, short sentences.",
   concise: "Make every step as short as possible while keeping exact UI labels.",
   detailed: "Explain each step more fully (why it is done, what to check before moving on), max 3 sentences each.",
-  hindi: "Translate everything into simple, natural Hindi (Devanagari). Keep UI button labels in their original language, in **bold**.",
   fix: "Fix grammar, spelling and consistency. Keep meaning and length the same.",
 };
 
@@ -251,10 +318,16 @@ export async function rewriteGuide(
   guide: { title: string; summary: string; steps: Pick<Step, "title" | "description" | "tip">[] },
   mode: RewriteMode,
   deadline?: number,
+  /** English name of the target language, for "translate". */
+  language = "English",
 ) {
+  const task =
+    mode === "translate"
+      ? `Translate everything into simple, natural ${language}. Keep UI button labels in their original language, in **bold**.`
+      : `${REWRITE_INSTRUCTIONS[mode]} Keep the language the guide is written in.`;
   const parts: Part[] = [
     {
-      text: `${REWRITE_INSTRUCTIONS[mode]}
+      text: `${task}
 Rules:
 - You cannot see the screen. Never invent details that are not in the guide (button colours, positions, extra menus or fields).
 - Keep every UI label wrapped in **double asterisks** exactly as in the original.
@@ -264,25 +337,30 @@ Guide JSON:
 ${JSON.stringify(guide)}`,
     },
   ];
-  return (await callGemini(parts, REWRITE_SCHEMA, deadline)) as {
+  const out = (await callGemini(parts, REWRITE_SCHEMA, deadline)) as {
     title: string;
     summary: string;
     steps: { title: string; description: string; tip?: string }[];
   };
+  // Texts go back to their screenshots by position, so one step more or less would mix them up.
+  if (out.steps?.length !== guide.steps.length) {
+    throw new GeminiError("aiMixedUp", 502, `Asked to rewrite ${guide.steps.length} steps, the AI returned ${out.steps?.length ?? "none"}.`);
+  }
+  return { title: text(out.title), summary: text(out.summary), steps: out.steps.map(words) };
 }
 
 /** Used when no API key is configured, so the UI can still be demoed end-to-end. */
-export function demoGuide(frameCount: number): AiGuide {
+export function demoGuide(frameCount: number, t: English["pages"]["demo"]): AiGuide {
   const n = Math.max(1, Math.min(frameCount, 4));
   return {
-    title: "Demo guide (add GEMINI_API_KEY for real AI)",
-    summary: "This placeholder shows how a generated guide looks. Set GEMINI_API_KEY to generate real steps.",
+    title: t.title,
+    summary: t.summary,
     transcript: "",
     steps: Array.from({ length: n }, (_, i) => ({
       frameIndex: Math.round((i * (frameCount - 1)) / Math.max(1, n - 1)),
-      title: `Step ${i + 1}: describe the action`,
-      description: "Gemini will describe exactly what was clicked here, using the **labels** visible on screen.",
-      tip: i === 0 ? "You can edit every step, swap screenshots and click an image to add a highlight." : undefined,
+      title: fill(t.step, { n: i + 1 }),
+      description: t.text,
+      tip: i === 0 ? t.tip : undefined,
     })),
   };
 }

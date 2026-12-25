@@ -1,21 +1,233 @@
 @import "tailwindcss";
 
-@theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-html {
+/*
+ * Colours. "mark" is the red ring drawn around the thing to click: it is the product's signature, so nothing
+ * else uses it except the recording light and destructive actions.
+ */
+:root {
   color-scheme: light;
+  --canvas: #f2f6f4;
+  --surface: #ffffff;
+  --sunken: #e8efec;
+  --ink: #10241f;
+  --muted: #4b5f59;
+  --faint: #5b6e67;
+  --line: #d3deda;
+  --brand: #0b5b50;
+  --brand-strong: #084439;
+  --brand-soft: #d9ece6;
+  --on-brand: #ffffff;
+  --mark: #c92f1f;
+  --mark-soft: #fdeae7;
+  --tip: #fff2cc;
+  --tip-ink: #5a4200;
 }
 
-body {
-  background: #fafafa;
-  color: #18181b;
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --canvas: #0c1816;
+    --surface: #142421;
+    --sunken: #1d312d;
+    --ink: #e9f2ef;
+    --muted: #b0c2bc;
+    --faint: #8fa49d;
+    --line: #2b423d;
+    --brand: #6dd3bf;
+    --brand-strong: #93e3d3;
+    --brand-soft: #1b3f38;
+    --on-brand: #06251f;
+    --mark: #ff7463;
+    --mark-soft: #41201c;
+    --tip: #3a3114;
+    --tip-ink: #f3dea0;
+  }
 }
 
+/* Paper is white whatever the screen theme. */
 @media print {
+  :root {
+    color-scheme: light;
+    --canvas: #ffffff;
+    --surface: #ffffff;
+    --sunken: #e8efec;
+    --ink: #10241f;
+    --muted: #4b5f59;
+    --faint: #5b6e67;
+    --line: #d3deda;
+    --brand: #0b5b50;
+    --on-brand: #ffffff;
+    --mark: #c92f1f;
+    --tip: #fff2cc;
+    --tip-ink: #5a4200;
+  }
+}
+
+/* A phone held sideways, or a small embed: words go beside the picture, because the picture needs the height. */
+@custom-variant sideways (@media (max-height: 30rem) and (min-width: 35rem));
+/* The same, however narrow it is: buttons move closer together. */
+@custom-variant low (@media (max-height: 30rem));
+/* A phone held upright: lines are short, and there is height to spare. */
+@custom-variant upright (@media (max-width: 40rem) and (min-height: 35rem));
+
+@theme {
+  --leading-hero: 1.02;
+}
+
+/*
+ * Scripts whose letters join, or carry marks above and below, can't be squeezed: no negative letter spacing, and more
+ * room between lines. This follows the language of the text, so it also holds for a Hindi guide on an English page.
+ */
+:lang(ar),
+:lang(ur),
+:lang(hi),
+:lang(mr),
+:lang(bn),
+:lang(gu),
+:lang(ta),
+:lang(te) {
+  --tracking-tight: 0em;
+  --leading-tight: 1.45;
+  --leading-hero: 1.35;
+}
+:lang(ja),
+:lang(zh),
+:lang(ko),
+:lang(th) {
+  --tracking-tight: 0em;
+  --leading-hero: 1.25;
+}
+
+/* Break Japanese headings between phrases, not in the middle of a word (browsers that can't, ignore this). */
+:is(h1, h2):lang(ja) {
+  word-break: auto-phrase;
+}
+
+@theme inline {
+  --font-sans: var(--font-atkinson), "Noto Sans", system-ui, sans-serif;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-on-brand: var(--on-brand);
+  --color-mark: var(--mark);
+  --color-mark-soft: var(--mark-soft);
+  --color-tip: var(--tip);
+  --color-tip-ink: var(--tip-ink);
+}
+
+@layer base {
   body {
-    background: #fff;
+    background: var(--canvas);
+    color: var(--ink);
+    overflow-wrap: break-word; /* with enlarged text, one long word mustn't make the page wider than the phone */
+  }
+  :focus-visible {
+    outline: 3px solid var(--brand);
+    outline-offset: 2px;
+  }
+  button:not(:disabled, [aria-disabled="true"]),
+  summary {
+    cursor: pointer;
+  }
+}
+
+@utility btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  padding: 0.4rem 0.8rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  &:hover {
+    background: var(--sunken);
+  }
+  &:disabled,
+  &[aria-disabled="true"] {
+    opacity: 0.5;
+  }
+}
+
+@utility btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+  padding: 0.4rem 0.9rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  &:hover {
+    background: var(--brand-strong);
+  }
+  &:disabled,
+  &[aria-disabled="true"] {
+    opacity: 0.5;
+  }
+}
+
+/* What just happened, above a list that can be longer than the window: it stays in view. */
+@utility status {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 10;
+  overflow-wrap: anywhere;
+  &:not(:empty) {
+    margin-top: 0.75rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    padding: 0.5rem 0.75rem;
+  }
+}
+
+@utility field {
+  width: 100%;
+  border-radius: 0.5rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 0.5rem 0.75rem;
+}
+
+/* The highlight ring closes in on the button when a step appears. */
+@keyframes ring-in {
+  from {
+    transform: translate(-50%, -50%) scale(2.6);
+    opacity: 0;
+  }
+}
+@keyframes zoom-in {
+  to {
+    transform: scale(1.5);
+  }
+}
+@utility animate-ring {
+  animation: ring-in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.35s backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  [style*="zoom-in"] {
+    animation: none !important;
+  }
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

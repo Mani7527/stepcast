@@ -1,19 +1,18 @@
-import { getGuide } from "@/lib/store";
+import { getScreenshot } from "@/lib/store";
 
-// Serves one step's screenshot as a real image file, so the share page stays a few KB and
-// screenshots are cached: by browsers for a year (published guides never change) and by the CDN
-// for 5 minutes (a deleted guide's screenshots must stop being served soon; revalidateTag can't purge
-// CDN copies of a plain route handler).
+// Serves one step's screenshot as a real image file, so the share page stays a few KB and screenshots are cached: by
+// browsers for a year (an edited guide gets new addresses, see withImageUrls) and by the CDN for 5 minutes (a deleted
+// guide's screenshots must stop being served soon, and we can't take them out of the CDN).
 
 const DATA_URL = /^data:(image\/(?:jpeg|png|webp));base64,/;
 
-export async function GET(_req: Request, ctx: RouteContext<"/g/[id]/img/[n]">) {
+export async function GET(req: Request, ctx: RouteContext<"/g/[id]/img/[n]">) {
   const { id, n } = await ctx.params;
   if (!/^\d{1,2}$/.test(n)) return new Response("Not found", { status: 404 });
 
-  let image: string | null | undefined;
+  let image: string | null;
   try {
-    image = (await getGuide(id))?.steps[Number(n)]?.image;
+    image = await getScreenshot(id, Number(n), new URL(req.url).searchParams.get("s"));
   } catch (e) {
     console.error(e);
     return new Response("Guide storage is unavailable", { status: 503, headers: { "Retry-After": "60" } });

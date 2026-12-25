@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { demoGuide, GeminiError, generateGuide, splitDataUrl } from "@/lib/gemini";
+import { demoGuide, GeminiError, generateGuide, rewriteGuide, splitDataUrl } from "@/lib/gemini";
+import { en } from "@/lib/i18n/en";
 
 const frames = [
   { t: 0.2, dataUrl: "data:image/jpeg;base64,AAAA" },
@@ -59,12 +60,20 @@ describe("generateGuide", () => {
     expect(out.steps[1].box_2d).toBeNull();
   });
 
+  it("leaves the AI's words whole, even when they are longer than what can be published", async () => {
+    const long = "word ".repeat(1000);
+    const step = { title: long, description: long, tip: long };
+    fetchMock.mockResolvedValueOnce(ok({ title: long, summary: long, transcript: long, steps: [{ frameIndex: 0, ...step }] }));
+    const out = await generateGuide({ frames });
+    expect(out).toMatchObject({ title: long, summary: long, transcript: long, steps: [step] });
+  });
+
   it("falls back to the next model when one is overloaded", async () => {
     fetchMock.mockResolvedValueOnce(new Response("overloaded", { status: 503 }));
     fetchMock.mockResolvedValueOnce(ok(aiGuide([{ frameIndex: 0, title: "a", description: "d" }])));
     const out = await generateGuide({ frames });
     expect(out.title).toBe("T");
-    expect(fetchMock.mock.calls.map(modelOf)).toEqual(["gemini-3.5-flash", "gemini-flash-latest"]);
+    expect(fetchMock.mock.calls.map(modelOf)).toEqual(["gemini-3.5-flash-lite", "gemini-3.5-flash"]);
   });
 
   it("retries the same model without thinkingConfig if the model rejects it", async () => {
@@ -74,7 +83,7 @@ describe("generateGuide", () => {
     const [first, second] = fetchMock.mock.calls.map((c) => JSON.parse(c[1].body).generationConfig);
     expect(first.thinkingConfig).toEqual({ thinkingLevel: "low" });
     expect(second.thinkingConfig).toBeUndefined();
-    expect(fetchMock.mock.calls.map(modelOf)).toEqual(["gemini-3.5-flash", "gemini-3.5-flash"]);
+    expect(fetchMock.mock.calls.map(modelOf)).toEqual(["gemini-3.5-flash-lite", "gemini-3.5-flash-lite"]);
   });
 
   it("surfaces other 400s as GeminiError(400) so the route can retry without audio", async () => {
@@ -89,7 +98,46 @@ describe("generateGuide", () => {
     const err = await generateGuide({ frames }).catch((e) => e);
     expect(err).toBeInstanceOf(GeminiError);
     expect(err.status).toBe(503);
-    expect(err.message).toMatch(/busy/);
+    expect(err.code).toBe("aiBusy");
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("goes round again when every model is overloaded, leaving out rate-limited ones", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const status of [503, 429, 503, 404]) fetchMock.mockResolvedValueOnce(new Response("x", { status }));
+      fetchMock.mockResolvedValueOnce(new Response("still busy", { status: 503 }));
+      fetchMock.mockResolvedValueOnce(ok(aiGuide([])));
+      const guide = generateGuide({ frames }, Date.now() + 50_000);
+      await vi.advanceTimersByTimeAsync(1900);
+      expect(fetchMock).toHaveBeenCalledTimes(4); // still pausing
+      await vi.advanceTimersByTimeAsync(200);
+      expect((await guide).title).toBe("T");
+      expect(fetchMock.mock.calls.slice(4).map(modelOf)).toEqual(["gemini-3.5-flash-lite", "gemini-flash-lite-latest"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("doesn't ask a model again that took too long", async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockRejectedValueOnce(new DOMException("", "TimeoutError"));
+      for (const status of [404, 503, 404]) fetchMock.mockResolvedValueOnce(new Response("x", { status }));
+      fetchMock.mockResolvedValueOnce(ok(aiGuide([])));
+      const guide = generateGuide({ frames }, Date.now() + 50_000);
+      await vi.advanceTimersByTimeAsync(2100);
+      expect((await guide).title).toBe("T");
+      expect(fetchMock.mock.calls.map(modelOf)[4]).toBe(fetchMock.mock.calls.map(modelOf)[2]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("doesn't start a round it has no time for", async () => {
+    fetchMock.mockImplementation(async () => new Response("overloaded", { status: 503 }));
+    const err = await generateGuide({ frames }, Date.now() + 9000).catch((e) => e);
+    expect(err.code).toBe("aiBusy");
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
@@ -100,13 +148,30 @@ describe("generateGuide", () => {
   });
 });
 
+describe("rewriteGuide", () => {
+  const guide = { title: "T", summary: "S", steps: ["a", "b"].map((title) => ({ title, description: "d", tip: "" })) };
+
+  it("returns the texts whole, tips included: a translation can be longer than what can be published", async () => {
+    const long = { title: "x".repeat(500), summary: "S", steps: [{ title: "a", description: "y".repeat(5000), tip: "z" }, guide.steps[1]] };
+    fetchMock.mockResolvedValueOnce(ok(long));
+    expect(await rewriteGuide(guide, "concise")).toEqual({ ...long, steps: [long.steps[0], { title: "b", description: "d" }] });
+  });
+
+  it("refuses more or fewer steps than it was given, because texts go back to their screenshots by position", async () => {
+    for (const steps of [guide.steps.slice(1), [...guide.steps, guide.steps[0]], undefined]) {
+      fetchMock.mockResolvedValueOnce(ok({ ...guide, steps }));
+      await expect(rewriteGuide(guide, "concise")).rejects.toMatchObject({ code: "aiMixedUp", status: 502 });
+    }
+  });
+});
+
 describe("helpers", () => {
   it("splits data URLs", () => {
     expect(splitDataUrl("data:image/png;base64,iVBO")).toEqual({ mime: "image/png", data: "iVBO" });
     expect(() => splitDataUrl("https://x")).toThrow();
   });
   it("demo guide points at real frames", () => {
-    const g = demoGuide(10);
+    const g = demoGuide(10, en.pages.demo);
     expect(g.steps.length).toBe(4);
     expect(g.steps.every((s) => s.frameIndex >= 0 && s.frameIndex < 10)).toBe(true);
   });

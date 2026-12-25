@@ -2,6 +2,7 @@
 // Browser-side capture helpers: turn a live screen stream or an uploaded video
 // into a small set of "key" screenshots (only when the screen visibly changes).
 
+import { AppError } from "./errors";
 import type { Frame } from "./types";
 
 /** Frames are compared as grey thumbnails ("signatures") of this size. */
@@ -145,12 +146,6 @@ function groupRegions(): Region[] {
     out.push({ x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1, pixels: n });
   }
   return out;
-}
-
-/** The regions that differ between two signatures (for tests and tuning). */
-export function changedRegions(a: Signature, b: Signature, ignore?: Uint8Array): Region[] {
-  markChanges(a, b, ignore);
-  return groupRegions();
 }
 
 /**
@@ -457,10 +452,10 @@ export function pickFrames(frames: Frame[], max = 24): Frame[] {
   return [frames[0], ...chosen, frames[frames.length - 1]];
 }
 
-/** Re-encode a frame smaller, to keep the AI request under serverless body limits. */
-export async function shrinkFrame(f: Frame, maxW: number, quality: number): Promise<Frame> {
+/** Re-encode a picture smaller, to keep requests under serverless body limits. */
+export async function shrink(dataUrl: string, maxW: number, quality: number): Promise<string> {
   const img = new Image();
-  img.src = f.dataUrl;
+  img.src = dataUrl;
   await img.decode();
   const scale = Math.min(1, maxW / img.naturalWidth);
   const c = document.createElement("canvas");
@@ -469,7 +464,7 @@ export async function shrinkFrame(f: Frame, maxW: number, quality: number): Prom
   const ctx = c.getContext("2d")!;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, 0, 0, c.width, c.height);
-  return { t: f.t, dataUrl: c.toDataURL("image/jpeg", quality) };
+  return c.toDataURL("image/jpeg", quality);
 }
 
 export function blobToBase64(blob: Blob): Promise<string> {
@@ -523,7 +518,7 @@ export async function sampleVideoFile(file: File, onProgress: (p: number) => voi
   try {
     await new Promise<void>((res, rej) => {
       video.onloadeddata = () => res();
-      video.onerror = () => rej(new Error("This video format can't be read by your browser."));
+      video.onerror = () => rej(new AppError("videoFormat"));
     });
     // Some recorders (e.g. MediaRecorder webm) report Infinity until we seek to the end.
     if (!isFinite(video.duration)) {

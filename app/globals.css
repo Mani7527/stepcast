@@ -126,6 +126,7 @@
   body {
     background: var(--canvas);
     color: var(--ink);
+    overflow-wrap: break-word; /* with enlarged text, one long word mustn't make the page wider than the phone */
   }
   :focus-visible {
     outline: 3px solid var(--brand);

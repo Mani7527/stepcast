@@ -24,16 +24,35 @@ export function areaFrom(a: { x: number; y: number }, b: { x: number; y: number 
 const shared = (a: Area, b: Area) =>
   Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
+/** What is left of `area` around `by`, in up to four pieces. */
+function around(area: Area, by: Area): Area[] {
+  if (shared(area, by) === 0) return [area];
+  const y = Math.max(area.y, by.y);
+  const h = Math.min(area.y + area.h, by.y + by.h) - y;
+  return [
+    { ...area, h: y - area.y },
+    { ...area, y: y + h, h: area.y + area.h - y - h },
+    { ...area, y, h, w: by.x - area.x },
+    { x: by.x + by.w, y, h, w: area.x + area.w - by.x - by.w },
+  ].filter((a) => a.w > 0 && a.h > 0);
+}
+
 /** A strip this wide (percent of the image) is too narrow for a line of text. */
 const MAX_STRIP = 1;
 
 /**
- * Whether hiding `by` also hides `area`. A drag seldom reaches every last pixel of the AI's box, so nearly all of it will do.
- * But a tenth of a long list is a line or two, so what is left over at a side may only be a narrow strip.
+ * Whether `area` is hidden when all of `by` are. A drag seldom reaches every last pixel of the AI's box, so nearly all of it
+ * will do. But a tenth of a long list is a line or two, so what is left over may only be narrow strips.
  */
-export const covers = (by: Area, area: Area) =>
-  shared(by, area) >= 0.9 * area.w * area.h &&
-  Math.max(by.x - area.x, by.y - area.y, area.x + area.w - by.x - by.w, area.y + area.h - by.y - by.h) <= MAX_STRIP;
+export function covers(by: Area[], area: Area): boolean {
+  const left = by.reduce((rest, b) => rest.flatMap((a) => around(a, b)), [area]);
+  const open = (spot: Area) => left.reduce((sum, a) => sum + shared(a, spot), 0);
+  if (open(area) > 0.1 * area.w * area.h) return false;
+  // Is there a spot in it that is more than a strip? Then there is also one that begins where two of the pieces do.
+  const w = Math.min(area.w, 1.01 * MAX_STRIP);
+  const h = Math.min(area.h, 1.01 * MAX_STRIP);
+  return !left.some(({ x }) => left.some(({ y }) => open({ x, y, w, h }) > 0.999999 * w * h));
+}
 
 /** Whether `by` is another go at `area`: around the same thing, but nobody draws the same box twice. */
 export const sameSpot = (by: Area, area: Area) => shared(by, area) >= 0.4 * area.w * area.h;

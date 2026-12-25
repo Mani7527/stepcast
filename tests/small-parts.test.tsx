@@ -118,10 +118,11 @@ describe("the dialog for videos", () => {
         }),
     );
     const onBusy = vi.fn();
+    const onVideo = vi.fn();
     const onClose = vi.fn();
     const page = (mode: "visible" | "hidden") => (
       <Activity mode={mode}>
-        <VideoDialog guide={guide} onBusy={onBusy} onClose={onClose} />
+        <VideoDialog guide={guide} onBusy={onBusy} onVideo={onVideo} onClose={onClose} />
       </Activity>
     );
     const render = show(page("visible"));
@@ -132,6 +133,7 @@ describe("the dialog for videos", () => {
     expect(signal.aborted).toBe(true);
     // Cancelled, not failed: nothing to report, and it can start again.
     await until(() => onBusy.mock.calls.join() === "true,false");
+    expect(onVideo.mock.calls).toEqual([[expect.any(Function)], [null]]);
     expect(document.querySelector("[role=alert]")).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
     await press(ui.video.make);
@@ -158,35 +160,59 @@ describe("the dialog for videos", () => {
     dialog().dispatchEvent(new Event("close"));
   };
 
-  it("can't be taken away while a finished video waits to be downloaded", async () => {
+  it("holds on to a finished video until it is downloaded, or not wanted any more", async () => {
     vi.mocked(makeVideo).mockResolvedValue(new Blob(["x"]));
     for (const downloaded of [true, false]) {
       const onBusy = vi.fn();
-      show(<VideoDialog guide={guide} onBusy={onBusy} onClose={() => {}} />);
+      const onVideo = vi.fn();
+      show(<VideoDialog guide={guide} onBusy={onBusy} onVideo={onVideo} onClose={() => {}} />);
       await press(ui.video.make);
       const link = await until(() => button(ui.video.download));
-      await pause();
-      expect(onBusy.mock.calls).toEqual([[true]]);
+      await until(() => onBusy.mock.calls.join() === "true,false");
+      expect(onVideo).toHaveBeenLastCalledWith(expect.any(Function));
+      const before = onVideo.mock.calls.length;
       link.addEventListener("click", (e) => e.preventDefault());
       if (downloaded) {
         link.click();
-        expect(onBusy).toHaveBeenCalledTimes(1); // the browser hasn't seen to the click yet
-        await until(() => onBusy.mock.calls.length === 2);
+        expect(onVideo).toHaveBeenCalledTimes(before); // the browser hasn't seen to the click yet
+        await until(() => onVideo.mock.calls.length > before);
+        expect(onVideo).toHaveBeenLastCalledWith(null);
       }
       shut();
-      expect(onBusy.mock.calls).toEqual([[true], [false]]);
+      expect(onVideo).toHaveBeenLastCalledWith(null);
       close();
     }
+  });
+
+  it("gives away how to get rid of a video, while it is made and after that", async () => {
+    let signal!: AbortSignal;
+    let done!: (video: Blob) => void;
+    vi.mocked(makeVideo).mockImplementation((o) => ((signal = o.signal), new Promise((r) => (done = r))));
+    const drop = vi.spyOn(URL, "revokeObjectURL");
+    const onVideo = vi.fn();
+    show(<VideoDialog guide={guide} onBusy={() => {}} onVideo={onVideo} onClose={() => {}} />);
+    await press(ui.video.make);
+    await until(() => signal);
+    const [stop] = onVideo.mock.calls.at(-1)!;
+    done(new Blob(["x"]));
+    const { src } = await until(() => document.querySelector("video"));
+    onVideo.mock.calls.at(-1)![0]();
+    expect(drop.mock.calls).toEqual([[src]]);
+    expect(signal.aborted).toBe(false);
+    stop();
+    expect(signal.aborted).toBe(true);
   });
 
   it("doesn't wait for a video that was ready just when the dialog was closed", async () => {
     let done!: (video: Blob) => void;
     vi.mocked(makeVideo).mockReturnValue(new Promise((r) => (done = r)));
     const onBusy = vi.fn();
-    show(<VideoDialog guide={guide} onBusy={onBusy} onClose={() => {}} />);
+    const onVideo = vi.fn();
+    show(<VideoDialog guide={guide} onBusy={onBusy} onVideo={onVideo} onClose={() => {}} />);
     await press(ui.video.make);
     shut();
     done(new Blob(["x"]));
     await until(() => onBusy.mock.calls.join() === "true,false");
+    expect(onVideo.mock.calls).toEqual([[expect.any(Function)], [null]]);
   });
 });

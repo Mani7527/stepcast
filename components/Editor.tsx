@@ -53,8 +53,12 @@ interface Props {
   onReplaceNewer: () => Promise<void>;
   /** What went wrong just before this editor had to start afresh. */
   problem: string | null;
-  /** Something that takes a while has begun, or has ended, and what went wrong with it. */
-  onBusy: (on: boolean, problem?: string | null) => void;
+  /** Something that takes a while has begun, or has ended. */
+  onBusy: (on: boolean) => void;
+  /** See VideoDialog. */
+  onVideo: (drop: (() => void) | null) => void;
+  /** What this editor says went wrong, or null once it doesn't say that any more. */
+  onProblem: (text: string | null) => void;
   /** `typing` when more of the same will follow. False when this guide isn't open any more. */
   onChange: (work: Work, typing: boolean) => boolean;
   /** Before anything is sent, with the key of a new link. False when it mustn't be. */
@@ -83,7 +87,11 @@ export default function Editor(props: Props) {
   const ours = { lang: site.lang, dir: site.dir };
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const { status, say } = useStatus(props.problem);
+  const { status, say: tell } = useStatus(props.problem);
+  const say = (text: string | null, wrong = false) => {
+    tell(text);
+    props.onProblem(wrong ? text : null);
+  };
   /** The link this editor has published or updated. */
   const [link, setLink] = useState<{ id: string; url: string; isNew: boolean; changeable: Changeable; token: string | null } | null>(null);
   /** The public version isn't the one these changes were made to. This says which one it is. */
@@ -144,15 +152,13 @@ export default function Editor(props: Props) {
     setBusy(doing);
     props.onBusy(true);
     say(null);
-    let problem: string | null = null;
     try {
       await job();
     } catch (e) {
-      problem = explain(e);
-      say(problem);
+      say(explain(e), true);
     } finally {
       setBusy(null);
-      props.onBusy(false, problem);
+      props.onBusy(false);
       holdFocus();
     }
   }
@@ -265,7 +271,7 @@ export default function Editor(props: Props) {
           made.set(image, { to: await redactImage(image, items.map((i) => i.area)), items });
         }
       } catch {
-        return say(t.hideFailed);
+        return say(t.hideFailed, true);
       }
       remember(made, latest.current.flags);
       change(applyCoverings(latest.current, made));
@@ -402,7 +408,7 @@ export default function Editor(props: Props) {
           {t.heading}
         </h1>
       )}
-      {video && <VideoDialog guide={guide} onBusy={props.onBusy} onClose={() => setVideo(false)} />}
+      {video && <VideoDialog guide={guide} onBusy={props.onBusy} onVideo={props.onVideo} onClose={() => setVideo(false)} />}
       {/* The buttons, and what came of them. Both stay in view in a long guide. On a phone the buttons take up too much
           room for that, so there it's only the second part. */}
       <div ref={bar} className="z-20 max-sm:contents sm:sticky sm:top-0">
@@ -487,7 +493,7 @@ export default function Editor(props: Props) {
                 ))}
               </div>
             </details>
-            <button className="btn" aria-disabled={!!busy} onClick={() => !busy && props.onReset().catch((e) => say(explain(e)))}>
+            <button className="btn" aria-disabled={!!busy} onClick={() => !busy && props.onReset().catch((e) => say(explain(e), true))}>
               {t.startOver}
             </button>
             {editing && (

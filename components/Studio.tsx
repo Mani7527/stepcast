@@ -234,10 +234,26 @@ export default function Studio({ languages }: { languages: Record<string, string
   /** When the first change was made that isn't saved yet. */
   const changedAt = useRef<number | null>(null);
 
+  /** How many things that take a while the editor is at, such as publishing. */
+  const busy = useRef(0);
+  /** Gets rid of the video that is being made there, or waits to be downloaded. */
+  const dropVideo = useRef<(() => void) | null>(null);
+  /** Nothing may take the editor away then. */
+  const inUse = useCallback(() => busy.current > 0 || dropVideo.current !== null, []);
+  /** What went wrong there last, for as long as it says so. */
+  const wrong = useRef<string | null>(null);
+
   /** The phase as it is now, for work that outlives a render: recording, the AI, saving, publishing. */
   const now = useRef<Phase>(phase);
   const go = useCallback((next: Phase) => {
-    if (now.current.kind === "editing") setUnkept(now.current.open, false); // what comes in its place is saved in its turn
+    const was = now.current;
+    if (was.kind === "editing") setUnkept(was.open, false); // what comes in its place is saved in its turn
+    if (was.kind !== "editing" || next.kind !== "editing" || was.open.session !== next.open.session) {
+      wrong.current = next.kind === "editing" ? next.open.problem : null;
+      dropVideo.current?.(); // nobody could get at it any more
+      dropVideo.current = null;
+      guardLeaving(dropVideo, false);
+    }
     now.current = next;
     setPhase(next);
     guardLeaving(rec, next.kind === "recording" || next.kind === "working");
@@ -304,11 +320,15 @@ export default function Studio({ languages }: { languages: Record<string, string
     [go],
   );
 
+  /** What is in that editor now. Null when it is gone: things that take a while can end after that. */
+  const openIn = (session: number) =>
+    now.current.kind === "editing" && now.current.open.session === session ? now.current.open : null;
+
   /** False when that guide isn't in the editor any more: it was closed while the AI was at it. */
   function change(session: number, work: Work, typing: boolean): boolean {
-    const at = now.current;
-    if (at.kind !== "editing" || at.open.session !== session) return false;
-    go({ kind: "editing", open: { ...at.open, work } });
+    const open = openIn(session);
+    if (!open) return false;
+    go({ kind: "editing", open: { ...open, work } });
     guardLeaving(saving, true);
     clearTimeout(saveTimer.current);
     if (typing) {
@@ -318,8 +338,6 @@ export default function Studio({ languages }: { languages: Record<string, string
     return true;
   }
 
-  /** How many things that take a while the editor is at, such as publishing. */
-  const busy = useRef(0);
   /** The guide in the editor can have a link by now: another tab published it, or the page that the Back button left. */
   const findOwnLink = useCallback(async () => {
     await saving.current?.done;
@@ -328,7 +346,7 @@ export default function Studio({ languages }: { languages: Record<string, string
     const key = keyOf(at.open);
     const draft = await loadDraft(key).catch(() => null);
     const then = now.current;
-    if (then.kind !== "editing" || then.open.session !== at.open.session || busy.current > 0) return;
+    if (then.kind !== "editing" || then.open.session !== at.open.session || inUse()) return;
     const open = withLink(then.open);
     if (open === then.open) return;
     const saved = saving.current?.open === then.open;
@@ -336,7 +354,7 @@ export default function Studio({ languages }: { languages: Record<string, string
     // Without a draft, and with nothing new here, the link has all of it. Otherwise the draft goes along.
     if (saved && !draft) saving.current = { open, done: Promise.resolve(null) };
     else if (!(await keep(open)) && keyOf(open) !== key) await removeDraft(key, open.me);
-  }, [go, keep]);
+  }, [go, inUse, keep]);
   /** What is at the link can be newer: another tab published it. With nothing here that would be lost, go on with that. */
   const followLink = useCallback(async () => {
     const at = now.current;
@@ -344,24 +362,24 @@ export default function Studio({ languages }: { languages: Record<string, string
     const { open } = at;
     const { id, base } = at.open.editing;
     if (base !== "unknown" && (findPublished(id)?.version ?? "") <= (base ?? "")) return;
-    const asBefore = () => now.current === at && saving.current?.open === open && busy.current === 0;
+    const asBefore = () => now.current === at && saving.current?.open === open && !inUse();
     if (!asBefore() || (await loadDraft(keyOf(open)).catch(() => true))) return; // a draft isn't at the link yet
     const theirs = await fetchWork(id).catch(() => null);
     if (!theirs || !asBefore()) return;
     const work = withPublic(open.work, theirs);
     show({ work, editing: { id, base: work.guide.updatedAt ?? null }, published: work.guide });
-  }, [show]);
+  }, [inUse, show]);
   /** The link can be gone, too: its guide was deleted in "My guides". What is here is the only copy then, and a new guide. */
-  const startAnew = useCallback(async (problem: string | null = null) => {
+  const startAnew = useCallback(async () => {
     const at = now.current;
-    if (at.kind !== "editing" || !wasDeleted(at.open.editing?.id ?? keyOf(at.open)) || busy.current > 0) return;
+    if (at.kind !== "editing" || !wasDeleted(at.open.editing?.id ?? keyOf(at.open)) || inUse()) return;
     const { work, sending, me } = at.open;
     // Made just now, so that nothing takes it for the guide that had the link.
     const guide = { ...work.guide, createdAt: new Date().toISOString() };
-    const open = show({ work: { ...work, guide }, editing: null, sending, problem });
+    const open = show({ work: { ...work, guide }, editing: null, sending, problem: wrong.current });
     saving.current = null;
     if (!(await keep(open))) await removeDraft(keyOf(at.open), me);
-  }, [keep, show]);
+  }, [inUse, keep, show]);
   /** What happened to this guide while this page was out of sight. */
   const catchUp = useCallback(async () => {
     await startAnew();
@@ -375,9 +393,9 @@ export default function Studio({ languages }: { languages: Record<string, string
     const then = now.current;
     if (!draft || then.kind !== "editing" || then.open.session !== at.open.session) return;
     // With nothing here that would be lost, simply go on with the newer one.
-    if (saving.current?.open === then.open && busy.current === 0) show(resumed(draft));
+    if (saving.current?.open === then.open && !inUse()) show(resumed(draft));
     else setUnsaved({ newer });
-  }, [findOwnLink, followLink, show, startAnew]);
+  }, [findOwnLink, followLink, inUse, show, startAnew]);
   useEffect(() => {
     // Next.js has let go of this page since a guide was in it that couldn't be saved: go on with that one.
     const link = readEditLink(location);
@@ -443,7 +461,7 @@ export default function Studio({ languages }: { languages: Record<string, string
     setUnkept(at.open, true);
     if (now.current.kind !== "idle") return;
     // It is nowhere else, so bring it back.
-    go(at);
+    go({ kind: "editing", open: { ...at.open, problem: null } });
     setUnsaved(problem);
   }, [go, keep]);
   // Before the page is painted, so the guide that was open doesn't flash by.
@@ -453,7 +471,9 @@ export default function Studio({ languages }: { languages: Record<string, string
   useEffect(() => {
     const r = rec.current;
     r.shown = true;
+    guardLeaving(dropVideo, dropVideo.current !== null);
     return () => {
+      guardLeaving(dropVideo, false); // Next.js can let go of this page, and then nobody would take the question back
       // Next.js keeps this page alive in the background when you navigate away, but runs this cleanup.
       // Finish a recording in progress (so it isn't silently lost), then release the screen and mic.
       r.shown = false;
@@ -846,10 +866,9 @@ export default function Studio({ languages }: { languages: Record<string, string
    * lost answer reaches the same link. False when another editor has saved the guide since: that comes first.
    */
   async function beforeSending(session: number, key: string | null): Promise<boolean> {
-    const open = () => (now.current.kind === "editing" && now.current.open.session === session ? now.current.open : null);
-    const was = open()?.sending;
+    const was = openIn(session)?.sending;
     if (was && was !== key) await withdraw(was); // a new link went unanswered, and now it is an update after all
-    let sent = open();
+    let sent = openIn(session);
     if (!sent) return false;
     if (key && !sent.editing && withLink(sent) !== sent) return false; // published in another tab just now: see catchUp
     if (sent.sending !== key) {
@@ -863,11 +882,24 @@ export default function Studio({ languages }: { languages: Record<string, string
     return !newer;
   }
 
+  /** What happened to the guide meanwhile had to wait until the editor was done. Out of sight, it waits for the way back. */
+  function settle() {
+    if (rec.current.shown && !inUse()) void startAnew().then(findOwnLink);
+  }
+
+  /** See VideoDialog. */
+  function holdVideo(session: number, drop: (() => void) | null) {
+    if (!openIn(session)) return drop?.();
+    dropVideo.current = drop;
+    guardLeaving(dropVideo, drop !== null && rec.current.shown);
+    if (!drop) settle();
+  }
+
   /** There is no new link, and no answer to wait for. */
   function notSent(session: number) {
-    const at = now.current;
-    if (at.kind !== "editing" || at.open.session !== session) return;
-    const open = { ...at.open, sending: null };
+    const at = openIn(session);
+    if (!at?.sending) return;
+    const open = { ...at, sending: null };
     go({ kind: "editing", open });
     void keep(open);
   }
@@ -1056,7 +1088,7 @@ export default function Studio({ languages }: { languages: Record<string, string
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <button
                 onClick={startRecording}
-                className="btn-primary px-5 py-2.5 text-base"
+                className="btn-primary px-5 py-2.5 text-base wrap-anywhere"
               >
                 <span className="h-2.5 w-2.5 rounded-full bg-[#ff7463]" /> {t.start}
               </button>
@@ -1107,7 +1139,7 @@ export default function Studio({ languages }: { languages: Record<string, string
           <button
             ref={stopButton}
             onClick={stopRecording}
-            className="btn-primary mt-6 px-5 py-2.5 text-base"
+            className="btn-primary mt-6 px-5 py-2.5 text-base wrap-anywhere"
           >
             {t.stop}
           </button>
@@ -1149,11 +1181,15 @@ export default function Studio({ languages }: { languages: Record<string, string
             onTakeNewer={takeNewer}
             onReplaceNewer={replaceNewer}
             problem={phase.open.problem}
-            onBusy={(on, problem) => {
+            onProblem={(text) => {
+              if (openIn(phase.open.session)) wrong.current = text;
+            }}
+            onBusy={(on) => {
               busy.current += on ? 1 : -1;
               guardLeaving(busy, busy.current > 0);
-              if (!on) void startAnew(problem).then(findOwnLink); // these had to wait until now
+              if (!on) settle();
             }}
+            onVideo={(drop) => holdVideo(phase.open.session, drop)}
             onChange={(work, typing) => change(phase.open.session, work, typing)}
             onSending={(key) => beforeSending(phase.open.session, key)}
             onNotSent={() => notSent(phase.open.session)}

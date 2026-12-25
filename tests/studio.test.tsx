@@ -21,12 +21,13 @@ vi.mock("next/link", () => ({
     </button>
   ),
 }));
-/** Covering a screenshot, and looking through a video, need a browser that can draw. */
+/** Covering a screenshot, looking through a video and making one need a browser that can draw. */
 const drawing = vi.hoisted(() => ({
   ready: Promise.resolve() as Promise<void>,
   covered: [] as number[],
   frames: [] as Frame[],
   tick: () => {},
+  video: Promise.resolve(new Blob(["x"])),
 }));
 vi.mock("@/lib/redact", async (real) => ({
   ...(await real<object>()),
@@ -37,7 +38,11 @@ vi.mock("@/lib/redact", async (real) => ({
     return `${url}-${starts}`;
   },
 }));
-vi.mock("@/lib/video", () => ({ canMakeVideo: () => true, makeVideo: async () => new Blob(["x"]) }));
+vi.mock("@/lib/video", () => ({
+  canMakeVideo: () => true,
+  makeVideo: ({ signal }: { signal: AbortSignal }) =>
+    Promise.race([drawing.video, new Promise((_, no) => signal.addEventListener("abort", () => no(signal.reason)))]),
+}));
 vi.mock("@/lib/capture", async (real) => ({
   ...(await real<object>()),
   sampleVideoFile: async () => drawing.frames,
@@ -118,6 +123,12 @@ const files = () => {
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   return make;
 };
+/** The dialog is closed, for example with Escape. */
+const shut = () => {
+  const dialog = document.querySelector("dialog")!;
+  dialog.close();
+  dialog.dispatchEvent(new Event("close"));
+};
 /** The AI, or whatever else took a while, is done. */
 const idle = () => until(() => button(t.startOver)!.getAttribute("aria-disabled") === "false");
 const leave = () => {
@@ -134,6 +145,7 @@ beforeEach(async () => {
   drawing.ready = Promise.resolve();
   drawing.covered = [];
   drawing.frames = [{ t: 0, dataUrl: "data:shot" }];
+  drawing.video = Promise.resolve(new Blob(["x"]));
   breakStorage(null);
   localStorage.clear();
   forgetPublished(ID);
@@ -775,11 +787,176 @@ describe("a guide whose link was deleted in 'My guides'", () => {
     await pause();
     expect(button(ui.video.download)).toBeTruthy();
     expect(leave()).toBe("asks"); // it took a while to make
-    const dialog = document.querySelector("dialog")!;
-    dialog.close();
-    dialog.dispatchEvent(new Event("close"));
+    shut();
     await anew();
     expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("still says what went wrong once a video is out of the way, or the page is back in sight", async () => {
+    const wrong = fill(ui.errors.server.other, { n: "500" });
+    for (const waits of ["video", "page"]) {
+      const render = await open(guide("Mine"), { id: ID, base: null });
+      const wait = later();
+      server(() => wait.reply);
+      await press(t.update);
+      await until(() => calls.length);
+      forgetDeleted(ID);
+      if (waits === "video") {
+        await press(t.exportVideo);
+        await press(ui.video.make);
+        await until(() => button(ui.video.download));
+      } else render(<App shown={false} />);
+      await pause();
+      wait.give(answer({}, 500));
+      await pause();
+      expect(await places()).toEqual([editKey(ID)]);
+      if (waits === "video") shut();
+      else render(<App />);
+      const { key } = await anew();
+      await says(wrong);
+      close();
+      forgetPublished(ID);
+      localStorage.clear();
+      calls.length = 0;
+      await removeDraft(key, newWriter((await listDrafts())[0].savedAt));
+    }
+  });
+
+  it("says that only as long as it is news, and only of the guide that it is about", async () => {
+    const wrong = fill(ui.errors.server.other, { n: "500" });
+    const [other, OTHER] = [guide("Other", { createdAt: "2026-12-02T10:00:00.000Z" }), "zzzzzzzzzz"];
+    await save(other, { id: OTHER, base: null });
+    await open(guide("Mine"), { id: ID, base: null });
+    await press(t.simplify);
+    await says(wrong);
+    type(fields()[0], "Mine, too");
+    await until(() => !document.body.textContent!.includes(wrong));
+    forgetDeleted(ID);
+    back();
+    const mine = await until(async () => (await listDrafts()).find((d) => d.title === "Mine, too" && d.key !== editKey(ID)));
+    expect(document.body.textContent).not.toContain(wrong);
+    // The other guide is open by the time that this one gets its answer, and its own trouble is over.
+    await press(t.simplify);
+    await says(wrong);
+    const wait = later();
+    server(() => wait.reply);
+    await press(t.simplify);
+    await until(() => calls.length === 3);
+    await press("New");
+    await until(() => button(ui.studio.resume, 1));
+    await press(ui.studio.resume, [...document.querySelectorAll("li")].findIndex((li) => li.textContent!.includes("Other")));
+    await until(() => title() === "Other");
+    forgetDeleted(OTHER);
+    wait.give(answer({}, 500));
+    await until(async () => !(await places()).includes(editKey(OTHER)));
+    expect((await places()).length).toBe(2);
+    expect(await places()).toContain(mine.key);
+    expect(document.body.textContent).not.toContain(wrong);
+  });
+
+  it("doesn't say it of the next guide", async () => {
+    const wrong = fill(ui.errors.server.other, { n: "500" });
+    await save(guide("Next"), { id: ID, base: null });
+    await open(guide("Mine"));
+    await press(t.simplify);
+    await says(wrong);
+    await press("New");
+    await until(() => button(ui.studio.resume, 1));
+    await press(ui.studio.resume, [...document.querySelectorAll("li")].findIndex((li) => li.textContent!.includes("Next")));
+    await until(() => title() === "Next");
+    forgetDeleted(ID);
+    back();
+    await until(async () => !(await places()).includes(editKey(ID)));
+    expect((await drafts()).sort()).toEqual(["Mine", "Next"]);
+    expect(title()).toBe("Next");
+    expect(document.body.textContent).not.toContain(wrong);
+  });
+
+  it("doesn't say it again when 'New guide' can't save the guide and brings it back", async () => {
+    const wrong = fill(ui.errors.server.other, { n: "500" });
+    await open(guide("Mine"), { id: ID, base: null });
+    const wait = later();
+    server(() => wait.reply);
+    await press(t.update);
+    await until(() => calls.length);
+    forgetDeleted(ID);
+    wait.give(answer({}, 500));
+    await anew();
+    await says(wrong);
+    breakStorage("QuotaExceededError");
+    type(fields()[0], "Mine, too");
+    await says(ui.studio.notKept);
+    await press("New");
+    await until(() => !button(ui.studio.start));
+    await until(() => title() === "Mine, too");
+    expect(document.body.textContent).toContain(ui.studio.notKept);
+    expect(document.body.textContent).not.toContain(wrong);
+    breakStorage(null);
+    type(fields()[0], "Mine at last");
+    await until(async () => (await drafts()).includes("Mine at last"));
+  });
+
+  it("isn't brought back by a page that Next.js has let go of", async () => {
+    await open(guide("Mine"), { id: ID, base: null });
+    const wait = later();
+    server(() => wait.reply);
+    await press(t.update);
+    await until(() => calls.length);
+    close();
+    forgetDeleted(ID);
+    visit("/studio");
+    await press(ui.studio.discard);
+    await until(async () => (await places()).length === 0);
+    wait.give(answer({ id: ID, updatedAt: "2026-12-24T00:00:00.000Z" }));
+    await pause(60);
+    expect(await places()).toEqual([]);
+  });
+});
+
+describe("a video", () => {
+  it("goes when its editor goes, and nothing waits for it after that", async () => {
+    const ready = drawing.video;
+    for (const made of [true, false]) {
+      if (!made) drawing.video = new Promise(() => {});
+      const render = await open(guide("Mine"), { id: ID, base: null });
+      await press(t.exportVideo);
+      await press(ui.video.make);
+      if (made) await until(() => button(ui.video.download));
+      expect(leave()).toBe("asks");
+      // The Back button, and "New guide" from there
+      render(<App shown={false} />);
+      await pause();
+      expect(leave()).toBe(made ? "goes" : "asks");
+      await press("New");
+      render(<App />);
+      await press(ui.studio.resume);
+      await until(() => title() === "Mine");
+      expect(document.querySelector("dialog")).toBeNull();
+      expect(leave()).toBe("goes");
+      forgetDeleted(ID);
+      back();
+      const [{ key, savedAt }] = await until(async () => ((await places())[0] === editKey(ID) ? null : listDrafts()));
+      close();
+      forgetPublished(ID);
+      localStorage.clear();
+      await removeDraft(key, newWriter(savedAt));
+      drawing.video = ready;
+    }
+  });
+
+  it("is still there when the author comes back to it", async () => {
+    const render = await open(guide("T"));
+    await press(t.exportVideo);
+    await press(ui.video.make);
+    await until(() => button(ui.video.download));
+    render(<App shown={false} />);
+    await pause();
+    render(<App />);
+    await until(() => document.querySelector("dialog")!.open);
+    expect(button(ui.video.download)).toBeTruthy();
+    expect(leave()).toBe("asks");
+    shut();
+    expect(leave()).toBe("goes");
   });
 });
 

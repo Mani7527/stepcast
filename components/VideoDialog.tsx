@@ -18,25 +18,21 @@ const VOICES = [
 
 interface Props {
   guide: Guide;
-  /** True from the start of a video until it is downloaded or not wanted any more: nothing may take this dialog away then. */
+  /** A video is being made, or not any more. */
   onBusy: (on: boolean) => void;
+  /** There is a video, and this gets rid of it. Null once it is downloaded, or not wanted any more. */
+  onVideo: (drop: (() => void) | null) => void;
   onClose: () => void;
 }
 
 /** Export as a narrated MP4. Mount it to open it. */
-export default function VideoDialog({ guide, onBusy, onClose }: Props) {
+export default function VideoDialog({ guide, onBusy, onVideo, onClose }: Props) {
   const { lang, t, explain } = useI18n();
   const [voice, setVoice] = useState("Kore");
   const [progress, setProgress] = useState<{ stage: VideoStage; fraction: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [url, setUrl] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
-  const held = useRef(false);
-  const hold = (on: boolean) => {
-    if (held.current === on) return;
-    held.current = on;
-    onBusy(on);
-  };
 
   const dialog = useRef<HTMLDialogElement>(null);
   const shown = useRef(false);
@@ -60,9 +56,11 @@ export default function VideoDialog({ guide, onBusy, onClose }: Props) {
 
   async function start() {
     if (progress) return;
-    hold(true);
+    const making = (abort.current = new AbortController());
+    const { signal } = making;
+    onBusy(true);
+    onVideo(() => making.abort());
     setError(null);
-    const { signal } = (abort.current = new AbortController());
     setProgress({ stage: "starting", fraction: 0 });
     try {
       const blob = await makeVideo({
@@ -72,12 +70,15 @@ export default function VideoDialog({ guide, onBusy, onClose }: Props) {
         onProgress: (stage, fraction) => setProgress({ stage, fraction }),
       });
       signal.throwIfAborted(); // the dialog was closed at the last moment
-      setUrl(URL.createObjectURL(blob));
+      const made = URL.createObjectURL(blob);
+      onVideo(() => URL.revokeObjectURL(made));
+      setUrl(made);
     } catch (e) {
       if ((e as Error).name !== "AbortError") setError(explain(e));
-      hold(false);
+      onVideo(null);
     } finally {
       setProgress(null);
+      onBusy(false);
     }
   }
 
@@ -90,7 +91,7 @@ export default function VideoDialog({ guide, onBusy, onClose }: Props) {
         abort.current?.abort();
         if (url) URL.revokeObjectURL(url);
         onClose();
-        if (url) hold(false);
+        if (url) onVideo(null);
       }}
       className="m-auto w-[calc(100vw-2rem)] max-w-xl rounded-xl border border-line bg-surface p-6 text-ink backdrop:bg-[#06201bcc]"
     >
@@ -114,7 +115,7 @@ export default function VideoDialog({ guide, onBusy, onClose }: Props) {
               className="btn-primary"
               href={url}
               download={`${slugify(guide.title)}.mp4`}
-              onClick={() => setTimeout(() => hold(false))}
+              onClick={() => setTimeout(() => onVideo(null))}
             >
               {t.video.download}
             </a>

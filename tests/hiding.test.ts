@@ -41,18 +41,40 @@ beforeEach(() => {
 
 describe("areas", () => {
   it("count as covered when nearly all of them is", () => {
-    expect(covers(box(9, 9, 12, 12), box(10, 10))).toBe(true);
-    expect(covers(box(10.5, 10), box(10, 10))).toBe(true); // a drag that starts a little late
-    expect(covers(box(15, 10), box(10, 10))).toBe(false);
-    expect(covers(box(50, 50), box(10, 10))).toBe(false);
+    expect(covers([box(9, 9, 12, 12)], box(10, 10))).toBe(true);
+    expect(covers([box(10.5, 10)], box(10, 10))).toBe(true); // a drag that starts a little late
+    expect(covers([box(15, 10)], box(10, 10))).toBe(false);
+    expect(covers([box(50, 50)], box(10, 10))).toBe(false);
+    expect(covers([], box(10, 10))).toBe(false);
   });
   it("aren't covered while a line of text can be left over at a side", () => {
     const list = box(10, 10, 40, 80);
     const less = (x: number, y: number, right: number, below: number) => box(10 + x, 10 + y, 40 - x - right, 80 - y - below);
     for (const n of [0, 1, 2, 3]) {
       const at = (by: number) => [0, 1, 2, 3].map((i) => (i === n ? by : 0)) as [number, number, number, number];
-      expect([covers(less(...at(1)), list), covers(less(...at(1.5)), list)]).toEqual([true, false]);
+      expect([covers([less(...at(1))], list), covers([less(...at(1.5))], list)]).toEqual([true, false]);
     }
+  });
+  it("are covered by several boxes together, unless there is room for a line of text between them", () => {
+    const list = box(10, 10, 40, 80);
+    const upTo = (y: number) => box(9, 9, 42, y - 9);
+    const from = (y: number, x = 9) => box(x, y, 51 - x, 91 - y);
+    expect(covers([upTo(80), from(80)], list)).toBe(true);
+    expect(covers([from(79), upTo(80)], list)).toBe(true); // they overlap
+    expect(covers([upTo(80), from(80.8)], list)).toBe(true);
+    expect(covers([upTo(80), from(82)], list)).toBe(false);
+    expect(covers([upTo(80), from(80, 20)], list)).toBe(false); // the beginning of the last lines
+    // Small boxes at the side of what is left don't make strips of it.
+    const small = [83.5, 84.5, 85.5, 86.5, 87.5, 88.5, 89.5].map((y) => box(9, y, 3, 0.5));
+    expect(covers([upTo(83), ...small, from(83, 30)], list)).toBe(false);
+    expect(covers([upTo(83), ...small, from(83, 30), box(12, 83, 18, 7)], list)).toBe(true);
+  });
+  it("can be tiny, and still have to be covered", () => {
+    const tiny = box(99.3, 50, 0.7, 0.7);
+    expect([covers([], tiny), covers([box(99.3, 50.2, 0.7, 5)], tiny), covers([box(99, 49, 1, 2)], tiny)]).toEqual([false, false, true]);
+    // The beginning of a line in very small print, also when that runs from top to bottom
+    expect(covers([box(13, 50, 40, 0.9)], box(10, 50, 43, 0.9))).toBe(false);
+    expect(covers([box(50, 13, 0.9, 40)], box(50, 10, 0.9, 43))).toBe(false);
   });
   it("are the same spot when about half of the second is in the first", () => {
     expect(sameSpot(box(12, 12), box(10, 10))).toBe(true);
@@ -72,6 +94,22 @@ describe("hiding", () => {
     const phone = flag("A", box(60, 60), "phone");
     const after = hide(work([flag("A"), phone, flag("B")]), [{ image: "A", area: box(9, 9, 12, 12), what: "" }]);
     expect(after.flags).toEqual([{ ...phone, image: "A*" }, flag("B")]);
+  });
+
+  it("deals with a mark in several goes, too, and has nothing to point out after that", () => {
+    const list = box(10, 10, 40, 80);
+    const third = (n: number, image: string): Target => ({ image, area: box(9, 9 + n * 27.4, 42, 27.4), what: "" });
+    for (const mark of [flag("A", list), { ...flag("A", list), undone: true }]) {
+      stored.clear();
+      hide(work([mark]), [mark], "1"); // all of it at once, and taken back
+      const first = hide(work([mark]), [third(0, "A")]);
+      const second = hide(first, [third(1, "A*")]);
+      expect([first.flags.length, second.flags.length]).toEqual([1, 1]);
+      const last = hide(second, [third(2, "A**")]);
+      expect(last.flags).toEqual([]);
+      expect(flagExposed(last)).toBe(last);
+      expect(shown("A")).toEqual([9, 9, 9]); // the three boxes, and not the whole area any more
+    }
   });
 
   it("isn't a change to the guide when no step uses the picture", () => {
@@ -199,6 +237,13 @@ describe("the same screenshot in two tabs", () => {
     hide(work([]), [{ image: "A", area: box(10, 10, 40, 10), what: "" }], "2");
     hide(work([]), [{ image: "A", area: box(10.9, 10, 39.1, 10), what: "" }], "3"); // nearly all of the big one
     expect([shown("A2"), shown("A3")]).toEqual([[], [10]]);
+  });
+
+  it("knows that a big one is covered by two together", () => {
+    hide(work([]), [{ image: "A", area: box(10, 10, 40, 80), what: "a list" }], "1");
+    const upper = hide(work([]), [{ image: "A", area: box(9, 9, 42, 41), what: "" }], "2");
+    hide(upper, [{ image: "A2", area: box(9, 50, 42, 41), what: "" }], "3");
+    expect([shown("A2"), shown("A23")]).toEqual([[10], []]);
   });
 
   it("knows two big ones apart when each of them leaves something in view", () => {

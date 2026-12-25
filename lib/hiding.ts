@@ -17,12 +17,18 @@ export function byPicture<T extends Target>(targets: T[]): Map<string, T[]> {
   return out;
 }
 
-/** Whether a mark is dealt with. For something hidden before and taken back, a new attempt at the same spot will do. */
-const settles = (items: Target[], flag: Flag) => items.some((i) => (flag.undone ? sameSpot : covers)(i.area, flag.area));
+/**
+ * Whether a mark is dealt with, when `items` are hidden and `before` was already. For something hidden before and taken back,
+ * a new attempt at the same spot will do.
+ */
+const settles = (items: Target[], before: Area[], flag: Flag) =>
+  covers([...before, ...items.map((i) => i.area)], flag.area) || (flag.undone && items.some((i) => sameSpot(i.area, flag.area)));
 
 /** The work with new pictures in place of the ones that something was hidden in. */
 export function applyCoverings(work: Work, made: Made): Work {
   const swap = (image: string) => made.get(image)?.to ?? image;
+  const shots = readShots();
+  const before = new Map([...made.keys()].map((image) => [image, coveredIn(image, shots)]));
   const touched = work.guide.steps.some((s) => s.image !== null && made.has(s.image));
   return {
     // The same object when no step changed: a published guide then has nothing new to publish.
@@ -33,7 +39,7 @@ export function applyCoverings(work: Work, made: Made): Work {
     flags: work.flags.flatMap((f) => {
       const m = made.get(f.image);
       if (!m) return [f];
-      return settles(m.items, f) ? [] : [{ ...f, image: m.to }];
+      return settles(m.items, before.get(f.image)!, f) ? [] : [{ ...f, image: m.to }];
     }),
   };
 }
@@ -90,11 +96,17 @@ export function fingerprint(image: string): string {
   return [image.length, a >>> 0, b >>> 0].map((n) => n.toString(36)).join("-");
 }
 
+/** What is covered in a picture, as far as this browser knows. */
+function coveredIn(image: string, shots: Shot[]): Area[] {
+  const print = fingerprint(image);
+  return shots.find((s) => s.pictures[print])?.pictures[print] ?? [];
+}
+
 /** What should be covered in a picture, and can be seen there. */
 function exposed(image: string, shots: Shot[]): Detail[] {
   const print = fingerprint(image);
   const shot = shots.find((s) => s.pictures[print]);
-  return shot ? shot.hidden.filter((d) => !shot.pictures[print].some((area) => covers(area, d.area))) : [];
+  return shot ? shot.hidden.filter((d) => !covers(shot.pictures[print], d.area)) : [];
 }
 
 /**
@@ -103,14 +115,14 @@ function exposed(image: string, shots: Shot[]): Detail[] {
  */
 export function remember(made: Made, flags: Flag[]) {
   let shots = readShots();
-  const alike = (a: Area, b: Area) => covers(a, b) && covers(b, a);
+  const alike = (a: Area, b: Area) => covers([a], b) && covers([b], a);
   for (const [image, { to, items }] of made) {
     if (to === image) continue;
     const [before, after] = [fingerprint(image), fingerprint(to)];
     const known = shots.filter(({ pictures }) => pictures[before] || pictures[after]);
     const pictures: Shot["pictures"] = Object.assign({ [before]: [] }, ...known.map((s) => s.pictures));
     pictures[after] = [...pictures[before], ...items.map((i) => i.area)];
-    const replaced = [...items, ...flags.filter((f) => f.image === image && settles(items, f))];
+    const replaced = [...items, ...flags.filter((f) => f.image === image && settles(items, pictures[before], f))];
     const others = known.flatMap((s) => s.hidden).filter((d) => !replaced.some((r) => alike(r.area, d.area)));
     const hidden = [...others, ...items.map(({ area, what }) => ({ area, what }))];
     shots = [...shots.filter((s) => !known.includes(s)), { pictures, hidden }]; // the last one again
@@ -125,7 +137,7 @@ const letGo = new WeakMap<Flag, Detail[]>();
 export function forget(flags: Flag[]) {
   const shots = readShots();
   const fine = flags.flatMap((f) => {
-    const there = exposed(f.image, shots).filter((d) => covers(f.area, d.area));
+    const there = exposed(f.image, shots).filter((d) => covers([f.area], d.area));
     letGo.set(f, there);
     return there;
   });
@@ -154,7 +166,7 @@ export function flagExposed(work: Work): Work {
   for (const image of images) {
     for (const { area, what } of exposed(image, shots)) {
       // A smaller mark inside it isn't enough: hiding that one would leave the rest in view.
-      const known = [...work.flags, ...missing].some((f) => f.image === image && covers(f.area, area));
+      const known = [...work.flags, ...missing].some((f) => f.image === image && covers([f.area], area));
       if (!known) missing.push({ image, area, what, undone: true });
     }
   }

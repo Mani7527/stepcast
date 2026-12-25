@@ -51,13 +51,15 @@ interface Props {
   newer: boolean;
   onTakeNewer: () => void;
   onReplaceNewer: () => Promise<void>;
-  /** Something that takes a while has begun, or has ended. */
-  onBusy: (on: boolean) => void;
+  /** What went wrong just before this editor had to start afresh. */
+  problem: string | null;
+  /** Something that takes a while has begun, or has ended, and what went wrong with it. */
+  onBusy: (on: boolean, problem?: string | null) => void;
   /** `typing` when more of the same will follow. False when this guide isn't open any more. */
   onChange: (work: Work, typing: boolean) => boolean;
   /** Before anything is sent, with the key of a new link. False when it mustn't be. */
   onSending: (key: string | null) => Promise<boolean>;
-  /** There is no new link, because the server refused it. */
+  /** There is no new link: the server refused it, or it was deleted before the answer came. */
   onNotSent: () => void;
   /** Called with where the draft was, the exact guide object that is public now, and its link. */
   onPublished: (key: string, guide: Guide, editing: Editing) => Promise<void>;
@@ -81,7 +83,7 @@ export default function Editor(props: Props) {
   const ours = { lang: site.lang, dir: site.dir };
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const { status, say } = useStatus();
+  const { status, say } = useStatus(props.problem);
   /** The link this editor has published or updated. */
   const [link, setLink] = useState<{ id: string; url: string; isNew: boolean; changeable: Changeable; token: string | null } | null>(null);
   /** The public version isn't the one these changes were made to. This says which one it is. */
@@ -142,13 +144,15 @@ export default function Editor(props: Props) {
     setBusy(doing);
     props.onBusy(true);
     say(null);
+    let problem: string | null = null;
     try {
       await job();
     } catch (e) {
-      say(explain(e));
+      problem = explain(e);
+      say(problem);
     } finally {
       setBusy(null);
-      props.onBusy(false);
+      props.onBusy(false, problem);
       holdFocus();
     }
   }
@@ -355,11 +359,11 @@ export default function Editor(props: Props) {
         throw e;
       }
       const { id } = answer;
+      if (wasDeletedSince(id)) return props.onNotSent(); // in "My guides", so there is no link any more
       const url = `${shareBase()}/g/${id}`;
       const token = (update ? known?.deleteToken : answer.deleteToken) ?? null;
-      // Another tab can have deleted the guide in the meantime: then it isn't on the list any more, and mustn't come back.
-      const fresh = { id, url, at: new Date().toISOString(), deleteToken: token, from: draft };
-      const entry = update || wasDeletedSince(id) ? findPublished(id) : fresh;
+      // It can also have been taken off the list in the meantime: then it mustn't come back.
+      const entry = update ? findPublished(id) : { id, url, at: new Date().toISOString(), deleteToken: token, from: draft };
       const stored = !entry || rememberPublished({ ...entry, title: guide.title, version: answer.updatedAt });
       const changeable = !token ? (update ? "inAccount" : "noKey") : stored ? "canChange" : "keyNotSaved";
       const copied = await copyText(url);

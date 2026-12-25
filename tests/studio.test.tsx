@@ -696,9 +696,11 @@ describe("a guide whose link was deleted in 'My guides'", () => {
     await press(t.update);
     await until(() => calls.length);
     forgetDeleted(ID);
+    const copy = vi.spyOn(navigator.clipboard, "writeText");
     wait.give(answer({ id: ID, updatedAt: "2026-12-24T00:00:00.000Z" }));
-    expect((await anew()).title).toBe("Mine"); // and not "Updated": this is the only copy now
+    expect((await anew()).title).toBe("Mine"); // this is the only copy now
     expect(findPublished(ID)).toBeNull();
+    expect(copy).not.toHaveBeenCalled(); // the link is dead
   });
 
   it("doesn't come back with the late answer to a new link either, but does when it is published again", async () => {
@@ -710,9 +712,12 @@ describe("a guide whose link was deleted in 'My guides'", () => {
     await until(() => calls.length);
     forgetDeleted(ID); // with an account, the list knows a guide as soon as the server does
     wait.give(answer(stored));
-    expect((await anew()).title).toBe("T");
+    await idle();
+    await pause();
+    expect(button(t.update)).toBeUndefined();
     expect(findPublished(ID)).toBeNull();
-    // The same key leads to the same link.
+    expect((await listDrafts()).map(({ key, sending }) => [key, sending ?? null])).toEqual([[draftKey(guide("T"), null), null]]);
+    // The same key would lead to the same link.
     wait = later();
     await press(t.publish);
     wait.give(answer(stored));
@@ -730,6 +735,19 @@ describe("a guide whose link was deleted in 'My guides'", () => {
     expect(await places()).toEqual([editKey(ID)]);
   });
 
+  it("stays off the list when it was taken off while an update was on its way", async () => {
+    rememberPublished(published);
+    await open(guide("Mine"), { id: ID, base: null });
+    const wait = later();
+    server(() => wait.reply);
+    await press(t.update);
+    await until(() => calls.length);
+    forgetPublished(ID);
+    wait.give(answer({ id: ID, updatedAt: "2026-12-24T00:00:00.000Z" }));
+    await says(t.updatedCopied); // that worked: the guide is still there
+    expect(findPublished(ID)).toBeNull();
+  });
+
   it("stays as it is while something is on its way", async () => {
     await open(guide("Mine"), { id: ID, base: null });
     const wait = later();
@@ -741,6 +759,10 @@ describe("a guide whose link was deleted in 'My guides'", () => {
     expect(button(t.update)).toBeTruthy();
     wait.give(answer({}, 500));
     await anew(); // as soon as that is over
+    const wrong = fill(ui.errors.server.other, { n: "500" });
+    await says(wrong); // the author has to know, although the editor starts afresh
+    type(fields()[0], "Mine, too");
+    await until(() => !document.body.textContent!.includes(wrong));
   });
 
   it("waits until a finished video is downloaded, or not wanted any more", async () => {

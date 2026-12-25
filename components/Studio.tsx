@@ -55,6 +55,8 @@ interface Open {
   sending: string | null;
   /** Made without the AI, because the server has no key for it. */
   demo: boolean;
+  /** What went wrong just before the editor had to start afresh. */
+  problem: string | null;
   /** Who this editor is to the drafts. */
   me: Writer;
 }
@@ -171,7 +173,7 @@ function withLink(open: Open): Open {
 }
 
 /** What it takes to put a guide in the editor. */
-type Opened = Pick<Open, "work" | "editing"> & Partial<Pick<Open, "published" | "savedAt" | "sending" | "demo">>;
+type Opened = Pick<Open, "work" | "editing"> & Partial<Pick<Open, "published" | "savedAt" | "sending" | "demo" | "problem">>;
 
 /** A draft, back in the editor. */
 const resumed = ({ guide, frames, flags, ...rest }: Draft): Opened => ({ work: { guide, frames, flags }, ...rest });
@@ -284,6 +286,7 @@ export default function Studio({ languages }: { languages: Record<string, string
         savedAt: null,
         sending: null,
         demo: false,
+        problem: null,
         ...opened,
         work: flagExposed(opened.work),
         session: ++sessions,
@@ -349,13 +352,13 @@ export default function Studio({ languages }: { languages: Record<string, string
     show({ work, editing: { id, base: work.guide.updatedAt ?? null }, published: work.guide });
   }, [show]);
   /** The link can be gone, too: its guide was deleted in "My guides". What is here is the only copy then, and a new guide. */
-  const startAnew = useCallback(async () => {
+  const startAnew = useCallback(async (problem: string | null = null) => {
     const at = now.current;
     if (at.kind !== "editing" || !wasDeleted(at.open.editing?.id ?? keyOf(at.open)) || busy.current > 0) return;
     const { work, sending, me } = at.open;
     // Made just now, so that nothing takes it for the guide that had the link.
     const guide = { ...work.guide, createdAt: new Date().toISOString() };
-    const open = show({ work: { ...work, guide }, editing: null, sending });
+    const open = show({ work: { ...work, guide }, editing: null, sending, problem });
     saving.current = null;
     if (!(await keep(open))) await removeDraft(keyOf(at.open), me);
   }, [keep, show]);
@@ -380,7 +383,7 @@ export default function Studio({ languages }: { languages: Record<string, string
     const link = readEditLink(location);
     const left = link ? unkept.get(editKey(link.id)) : [...unkept.values()].at(-1);
     if (left && now.current.kind === "idle") {
-      const open = { ...left, session: ++sessions, me: successor(left.me) };
+      const open = { ...left, session: ++sessions, me: successor(left.me), problem: null };
       go({ kind: "editing", open });
       void keep(open);
     }
@@ -860,7 +863,7 @@ export default function Studio({ languages }: { languages: Record<string, string
     return !newer;
   }
 
-  /** The server said no, so there is no new link. */
+  /** There is no new link, and no answer to wait for. */
   function notSent(session: number) {
     const at = now.current;
     if (at.kind !== "editing" || at.open.session !== session) return;
@@ -1145,10 +1148,11 @@ export default function Studio({ languages }: { languages: Record<string, string
             newer={unsaved !== null && unsaved !== "refused"}
             onTakeNewer={takeNewer}
             onReplaceNewer={replaceNewer}
-            onBusy={(on) => {
+            problem={phase.open.problem}
+            onBusy={(on, problem) => {
               busy.current += on ? 1 : -1;
               guardLeaving(busy, busy.current > 0);
-              if (!on) void startAnew().then(findOwnLink); // these had to wait until now
+              if (!on) void startAnew(problem).then(findOwnLink); // these had to wait until now
             }}
             onChange={(work, typing) => change(phase.open.session, work, typing)}
             onSending={(key) => beforeSending(phase.open.session, key)}
